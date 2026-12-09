@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { keys } from '@/api/keys'
+import { isCameraFaceQuery } from '@/api/cameraFaceCache'
 import type { IdentitySummary } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
@@ -45,6 +46,7 @@ export function ForgetControl({ identity }: { identity: IdentitySummary }) {
         query.queryKey[0] === 'identity' ||
         query.queryKey[0] === 'identities' ||
         query.queryKey[0] === 'search' ||
+        isCameraFaceQuery(query) ||
         (query.queryKey[0] === 'source' && query.queryKey[2] === 'occurrences')
       await queryClient.cancelQueries({ predicate: faces })
       queryClient.removeQueries({ predicate: faces })

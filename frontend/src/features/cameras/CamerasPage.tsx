@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { keys } from '@/api/keys'
+import { clearCameraFaces } from '@/api/cameraFaceCache'
 import type { CameraSummary, CaptureDevice } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
@@ -89,16 +90,24 @@ function CameraCard({
   })
   const remove = useMutation({
     mutationFn: (withHistory: boolean) => endpoints.removeCamera(camera.id, withHistory),
-    onSuccess: (result, withHistory) =>
+    onSuccess: async (result, withHistory) => {
+      if (withHistory) await clearCameraFaces(queryClient)
       onNotice(
         !withHistory
           ? `${camera.display_name} was removed. What it recorded is still in the library.`
           : result.status === 202
             ? `${camera.display_name} was removed. Part of the deletion of what it recorded could not finish yet; it is tried again the next time the app starts.`
             : `${camera.display_name} and everything it recorded were deleted.`,
-      ),
+      )
+    },
     onError: (error) => onNotice(errorMessage(error)),
-    onSettled: refresh,
+    onSettled: () =>
+      Promise.all([
+        refresh(),
+        queryClient.invalidateQueries({ queryKey: keys.identities }),
+        queryClient.invalidateQueries({ queryKey: ['identity'] }),
+        queryClient.invalidateQueries({ queryKey: ['search'] }),
+      ]),
   })
 
   return (
