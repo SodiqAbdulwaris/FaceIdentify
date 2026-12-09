@@ -1,0 +1,7 @@
+# Calibration readiness diagnostic — 2026-12-09
+
+Added a local read-only library audit for explicit current correction evidence, source-file digest verification and aggregate readiness counts. Optional pairwise evaluation uses the identity/photo-disjoint helper. The audit excludes stale and unverified evidence; it does not verify session independence or perform calibration. Local library paths and results remain private.
+
+Four synthetic readiness tests passed, covering source hashes, stale evidence and merge lineage. Scoped Ruff lint and formatting and mypy with explicit package bases passed. Independent representative data and separate search and attachment validation remain necessary.
+
+Run `uv run python -m evaluation.face_calibration_readiness --library <library-root>` against a local library. The optional `--threshold` measures a raw cosine point and never promotes it.

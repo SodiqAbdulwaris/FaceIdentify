@@ -4,6 +4,8 @@
 
 **Search face crops 2026-12-10:** Picture and camera search support opt-in in-memory face crops from detector pixels. The owner confirmed both display correctly in the running app. [Record](../docs/implementations/2026-12-10-search-preview-investigation.md).
 **Workflow safety:** Future folder scan/import, photo export and automatic backfill routes fail closed pending path-safety and recognition-policy remediation. [Details](../docs/implementations/2026-12-10-workflow-safety-guards.md).
+**Calibration readiness:** A read-only local audit counts usable explicit corrections without certifying calibration. [Details](../docs/implementations/2026-12-09-calibration-readiness-tool.md).
+
 **Pairwise diagnostic:** Confirmed-face pairs can be measured on identity/photo-disjoint splits without promoting a policy. [Details](../docs/implementations/2026-12-09-pairwise-diagnostic.md).
 
 **2026-12-07 branch audit:** `fix/camera-faces-on-screens` contains camera-face display and

@@ -4,6 +4,8 @@
 
 - [2026-12-10: Search preview investigation](2026-12-10-search-preview-investigation.md)
 - [2026-12-10: Temporary workflow safety guards](2026-12-10-workflow-safety-guards.md)
+- [2026-12-09: Calibration readiness diagnostic](2026-12-09-calibration-readiness-tool.md)
+
 - [2026-12-09: Pairwise recognition diagnostic](2026-12-09-pairwise-diagnostic.md)
 
 Every implemented change gets one entry here (see `.agents/rules/documentation.md`). Entries are
