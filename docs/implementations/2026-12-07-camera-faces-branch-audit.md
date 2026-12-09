@@ -42,3 +42,5 @@ The four findings came from an independent read-only subagent after the prescrib
 The independent re-review found that removing a query did not clear a mounted observer. Crop queries are now reset before removal, and synthetic tests exercise both an active observer and a mounted camera-history view when its refresh fails. Focused tests, frontend typecheck and lint passed; independent confirmation and exact-head CI remain.
 
 A further review caught that resetting all crop queries also hid unaffected visits. Active crop observers now refetch after reset; inactive entries are removed. A mounted two-visit test deletes one visit and confirms the other crop returns, and the failed-refresh and in-flight cancellation regressions continue to pass.
+
+A synthetic correction test verifies that an invalid camera observation without a sighting time is refused without assigning an identity.
