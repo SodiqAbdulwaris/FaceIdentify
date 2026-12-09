@@ -284,6 +284,34 @@ describe('camera history', () => {
     await waitFor(() => expect(screen.queryByRole('img', { name: "Ada's face" })).toBeNull())
   })
 
+  it('keeps other visits visible when one camera face is deleted', async () => {
+    let deleted = false
+    const other = occurrence({
+      id: 'v2', source_id: 'c1', kind: 'TRACK', start_ms: at + 60_000, end_ms: at + 60_000,
+      person: { id: 'p2', display_name: 'Ben' },
+      representative_observation: { id: 'ob2', source_id: 'c1', bounding_box: { x: 0, y: 0, width: 1, height: 1 }, face_crop: null },
+    })
+    renderApp('/cameras/c1', [
+      { path: CAMERAS, respond: [camera()] },
+      { path: '/api/v1/sources/c1/occurrences', respond: () => page(deleted ? [other] : [visit, other]) },
+      { path: '/api/v1/sources/c1/unresolved-faces', respond: { items: [] } },
+      { path: /\/faces\/ob1\/crop$/, respond: () => deleted ? failure(404, 'MEDIA_NOT_FOUND', 'gone') : 'jpeg' },
+      { path: /\/faces\/ob2\/crop$/, respond: 'jpeg' },
+      { method: 'POST', path: `${CAMERAS}/c1/history/delete`, respond: () => {
+        deleted = true
+        return { faces: 1, encounters: 1, complete: true }
+      } },
+    ])
+
+    expect(await screen.findByRole('img', { name: "Ada's face" })).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: "Ben's face" })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('checkbox', { name: /Select Ada/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete selected (1)' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete for good' }))
+    await waitFor(() => expect(screen.queryByRole('img', { name: "Ada's face" })).toBeNull())
+    expect(await screen.findByRole('img', { name: "Ben's face" })).toBeInTheDocument()
+  })
+
   it('deletes the visits selected', async () => {
     const { calls } = renderApp(
       '/cameras/c1',

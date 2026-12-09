@@ -8,7 +8,11 @@ describe('camera face cache', () => {
     const kept = ['media', '/api/v1/cameras/c1/faces/o1/crop']
     const camera = ['cameras', 'c1', 'face', 'o2']
     client.setQueryData(kept, new Blob(['face']))
-    const observer = new QueryObserver(client, { queryKey: kept, queryFn: async () => new Blob(['face']), staleTime: Infinity })
+    let deleted = false
+    const observer = new QueryObserver(client, { queryKey: kept, queryFn: async () => {
+      if (deleted) throw new Error('deleted')
+      return new Blob(['face'])
+    }, staleTime: Infinity, retry: false })
     const unsubscribe = observer.subscribe(() => undefined)
     expect(observer.getCurrentResult().data).toBeInstanceOf(Blob)
     client.setQueryData(['cameras', 'c1', 'preview'], 'unrelated')
@@ -18,6 +22,7 @@ describe('camera face cache', () => {
       queryFn: () => new Promise<Blob>((resolve) => { finish = resolve }),
     }).catch(() => undefined)
 
+    deleted = true
     await clearCameraFaces(client)
     finish(new Blob(['late face']))
     await result

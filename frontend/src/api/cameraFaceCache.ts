@@ -12,5 +12,6 @@ export async function clearCameraFaces(client: QueryClient): Promise<void> {
   for (const query of client.getQueryCache().findAll({ predicate: isCameraFaceQuery })) {
     query.reset()
   }
-  client.removeQueries({ predicate: isCameraFaceQuery })
+  client.removeQueries({ predicate: (query) => isCameraFaceQuery(query) && query.getObserversCount() === 0 })
+  void client.refetchQueries({ predicate: isCameraFaceQuery, type: 'active' })
 }
