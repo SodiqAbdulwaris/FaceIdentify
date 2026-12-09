@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-09: Recognition outcome reporting tool](2026-12-09-recognition-report-tool.md)
+
 Every implemented change gets one entry here (see `.agents/rules/documentation.md`). Entries are
 the project's history of what was built, why, and how it was verified. Specs say what *should*
 exist; this log says what *does*.

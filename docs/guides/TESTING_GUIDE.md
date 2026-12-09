@@ -3,6 +3,30 @@
 How to run and extend the test suite. The strategy lives in [`TESTING_STRATEGY.md`](../strategy/TESTING_STRATEGY.md); progress in
 [`TESTING_IMPLEMENTATION_TRACKER.md`](../plans/TESTING_IMPLEMENTATION_TRACKER.md).
 
+## Recognition budget diagnostic
+
+For an already labelled, locally stored outcome file, run:
+
+```powershell
+uv run python -m evaluation.recognition_budget_report <local-outcomes.json>
+```
+
+The file contains `searches` and `attachments` arrays. Example with synthetic identifiers only:
+
+```json
+{
+  "searches": [
+    {"trial": "k1", "truth": "known", "expected": "person-a", "status": "review"},
+    {"trial": "u1", "truth": "unknown", "status": "no_face"}
+  ],
+  "attachments": [{"trial": "i1", "verdict": "correct"}]
+}
+```
+
+Search truth is `known`, `unknown`, or `unsure`; known searches need `expected`. Search status is `answer`, `review`, `no_face`, `detection_unusable`, or `no_answer`; `answer` requires an `answer` identity, and the others must not have one. Attachment rows describe **automatic existing-identity attachments**, not new-identity creation, with verdict `correct`, `wrong`, or `unsure`. Trial identifiers must be nonempty and unique within each array. The report excludes unsure ground truth, counts missing or unusable detections in the search denominator, separates review from automatic answers, and prints aggregate counts only. Keep source labels and trial files private.
+
+Use separate input files for each fixed provider, model and policy. The report does not verify labels, source/session independence, population representativeness or provenance and cannot promote a policy. Its one-sided 95% bound is calculated **only for zero errors** under an independent-identically-distributed assumption; it returns null for nonzero errors or no trials. Do not interpret these bounds as valid when trials are correlated or the assumptions are unsupported.
+
 ## Setup
 
 Python dependencies are managed with [uv](https://docs.astral.sh/uv/) from `pyproject.toml` /
