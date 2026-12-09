@@ -315,6 +315,11 @@ def resolve_representation(
             f"representation {representation_id} has {len(abstentions)} recorded abstentions,"
             " not one: it is not a face recognition declined to place"
         )
+    source = session.get(Source, observation.source_id)
+    assert source is not None
+    camera = source.kind == SourceKind.CAMERA
+    if camera and observation.timestamp_ms is None:
+        raise IdentityManagerError("camera observation has no sighting time")
     now = clock()
     target = (
         None if to_identity_id is None else _identity(session, to_identity_id, "can receive a face")
@@ -331,11 +336,6 @@ def resolve_representation(
         )
         session.add(target)
         session.flush()
-    source = session.get(Source, observation.source_id)
-    assert source is not None
-    camera = source.kind == SourceKind.CAMERA
-    if camera and observation.timestamp_ms is None:
-        raise IdentityManagerError("camera observation has no sighting time")
     occurrence = Occurrence(
         id=new_id(),
         source_id=observation.source_id,
