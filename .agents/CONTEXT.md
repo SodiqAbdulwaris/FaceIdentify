@@ -1,5 +1,11 @@
 # Agent context
 
+**2026-12-07 branch audit:** `fix/camera-faces-on-screens` contains camera-face display and
+placement fixes and tall-photo overlay corrections not on `origin/main`. Its missing implementation
+record is [here](../docs/implementations/2026-12-07-camera-faces-branch-audit.md); focused fixture
+tests passed. Review fixes preserve camera sighting time, clear deleted crops and qualify recognition claims; desktop and live-camera visual checks remain. A separate worktree based on main is
+being used for folder identification and photo export; do not assume it includes this branch.
+
 Read after [`AGENTS.md`](../AGENTS.md). **Keep this file true:** update it at the end of every
 task (see [`rules/documentation.md`](rules/documentation.md)).
 
