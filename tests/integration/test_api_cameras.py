@@ -263,12 +263,20 @@ async def test_a_camera_face_placed_under_a_person_is_shown_by_its_kept_picture(
         "items"
     ]
 
+    assert appearance["start_ms"] == face["seen_at_ms"]
+    assert appearance["end_ms"] == face["seen_at_ms"]
     brief = appearance["representative_observation"]
     assert brief["source_id"] == camera
     assert brief["face_crop"]["kind"] == "FACE_CROP"
     assert brief["face_crop"]["url"] == f"/api/v1/cameras/{camera}/faces/{brief['id']}/crop"
     crop = await api.client.get(brief["face_crop"]["url"])
     assert (crop.status_code, crop.content[:2].hex()) == (200, "ffd8")  # a JPEG
+    removed = await api.client.post(
+        f"/api/v1/cameras/{camera}/history/delete",
+        json={"start_ms": face["seen_at_ms"], "end_ms": face["seen_at_ms"]},
+    )
+    assert removed.status_code == 200
+    assert (await api.client.get(brief["face_crop"]["url"])).status_code == 404
 
 
 async def test_a_camera_that_cannot_be_opened_ends_its_session_with_the_reason(
