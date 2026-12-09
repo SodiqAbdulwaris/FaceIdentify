@@ -1,5 +1,7 @@
 # Project status
 
+**Recognition reporting:** A local diagnostic counts outcomes separately; calibration remains unvalidated. [Details](../implementations/2026-12-09-recognition-report-tool.md).
+
 **Camera faces:** A branch adds camera-face placement and crop display, with review fixes for sighting time and deletion. [Details](../implementations/2026-12-07-camera-faces-branch-audit.md).
 
 A one-page overview: what is built, where we are, what is next. It is a map, not a log. For the
