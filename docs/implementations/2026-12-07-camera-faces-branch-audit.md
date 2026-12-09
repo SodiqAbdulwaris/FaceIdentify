@@ -43,4 +43,4 @@ The independent re-review found that removing a query did not clear a mounted ob
 
 A further review caught that resetting all crop queries also hid unaffected visits. Active crop observers now refetch after reset; inactive entries are removed. A mounted two-visit test deletes one visit and confirms the other crop returns, and the failed-refresh and in-flight cancellation regressions continue to pass.
 
-A synthetic correction test verifies that an invalid camera observation without a sighting time is refused without assigning an identity.
+A synthetic correction test verifies that an invalid camera observation without a sighting time is refused before creating or assigning an identity.

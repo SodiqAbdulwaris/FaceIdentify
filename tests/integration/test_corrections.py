@@ -409,11 +409,13 @@ def test_camera_resolution_refuses_a_missing_sighting_time(build: ModelFactory) 
     source.original_artifact_id = None
     build.session.flush()
 
+    identities_before = list(build.session.scalars(select(Identity.id)))
     with pytest.raises(IdentityManagerError, match="no sighting time"):
         resolve_representation(
             build.session, representation.id, None, new_id=build.new_id, clock=build.clock
         )
     assert representation.identity_id is None
+    assert list(build.session.scalars(select(Identity.id))) == identities_before
 
 
 def test_an_unresolved_face_can_be_given_to_an_existing_identity(build: ModelFactory) -> None:
