@@ -111,8 +111,8 @@ describe('the desktop image workflow', () => {
     expect(people).toHaveLength(2)
     const counts = people.map((p) => within(p).getByText(/appearances? in/).textContent).sort()
     expect(counts).toEqual([
-      '1 appearance in 1 image or video',
-      '2 appearances in 2 images and videos',
+      '1 appearance in 1 image, video or camera',
+      '2 appearances in 2 images, videos and cameras',
     ])
 
     // the person seen twice: both images are listed, each a way back to the image
@@ -158,8 +158,8 @@ describe('the desktop image workflow', () => {
       const now = screen.getAllByRole('link', { name: /Person [0-9A-F]{6}/ })
       expect(now).toHaveLength(2) // still two people
       expect(now.map((p) => within(p).getByText(/appearances? in/).textContent).sort()).toEqual([
-        '1 appearance in 1 image or video',
-        '3 appearances in 3 images and videos',
+        '1 appearance in 1 image, video or camera',
+        '3 appearances in 3 images, videos and cameras',
       ])
     }, LONG)
     expect(await quit()).toBe(0)
@@ -175,9 +175,9 @@ describe('the desktop image workflow', () => {
     const personName = /Person [0-9A-F]{6}/
     // the emptied person stays in the library, with no appearances
     const AFTER = [
-      '0 appearances in 0 images and videos',
-      '1 appearance in 1 image or video',
-      '2 appearances in 2 images and videos',
+      '0 appearances in 0 images, videos and cameras',
+      '1 appearance in 1 image, video or camera',
+      '2 appearances in 2 images, videos and cameras',
     ]
     const openImage = async (name: string) => {
       await user.click(screen.getByRole('link', { name: 'Library' }))
@@ -217,7 +217,7 @@ describe('the desktop image workflow', () => {
       await user.click(await screen.findByRole('button', { name: `Process ${name}` }, LONG))
     }
     await waitFor(() => expect(screen.getAllByText('Done')).toHaveLength(3), LONG)
-    await peopleNow(['1 appearance in 1 image or video', '2 appearances in 2 images and videos'])
+    await peopleNow(['1 appearance in 1 image, video or camera', '2 appearances in 2 images, videos and cameras'])
     const twice = screen
       .getAllByRole('link', { name: personName })
       .find((p) => /2 appearances/.test(p.textContent ?? ''))!
