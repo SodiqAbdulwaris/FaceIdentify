@@ -264,6 +264,26 @@ describe('camera history', () => {
     expect(queryClient.getQueryData(['media', '/api/v1/cameras/c1/faces/ob1/crop'])).toBeUndefined()
   })
 
+  it('hides a deleted camera crop even if history cannot be refreshed', async () => {
+    let deleted = false
+    renderApp('/cameras/c1', [
+      { path: CAMERAS, respond: [camera()] },
+      { path: '/api/v1/sources/c1/occurrences', respond: () => deleted ? failure(500, 'DOWN', 'down') : page([visit]) },
+      { path: '/api/v1/sources/c1/unresolved-faces', respond: { items: [] } },
+      { path: /\/crop$/, respond: () => deleted ? failure(404, 'MEDIA_NOT_FOUND', 'gone') : 'jpeg' },
+      { method: 'POST', path: `${CAMERAS}/c1/history/delete`, respond: () => {
+        deleted = true
+        return { faces: 1, encounters: 1, complete: true }
+      } },
+    ])
+
+    expect(await screen.findByRole('img', { name: "Ada's face" })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete this day' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete for good' }))
+    expect(await screen.findByRole('status', { name: 'History notice' })).toHaveTextContent('Deleted for good.')
+    await waitFor(() => expect(screen.queryByRole('img', { name: "Ada's face" })).toBeNull())
+  })
+
   it('deletes the visits selected', async () => {
     const { calls } = renderApp(
       '/cameras/c1',
