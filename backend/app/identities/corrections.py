@@ -52,6 +52,7 @@ from backend.app.memory.models import (
     Representation,
     RepresentationState,
 )
+from backend.app.sources.models import Source, SourceKind
 
 
 def _occurrence(
@@ -330,14 +331,23 @@ def resolve_representation(
         )
         session.add(target)
         session.flush()
+    source = session.get(Source, observation.source_id)
+    assert source is not None
+    camera = source.kind == SourceKind.CAMERA
+    if camera and observation.timestamp_ms is None:
+        raise IdentityManagerError("camera observation has no sighting time")
     occurrence = Occurrence(
         id=new_id(),
         source_id=observation.source_id,
         identity_id=target.id,
         processing_run_id=representation.processing_run_id,
         representative_observation_id=observation.id,
-        kind=OccurrenceKind.IMAGE,
+        kind=OccurrenceKind.TRACK if camera else OccurrenceKind.IMAGE,
         state=OccurrenceState.ACTIVE,
+        start_frame=observation.frame_index if camera else None,
+        end_frame=observation.frame_index if camera else None,
+        start_timestamp_ms=observation.timestamp_ms if camera else None,
+        end_timestamp_ms=observation.timestamp_ms if camera else None,
         created_at=now,
         activated_at=now,
     )
