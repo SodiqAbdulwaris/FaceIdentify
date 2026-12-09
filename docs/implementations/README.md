@@ -4,6 +4,7 @@
 
 - [2026-12-10: Search preview investigation](2026-12-10-search-preview-investigation.md)
 - [2026-12-10: Temporary workflow safety guards](2026-12-10-workflow-safety-guards.md)
+- [2026-12-09: Pairwise recognition diagnostic](2026-12-09-pairwise-diagnostic.md)
 
 Every implemented change gets one entry here (see `.agents/rules/documentation.md`). Entries are
 the project's history of what was built, why, and how it was verified. Specs say what *should*
