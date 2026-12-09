@@ -1,5 +1,7 @@
 # Project status
 
+**Camera faces:** A branch adds camera-face placement and crop display, with review fixes for sighting time and deletion. [Details](../implementations/2026-12-07-camera-faces-branch-audit.md).
+
 A one-page overview: what is built, where we are, what is next. It is a map, not a log. For the
 detail behind any line, follow its link into [`docs/implementations/`](../implementations/); for
 the work still to come see [`M3_M4_COMPLETION_PLAN.md`](M3_M4_COMPLETION_PLAN.md) and the per-task
