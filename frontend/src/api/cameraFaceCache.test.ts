@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
 import { clearCameraFaces } from './cameraFaceCache'
 
@@ -8,6 +8,9 @@ describe('camera face cache', () => {
     const kept = ['media', '/api/v1/cameras/c1/faces/o1/crop']
     const camera = ['cameras', 'c1', 'face', 'o2']
     client.setQueryData(kept, new Blob(['face']))
+    const observer = new QueryObserver(client, { queryKey: kept, queryFn: async () => new Blob(['face']), staleTime: Infinity })
+    const unsubscribe = observer.subscribe(() => undefined)
+    expect(observer.getCurrentResult().data).toBeInstanceOf(Blob)
     client.setQueryData(['cameras', 'c1', 'preview'], 'unrelated')
     let finish!: (blob: Blob) => void
     const result = client.fetchQuery({
@@ -20,6 +23,8 @@ describe('camera face cache', () => {
     await result
 
     expect(client.getQueryData(kept)).toBeUndefined()
+    expect(observer.getCurrentResult().data).toBeUndefined()
+    unsubscribe()
     expect(client.getQueryData(camera)).toBeUndefined()
     expect(client.getQueryData(['cameras', 'c1', 'preview'])).toBe('unrelated')
   })

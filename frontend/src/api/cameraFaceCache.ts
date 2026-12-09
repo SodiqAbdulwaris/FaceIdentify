@@ -9,5 +9,8 @@ export function isCameraFaceQuery(query: Pick<Query, 'queryKey'>): boolean {
 
 export async function clearCameraFaces(client: QueryClient): Promise<void> {
   await client.cancelQueries({ predicate: isCameraFaceQuery })
+  for (const query of client.getQueryCache().findAll({ predicate: isCameraFaceQuery })) {
+    query.reset()
+  }
   client.removeQueries({ predicate: isCameraFaceQuery })
 }
