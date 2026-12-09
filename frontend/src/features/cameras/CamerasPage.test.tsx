@@ -240,7 +240,7 @@ describe('camera history', () => {
   })
 
   it('deletes a day, after asking', async () => {
-    const { calls } = renderApp(
+    const { calls, queryClient } = renderApp(
       '/cameras/c1',
       history([
         {
@@ -251,7 +251,9 @@ describe('camera history', () => {
       ]),
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete this day' }))
+    await screen.findByRole('button', { name: 'Delete this day' })
+    queryClient.setQueryData(['media', '/api/v1/cameras/c1/faces/ob1/crop'], new Blob(['face']))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete this day' }))
     await userEvent.click(screen.getByRole('button', { name: 'Delete for good' }))
 
     const deleted = calls.find((call) => call.path.endsWith('/history/delete'))
@@ -259,6 +261,7 @@ describe('camera history', () => {
     expect(await screen.findByRole('status', { name: 'History notice' })).toHaveTextContent(
       'Deleted for good.',
     )
+    expect(queryClient.getQueryData(['media', '/api/v1/cameras/c1/faces/ob1/crop'])).toBeUndefined()
   })
 
   it('deletes the visits selected', async () => {

@@ -51,6 +51,7 @@ function KeptCrop({ url, size, label }: { url: string; size: number; label: stri
     queryKey: ['media', url],
     queryFn: () => endpoints.media(url),
     staleTime: Infinity,
+    gcTime: 0,
     retry: false,
   })
   const shown = useObjectUrl(picture.data)

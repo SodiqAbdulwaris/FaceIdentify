@@ -49,6 +49,8 @@ describe('a person', () => {
             id: 'o1',
             source_id: 'cam1',
             source_display_name: 'Front door',
+            start_ms: 1_600_000_000_000,
+            created_at: '2024-01-01T00:00:00Z',
             representative_observation: {
               id: 'ob1',
               source_id: 'cam1',
@@ -69,6 +71,7 @@ describe('a person', () => {
 
     const visit = await screen.findByRole('link', { name: /Camera: Front door/ })
     expect(visit).toHaveAttribute('href', '/cameras/cam1')
+    expect(visit).toHaveTextContent(new Date(1_600_000_000_000).toLocaleString())
     expect(
       await within(visit).findByRole('img', { name: 'Person I1 in Front door' }),
     ).toBeInTheDocument()

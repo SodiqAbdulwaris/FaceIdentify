@@ -110,7 +110,7 @@ export function IdentityPage() {
                     {occurrence.source_display_name}
                     {face?.face_crop ? (
                       <span className="block text-xs font-normal text-muted-foreground">
-                        {new Date(occurrence.created_at).toLocaleString()}
+                        {occurrence.start_ms == null ? null : new Date(occurrence.start_ms).toLocaleString()}
                       </span>
                     ) : null}
                     {occurrence.source_recycled ? (

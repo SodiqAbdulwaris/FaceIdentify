@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { keys } from '@/api/keys'
+import { clearCameraFaces } from '@/api/cameraFaceCache'
 import type { OccurrenceSummary, UnresolvedFace } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { personLabel } from '../identities/label'
@@ -44,7 +45,8 @@ export function CameraHistoryPage() {
   const remove = useMutation({
     mutationFn: (selection: { occurrence_ids?: string[]; start_ms?: number; end_ms?: number }) =>
       endpoints.deleteCameraHistory(cameraId, selection),
-    onSuccess: (result) => {
+    onSuccess: async (result) => {
+      await clearCameraFaces(queryClient)
       setSelected(new Set())
       setNotice(
         result.complete
@@ -58,6 +60,7 @@ export function CameraHistoryPage() {
         queryClient.invalidateQueries({ queryKey: keys.source(cameraId) }),
         queryClient.invalidateQueries({ queryKey: keys.identities }),
         queryClient.invalidateQueries({ queryKey: ['identity'] }),
+        queryClient.invalidateQueries({ queryKey: ['search'] }),
       ]),
   })
 
@@ -154,8 +157,8 @@ export function CameraHistoryPage() {
             <div className="flex flex-col gap-1">
               <h3 className="text-sm text-muted-foreground">Not recognised</h3>
               <p className="text-sm text-muted-foreground">
-                Say who a face is and it is filed under that person; the camera then recognises
-                them on later visits.
+                Say who a face is to file it under that person. Future matches may still need
+                review.
               </p>
               <ul className="flex flex-wrap gap-2">
                 {day.unknown.map((face) => (

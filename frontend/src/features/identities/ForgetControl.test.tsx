@@ -62,6 +62,8 @@ describe('forgetting a person', () => {
     queryClient.setQueryData(['identity', 'i2', 'occurrences'], { pages: [] })
     queryClient.setQueryData(['source', 's1', 'occurrences'], { items: [] })
     queryClient.setQueryData(['search', 'ada', 'include'], { query: 'ada' })
+    queryClient.setQueryData(['media', '/api/v1/cameras/c1/faces/o1/crop'], new Blob(['face']))
+    queryClient.setQueryData(['cameras', 'c1', 'face', 'o1'], new Blob(['face']))
     queryClient.setQueryData(['identities'], {
       pages: [{ items: [{ id: 'forgotten-i2' }], page: { next_cursor: null } }],
       pageParams: [undefined],
@@ -74,6 +76,8 @@ describe('forgetting a person', () => {
     expect(queryClient.getQueryData(['identity', 'i2', 'occurrences'])).toBeUndefined()
     expect(queryClient.getQueryData(['source', 's1', 'occurrences'])).toBeUndefined()
     expect(queryClient.getQueryData(['search', 'ada', 'include'])).toBeUndefined()
+    expect(queryClient.getQueryData(['media', '/api/v1/cameras/c1/faces/o1/crop'])).toBeUndefined()
+    expect(queryClient.getQueryData(['cameras', 'c1', 'face', 'o1'])).toBeUndefined()
     // the list of people is dropped and fetched anew: the forgotten entry is not carried over
     expect(JSON.stringify(queryClient.getQueryData(['identities']) ?? {})).not.toContain('forgotten-i2')
   })

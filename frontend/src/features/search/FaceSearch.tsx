@@ -198,11 +198,10 @@ export function Face({ face, url }: { face: FaceAnswer; url: string | undefined 
         ) : null}
         {face.status === 'POSSIBLE_PEOPLE' ? (
           <>
-            <p className="font-medium">Not recognised</p>
+            <p className="font-medium">Possible people</p>
             <p className="text-sm text-muted-foreground">
               The closest people in your library, nearest first. The similarity is a score of how
-              alike the faces look, not a probability that it is the same person; a low one means a
-              different person.
+              alike the faces look, not a probability that it is the same person.
             </p>
           </>
         ) : null}
