@@ -31,6 +31,7 @@ from backend.app.memory.models import (
     OccurrenceObservation,
     Representation,
 )
+from backend.app.sources.models import Source
 from tests.factories.models import ModelFactory
 
 
@@ -396,6 +397,23 @@ def an_unresolved_face(build: ModelFactory) -> tuple[Representation, Evidence]:
     )
     build.session.flush()
     return representation, abstention
+
+
+def test_camera_resolution_refuses_a_missing_sighting_time(build: ModelFactory) -> None:
+    representation, _ = an_unresolved_face(build)
+    observation = build.session.get(Observation, representation.observation_id)
+    assert observation is not None
+    source = build.session.get(Source, observation.source_id)
+    assert source is not None
+    source.kind = "CAMERA"
+    source.original_artifact_id = None
+    build.session.flush()
+
+    with pytest.raises(IdentityManagerError, match="no sighting time"):
+        resolve_representation(
+            build.session, representation.id, None, new_id=build.new_id, clock=build.clock
+        )
+    assert representation.identity_id is None
 
 
 def test_an_unresolved_face_can_be_given_to_an_existing_identity(build: ModelFactory) -> None:
