@@ -8,6 +8,8 @@ import time
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
+from typing import Any
+from urllib.parse import urlsplit
 
 URL = (
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/"
@@ -19,6 +21,15 @@ KEEP = ("ffmpeg.exe", "ffprobe.exe", "LICENSE.txt")
 _lock = threading.Lock()
 MAX_DOWNLOAD = 100 * 1024 * 1024
 MAX_DOWNLOAD_SECONDS = 300
+
+
+class HttpsRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(
+        self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
+    ) -> Any:
+        if urlsplit(newurl).scheme.lower() != "https":
+            raise ValueError("FFmpeg download redirected to a non-HTTPS URL")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def install_archive(archive_path: Path, state: Path, *, replace: bool = False) -> Path:
@@ -68,7 +79,8 @@ def download_and_install(state: Path, *, replace: bool = False) -> Path:
             archive = Path(temp) / "ffmpeg.zip"
             request = urllib.request.Request(URL, headers={"User-Agent": "FaceIdentify"})
             started = time.monotonic()
-            with urllib.request.urlopen(request, timeout=30) as response, archive.open("wb") as out:
+            opener = urllib.request.build_opener(HttpsRedirect())
+            with opener.open(request, timeout=30) as response, archive.open("wb") as out:
                 if not response.geturl().startswith("https://"):
                     raise ValueError("FFmpeg download redirected to a non-HTTPS URL")
                 size = 0

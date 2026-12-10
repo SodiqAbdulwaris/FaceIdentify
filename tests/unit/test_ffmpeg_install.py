@@ -25,7 +25,11 @@ def test_download_checks_archive_and_publishes_runtime(
         def geturl(self) -> str:
             return "https://example.test/ffmpeg.zip"
 
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: Response(payload))
+    monkeypatch.setattr(
+        urllib.request,
+        "build_opener",
+        lambda *_a: SimpleNamespace(open=lambda *_a, **_k: Response(payload)),
+    )
     monkeypatch.setattr(ffmpeg_install, "SHA256", hashlib.sha256(payload).hexdigest())
     target = ffmpeg_install.download_and_install(tmp_path)
     assert (target / "ffmpeg.exe").read_text() == "ffmpeg.exe"
@@ -111,7 +115,11 @@ def test_download_rejects_insecure_redirect_and_oversized_data(
         def geturl(self) -> str:
             return self.url
 
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: Response(b"payload"))
+    monkeypatch.setattr(
+        urllib.request,
+        "build_opener",
+        lambda *_a: SimpleNamespace(open=lambda *_a, **_k: Response(b"payload")),
+    )
     with pytest.raises(ValueError, match="non-HTTPS"):
         ffmpeg_install.download_and_install(tmp_path / "redirect")
     monkeypatch.setattr(Response, "url", "https://example.test/ffmpeg.zip")
@@ -119,3 +127,15 @@ def test_download_rejects_insecure_redirect_and_oversized_data(
     with pytest.raises(ValueError, match="size limit"):
         ffmpeg_install.download_and_install(tmp_path / "large")
     assert not (tmp_path / "large" / "runtime" / "ffmpeg").exists()
+
+
+def test_redirect_handler_rejects_http_before_following() -> None:
+    request = urllib.request.Request("https://example.test/start")
+    handler = ffmpeg_install.HttpsRedirect()
+    with pytest.raises(ValueError, match="non-HTTPS"):
+        handler.redirect_request(request, None, 302, "Found", {}, "http://example.test/file")
+    redirected = handler.redirect_request(
+        request, None, 302, "Found", {}, "https://example.test/file"
+    )
+    assert redirected is not None
+    assert redirected.full_url == "https://example.test/file"
