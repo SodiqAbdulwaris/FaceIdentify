@@ -59,8 +59,6 @@ def _matches_current_identity(connection: sqlite3.Connection, row: sqlite3.Row) 
     previous = row["subject_identity_id"]
     if current is None or previous is None:
         return False
-    if current == previous:
-        return True
     split = connection.execute(
         """SELECT 1 FROM evidence e
            JOIN evidence_representations er ON er.evidence_id=e.id
@@ -70,6 +68,8 @@ def _matches_current_identity(connection: sqlite3.Connection, row: sqlite3.Row) 
     ).fetchone()
     if split:
         return False
+    if current == previous:
+        return True
     seen: set[str] = set()
     after = (row["created_at"], row["evidence_id"])
     while previous != current:
@@ -111,7 +111,7 @@ def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
                       r.representation_space_id, r.vector, r.vector_dimension,
                       sp.state AS space_state, sp.metric, sp.normalization,
                       sp.dimension AS space_dimension,
-                      o.source_id, o.state AS observation_state,
+                      o.id AS observation_id, o.source_id, o.state AS observation_state,
                       s.kind AS source_kind, s.state AS source_state,
                       a.storage_mode, a.storage_key, a.external_path, a.sha256, a.size_bytes,
                       i.state AS identity_state
@@ -132,12 +132,13 @@ def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
         verified_sources: dict[str, bool] = {}
         labels: list[tuple[str, str, bytes, str]] = []
         faces: list[ConfirmedFace] = []
-        excluded = 0
+        excluded: set[str] = set()
+        confirmed: set[str] = set()
         for row in latest.values():
             try:
                 action = json.loads(row["payload_json"]).get("action")
             except (TypeError, ValueError, AttributeError):
-                excluded += 1
+                excluded.add(row["observation_id"])
                 continue
             if (
                 action not in REVIEW_ACTIONS
@@ -154,7 +155,7 @@ def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
                 or row["normalization"] != "L2_NORMALIZED"
                 or row["space_dimension"] != row["vector_dimension"]
             ):
-                excluded += 1
+                excluded.add(row["observation_id"])
                 continue
             source = row["source_id"]
             if source not in verified_sources:
@@ -168,17 +169,18 @@ def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
                 )
             digest = row["sha256"]
             if not verified_sources[source] or digest is None:
-                excluded += 1
+                excluded.add(row["observation_id"])
                 continue
             try:
                 vector = decode_vector(row["vector"], row["vector_dimension"])
             except (TypeError, ValueError):
-                excluded += 1
+                excluded.add(row["observation_id"])
                 continue
             if not np.isclose(np.linalg.norm(vector), 1, rtol=1e-4, atol=1e-4):
-                excluded += 1
+                excluded.add(row["observation_id"])
                 continue
             labels.append((row["identity_id"], source, digest, row["representation_space_id"]))
+            confirmed.add(row["observation_id"])
             faces.append(
                 ConfirmedFace(row["identity_id"], digest, row["representation_space_id"], vector)
             )
@@ -189,7 +191,7 @@ def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
         sources_by_identity[identity].add(digest)
         identities_by_source[digest].add(identity)
     result = {
-        "confirmed_faces": len(labels),
+        "confirmed_faces": len(confirmed),
         "confirmed_identities": len(sources_by_identity),
         "verified_photographs": len(identities_by_source),
         "identities_with_cross_photo_confirmations": sum(
@@ -199,7 +201,7 @@ def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
             len(identities) >= 2 for identities in identities_by_source.values()
         ),
         "representation_spaces": len({space for _, _, _, space in labels}),
-        "excluded_stale_or_unverified_faces": excluded,
+        "excluded_stale_or_unverified_faces": len(excluded - confirmed),
         "calibration_performed": False,
         "next_steps": [
             "Confirm the same people in different photos, including difficult lookalikes.",

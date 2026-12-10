@@ -1,5 +1,7 @@
 # Calibration readiness diagnostic — 2026-12-09
 
+Independent review identified that a later split must invalidate a prior confirmation even if the face is later returned to the same identity, and that one observation can have representations in multiple spaces. The audit checks splits before comparing identity IDs and counts distinct observations while retaining per-space vectors, with synthetic regression cases.
+
 Added a local read-only library audit for explicit current correction evidence, source-file digest verification and aggregate readiness counts. Optional pairwise evaluation uses the identity/photo-disjoint helper. The audit excludes stale and unverified evidence; it does not verify session independence or perform calibration. Local library paths and results remain private.
 
 Four synthetic readiness tests passed, covering source hashes, stale evidence and merge lineage. Scoped Ruff lint and formatting and mypy with explicit package bases passed. Independent representative data and separate search and attachment validation remain necessary.
