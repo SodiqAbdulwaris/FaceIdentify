@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { failure, page, renderApp, type Handler } from '@/test/harness'
@@ -108,7 +108,8 @@ describe('cameras', () => {
   })
 
   it('shows and clears the exact camera search crop', async () => {
-    const { calls } = renderApp('/cameras', [
+    const revoke = vi.spyOn(URL, 'revokeObjectURL')
+    const { calls, queryClient } = renderApp('/cameras', [
       { path: CAMERAS, respond: [camera()] },
       { path: `${CAMERAS}/devices`, respond: [] },
       { method: 'POST', path: `${CAMERAS}/c1/search`, respond: {
@@ -120,8 +121,31 @@ describe('cameras', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Search with this camera' }))
     expect(await screen.findByRole('img', { name: 'Face 1' })).toBeInTheDocument()
     expect(calls.find((call) => call.path.endsWith('/c1/search'))?.query.get('include_crops')).toBe('true')
+    await act(() => queryClient.invalidateQueries({ queryKey: ['search'] }))
+    await waitFor(() => expect(screen.queryByRole('img', { name: 'Face 1' })).toBeNull())
+    expect(revoke).toHaveBeenCalledWith('blob:x')
+    await userEvent.click(screen.getByRole('button', { name: 'Search with this camera' }))
+    expect(await screen.findByRole('img', { name: 'Face 1' })).toBeInTheDocument()
+    await act(() => queryClient.invalidateQueries({ queryKey: ['search'] }))
+    await waitFor(() => expect(screen.queryByRole('img', { name: 'Face 1' })).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'Search with this camera' }))
+    expect(await screen.findByRole('img', { name: 'Face 1' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Clear results' }))
     await waitFor(() => expect(screen.queryByRole('img', { name: 'Face 1' })).toBeNull())
+  })
+
+  it('discards a camera search that finishes after an invalidation', async () => {
+    let finish!: (value: { faces: never[]; ranking: { plan: string; policy_version: string; similarity: string } }) => void
+    const pending = new Promise<{ faces: never[]; ranking: { plan: string; policy_version: string; similarity: string } }>((resolve) => { finish = resolve })
+    const { queryClient } = renderApp('/cameras', [
+      { path: CAMERAS, respond: [camera()] },
+      { path: `${CAMERAS}/devices`, respond: [] },
+      { method: 'POST', path: `${CAMERAS}/c1/search`, respond: () => pending },
+    ])
+    await userEvent.click(await screen.findByRole('button', { name: 'Search with this camera' }))
+    await act(() => queryClient.invalidateQueries({ queryKey: ['search'] }))
+    await act(async () => finish({ faces: [], ranking: { plan: 'p', policy_version: 'v', similarity: 'cosine' } }))
+    expect(screen.queryByRole('region', { name: 'Who Front door sees' })).toBeNull()
   })
 
   it('says why a session ended, in words a person can act on', async () => {
