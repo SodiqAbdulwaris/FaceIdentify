@@ -10,6 +10,7 @@ import hashlib
 import json
 import sqlite3
 from collections import defaultdict
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -100,7 +101,7 @@ def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
     uri = database.as_uri() + "?mode=ro"
     latest: dict[str, sqlite3.Row] = {}
     ambiguous: set[str] = set()
-    with sqlite3.connect(uri, uri=True) as connection:
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only=ON")
         connection.execute("BEGIN")

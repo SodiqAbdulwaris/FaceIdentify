@@ -4,6 +4,8 @@ import sqlite3
 import struct
 from pathlib import Path
 
+import pytest
+
 from evaluation.face_calibration_readiness import audit_library
 
 
@@ -84,6 +86,29 @@ def test_audit_counts_only_confirmed_faces_and_checks_photo_hashes(tmp_path: Pat
     assert report["excluded_stale_or_unverified_faces"] == 1
     assert report["calibration_performed"] is False
     assert '"a"' not in json.dumps(report)
+
+
+def test_audit_closes_its_database_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with library(tmp_path) as db:
+        add_face(db, tmp_path, 1, "a", b"photo")
+    connections: list[sqlite3.Connection] = []
+    original_connect = sqlite3.connect
+
+    class TrackedConnection(sqlite3.Connection):
+        def close(self) -> None:
+            connections.append(self)
+            super().close()
+
+    def connect(*args: object, **kwargs: object) -> sqlite3.Connection:
+        return original_connect(*args, **kwargs, factory=TrackedConnection)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(sqlite3, "connect", connect)
+    audit_library(tmp_path)
+    assert len(connections) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        connections[0].execute("SELECT 1")
 
 
 def test_latest_correction_must_match_current_identity_and_source(tmp_path: Path) -> None:
