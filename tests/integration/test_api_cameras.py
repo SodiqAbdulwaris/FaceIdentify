@@ -29,6 +29,7 @@ from backend.api.startup import (
 )
 from backend.app.cameras.session import CameraSettings
 from backend.app.memory.models import Observation
+from backend.app.recognition.search_crops import search_crops
 from backend.app.sources.models import Source
 from backend.infrastructure.media.camera import (
     CameraAccessDeniedError,
@@ -496,7 +497,7 @@ async def test_camera_search_returns_opt_in_crop_without_saving_it(
     cameras.next["Integrated Camera"] = planted
     assert api.perception is not None
     detected = api.perception.detect
-    crop = face_search.search_crops
+    crop = search_crops
     seen: dict[str, Any] = {}
 
     def detect_pixels(pixels: Any) -> Any:
