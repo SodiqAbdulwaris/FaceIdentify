@@ -9,6 +9,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -156,6 +157,38 @@ def test_system_tools_reject_unusable_executables(monkeypatch: pytest.MonkeyPatc
 
     monkeypatch.setattr(subprocess, "run", broken)
     assert video._system_tools("C:/tools") is None
+
+
+def test_system_tools_require_a_matching_pair_and_directshow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(video, "os", SimpleNamespace(name="nt"))
+    assert video._system_tools("") is None
+    monkeypatch.setattr(shutil, "which", lambda name, path: f"C:/{name}/{name}.exe")
+    assert video._system_tools("C:/tools") is None
+    monkeypatch.setattr(shutil, "which", lambda name, path: f"C:/tools/{name}.exe")
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout=b"no device"))
+    assert video._system_tools("C:/tools") is None
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout=b"dshow"))
+    assert video._system_tools("C:/tools") is not None
+    monkeypatch.setattr(video, "os", SimpleNamespace(name="posix"))
+    assert video._system_tools("C:/tools") is not None
+
+
+def test_missing_tools_fail_without_automatic_install_outside_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(video, "os", SimpleNamespace(name="posix"))
+    with pytest.raises(MediaToolsMissingError):
+        media_tools(tmp_path, {})
+
+
+def test_nonzero_ffprobe_exit_rejects_the_video(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(returncode=1))
+    with pytest.raises(CorruptVideoError):
+        probe_video(MediaTools(tmp_path / "ffmpeg", tmp_path / "ffprobe"), tmp_path / "a.mp4")
 
 
 def probe(stream: dict[str, Any] | None = None, **fmt: Any) -> dict[str, Any]:

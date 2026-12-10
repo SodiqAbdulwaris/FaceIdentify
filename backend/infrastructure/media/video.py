@@ -98,7 +98,7 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
     suffix = ".exe" if os.name == "nt" else ""
     local = local_state_root / "runtime" / "ffmpeg"
     directories = [Path(given)] if given else [d for d in (_bundled_directory(), local) if d]
-    last_error: MediaToolsMissingError | None = None
+    last_error = MediaToolsMissingError("FFmpeg is unavailable")
     for directory in directories:
         tools = MediaTools(directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}")
         try:
@@ -111,7 +111,7 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
             if given:
                 raise last_error from error
     if os.name != "nt":
-        raise last_error or MediaToolsMissingError("FFmpeg is unavailable")
+        raise last_error
     with _install_lock:
         try:
             tools = MediaTools(local / f"ffmpeg{suffix}", local / f"ffprobe{suffix}")
