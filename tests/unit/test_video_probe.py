@@ -169,10 +169,56 @@ def test_system_tools_require_a_matching_pair_and_directshow(
     monkeypatch.setattr(shutil, "which", lambda name, path: f"C:/tools/{name}.exe")
     monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout=b"no device"))
     assert video._system_tools("C:/tools") is None
-    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout=b"dshow"))
+    available = b"\n".join(
+        f" D {name}".encode()
+        for name in (
+            "fps",
+            "scale",
+            "ppm",
+            "image2pipe",
+            "avi",
+            "matroska",
+            "mov",
+            "h264",
+            "hevc",
+            "mpeg4",
+            "vp8",
+            "vp9",
+            "av1",
+            "dshow",
+        )
+    )
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout=available))
     assert video._system_tools("C:/tools") is not None
     monkeypatch.setattr(video, "os", SimpleNamespace(name="posix"))
     assert video._system_tools("C:/tools") is not None
+
+
+@pytest.mark.parametrize("missing", ["fps", "scale", "ppm", "image2pipe", "mov", "h264", "dshow"])
+def test_system_tools_reject_missing_required_capabilities(
+    monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    monkeypatch.setattr(video, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(shutil, "which", lambda name, path: f"C:/tools/{name}.exe")
+    names = {
+        "fps",
+        "scale",
+        "ppm",
+        "image2pipe",
+        "avi",
+        "matroska",
+        "mov",
+        "h264",
+        "hevc",
+        "mpeg4",
+        "vp8",
+        "vp9",
+        "av1",
+        "dshow",
+    } - {missing}
+    output = b"\n".join(f" D {name}".encode() for name in sorted(names))
+    monkeypatch.setattr(subprocess, "run", lambda *_a, **_k: SimpleNamespace(stdout=output))
+    assert video._system_tools("C:/tools") is None
 
 
 def test_missing_tools_fail_without_automatic_install_outside_windows(
