@@ -97,6 +97,38 @@ def test_latest_correction_must_match_current_identity_and_source(tmp_path: Path
     assert any("two distinct photographs" in blocker for blocker in report["blockers"])
 
 
+def test_a_later_split_invalidates_confirmation_even_after_merge_back(tmp_path: Path) -> None:
+    with library(tmp_path) as db:
+        add_face(db, tmp_path, 1, "original", b"photo")
+        db.execute(
+            "INSERT INTO evidence VALUES "
+            "('split', NULL, 'original', '{}', NULL, 'IDENTITY_SPLIT', '9998')"
+        )
+        db.execute("INSERT INTO evidence_representations VALUES ('split', 'r1', 'SUBJECT')")
+        db.commit()
+    report = audit_library(tmp_path)
+    assert report["confirmed_faces"] == 0
+    assert report["excluded_stale_or_unverified_faces"] == 1
+
+
+def test_multiple_spaces_do_not_count_one_observation_twice(tmp_path: Path) -> None:
+    with library(tmp_path) as db:
+        add_face(db, tmp_path, 1, "a", b"photo")
+        db.execute(
+            "INSERT INTO representation_spaces VALUES "
+            "('second', 'ACTIVE', 'COSINE', 'L2_NORMALIZED', 2)"
+        )
+        db.execute(
+            "INSERT INTO representations VALUES ('r2', 'a', 'ACTIVE', 'second', 'o1', ?, 2)",
+            (struct.pack("<ff", 1.0, 0.0),),
+        )
+        db.execute("INSERT INTO evidence_representations VALUES ('e1', 'r2', 'SUBJECT')")
+        db.commit()
+    report = audit_library(tmp_path)
+    assert report["confirmed_faces"] == 1
+    assert report["representation_spaces"] == 2
+
+
 def test_audit_accepts_only_confirmed_faces_with_verified_merge_lineage(tmp_path: Path) -> None:
     with library(tmp_path) as db:
         add_face(db, tmp_path, 1, "old", b"first")
