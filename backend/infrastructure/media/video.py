@@ -93,21 +93,31 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
     given = environment.get(FFMPEG_DIR_ENV)
     if not given and (system := _system_tools(environment.get("PATH", ""))) is not None:
         return system
-    directory = (
-        Path(given) if given else _bundled_directory() or local_state_root / "runtime" / "ffmpeg"
-    )
     suffix = ".exe" if os.name == "nt" else ""
-    tools = MediaTools(directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}")
-    if not (tools.ffmpeg.is_file() and tools.ffprobe.is_file()):
-        if given or directory.exists() or os.name != "nt":
-            raise MediaToolsMissingError(f"ffmpeg and ffprobe are not installed in {directory}")
-        try:
-            directory = download_and_install(local_state_root)
-        except (OSError, ValueError, zipfile.BadZipFile) as error:
-            raise MediaToolsMissingError(f"FFmpeg installation failed: {error}") from error
+    local = local_state_root / "runtime" / "ffmpeg"
+    directories = [Path(given)] if given else [d for d in (_bundled_directory(), local) if d]
+    last_error: MediaToolsMissingError | None = None
+    for directory in directories:
         tools = MediaTools(directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}")
-    _check_manifest(directory, required=not given)
-    return tools
+        try:
+            if not (tools.ffmpeg.is_file() and tools.ffprobe.is_file()):
+                raise MediaToolsMissingError(f"ffmpeg and ffprobe are not installed in {directory}")
+            _check_manifest(directory, required=not given)
+            return tools
+        except (MediaToolsMissingError, OSError, UnicodeError) as error:
+            last_error = MediaToolsMissingError(str(error))
+            if given:
+                raise last_error from error
+    if os.name != "nt":
+        raise last_error or MediaToolsMissingError("FFmpeg is unavailable")
+    try:
+        directory = download_and_install(local_state_root, replace=local.exists())
+        _verified.discard(directory)
+        _check_manifest(directory, required=True)
+    except (OSError, ValueError, zipfile.BadZipFile, MediaToolsMissingError) as error:
+        message = f"{last_error}; FFmpeg installation failed: {error}"
+        raise MediaToolsMissingError(message) from error
+    return MediaTools(directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}")
 
 
 def _system_tools(path: str) -> MediaTools | None:
