@@ -162,3 +162,10 @@ def test_other_process_cannot_replace_runtime_during_install(tmp_path: Path) -> 
             check=False,
         )  # fmt: skip
     assert result.returncode == 0, result.stderr.decode(errors="replace")
+
+
+def test_second_installer_reports_the_existing_lock(tmp_path: Path) -> None:
+    with ffmpeg_install.installation_lock(tmp_path):
+        with pytest.raises(OSError, match="Another FFmpeg installation is in progress"):
+            with ffmpeg_install.installation_lock(tmp_path):
+                pytest.fail("the second installer must not hold the lock")
