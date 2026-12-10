@@ -24,3 +24,5 @@ Confirmed no active library jobs, built a debug desktop into a separate target d
 The owner confirmed that face tiles appear correctly for both picture and camera searches in the running app. This is a reported visual check, not an independent recognition accuracy measurement.
 
 Independent review identified a stale camera-result lifecycle and missing opt-in camera evidence. Camera search results now clear on search-cache invalidation or removal, including in-flight results; the UI test covers repeated invalidations and object URL revocation. A synthetic opt-in camera test verifies a single frame capture, identical pixels at detection and cropping, and an unchanged library snapshot. The MCP suite mentioned above was run in the larger development worktree; the MCP bridge is not part of this standalone change and its boundary must be checked again when the bridge is integrated.
+
+The first full CI backend run passed its tests but missed one crop-size exhaustion branch in the 100% coverage gate. Added a synthetic test for a crop that remains too large after every retry; the scoped crop module now reaches full statement and branch coverage.
