@@ -148,6 +148,8 @@ The application may be usable in a degraded state when reconstructible capabilit
 
 # 4. REST Resource Structure
 
+> **Decision 2026-12-09:** The owner approved a compatible system FFmpeg/ffprobe pair for camera and video; when no compatible system or verified bundled/local pair is available, the pinned LGPL package may be downloaded on demand over HTTPS, checksum-verified, and installed locally. Network cameras remain unsupported.
+
 Primary resources:
 
 ```text
@@ -186,6 +188,8 @@ Internal concepts such as the following do not automatically receive CRUD endpoi
 # 5. Source API
 
 ## 5.1 Import
+
+> **Decision 2026-12-09:** Video imports use the compatible system pair or verified bundled/local package, superseding the earlier pinned-only requirement. Existing format and failure protections remain.
 
 ```http
 POST /api/v1/sources/import

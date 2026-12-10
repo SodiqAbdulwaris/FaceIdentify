@@ -7,6 +7,7 @@
 - [2026-12-09: Calibration readiness diagnostic](2026-12-09-calibration-readiness-tool.md)
 
 - [2026-12-09: Pairwise recognition diagnostic](2026-12-09-pairwise-diagnostic.md)
+- [2026-12-10: System FFmpeg and fallback](2026-12-10-system-ffmpeg.md)
 
 Every implemented change gets one entry here (see `.agents/rules/documentation.md`). Entries are
 the project's history of what was built, why, and how it was verified. Specs say what *should*

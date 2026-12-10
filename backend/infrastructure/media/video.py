@@ -1,11 +1,8 @@
-"""Probing videos with the pinned FFmpeg tools (M6 step 3; D2 as confirmed 2026-11-10).
+"""Probe videos with system or verified app-local FFmpeg tools.
 
-Video goes through the pinned LGPL `ffmpeg` and `ffprobe` executables over pipes, never a Python
-binding (the PyAV wheel bundles GPL encoders, `docs/research/licensing-and-commercialization.md`
-section 4.1). The binaries are not in the repository: `scripts/install_ffmpeg.py` verifies the
-pinned build's SHA-256 and unpacks it into the machine-local state (`<local state>/runtime/ffmpeg`),
-and `FACEIDENTIFY_FFMPEG_DIR` points elsewhere for development and CI. The installer ships the
-same build in an `ffmpeg` folder beside the frozen backend's, which a packaged app uses first.
+Video uses `ffmpeg` and `ffprobe` subprocesses. A compatible system pair is preferred; otherwise
+the bundled or checksum-verified app-local build is used, or installed locally on demand.
+`FACEIDENTIFY_FFMPEG_DIR` remains an explicit development override.
 
 A video is accepted only in an MP4 or QuickTime, Matroska or WebM, or AVI container, with a video
 stream that has a size and a duration. Its facts are what the Source records: the size as it is
@@ -16,13 +13,17 @@ duration and the average frame rate.
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
+
+from backend.infrastructure.media.ffmpeg_install import download_and_install
 
 FFMPEG_DIR_ENV = "FACEIDENTIFY_FFMPEG_DIR"
 MANIFEST = "SHA256SUMS"  # `<sha-256>  <file name>` per line, written when the tools were installed
@@ -54,7 +55,7 @@ class CorruptVideoError(VideoError):
 
 
 class MediaToolsMissingError(Exception):
-    """The pinned ffmpeg and ffprobe are not installed."""
+    """Usable ffmpeg and ffprobe tools are unavailable."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,19 +88,56 @@ def _bundled_directory() -> Path | None:
 
 
 def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None) -> MediaTools:
-    """The installed tools: `FACEIDENTIFY_FFMPEG_DIR`, else the folder the installer shipped beside
-    the application, else `<local state>/runtime/ffmpeg`."""
+    """Use an explicit override, compatible system tools, or the verified local runtime."""
     environment = os.environ if environ is None else environ
     given = environment.get(FFMPEG_DIR_ENV)
+    if not given and (system := _system_tools(environment.get("PATH", ""))) is not None:
+        return system
     directory = (
         Path(given) if given else _bundled_directory() or local_state_root / "runtime" / "ffmpeg"
     )
     suffix = ".exe" if os.name == "nt" else ""
     tools = MediaTools(directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}")
     if not (tools.ffmpeg.is_file() and tools.ffprobe.is_file()):
-        raise MediaToolsMissingError(f"ffmpeg and ffprobe are not installed in {directory}")
+        if given or directory.exists() or os.name != "nt":
+            raise MediaToolsMissingError(f"ffmpeg and ffprobe are not installed in {directory}")
+        try:
+            directory = download_and_install(local_state_root)
+        except (OSError, ValueError, zipfile.BadZipFile) as error:
+            raise MediaToolsMissingError(f"FFmpeg installation failed: {error}") from error
+        tools = MediaTools(directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}")
     _check_manifest(directory, required=not given)
     return tools
+
+
+def _system_tools(path: str) -> MediaTools | None:
+    if not path:
+        return None
+    ffmpeg, ffprobe = shutil.which("ffmpeg", path=path), shutil.which("ffprobe", path=path)
+    if not ffmpeg or not ffprobe or Path(ffmpeg).parent != Path(ffprobe).parent:
+        return None
+    try:
+        for exe in (ffmpeg, ffprobe):
+            subprocess.run(
+                [exe, "-version"],
+                capture_output=True,
+                check=True,
+                timeout=10,
+                creationflags=NO_WINDOW,
+            )
+        if os.name == "nt":
+            result = subprocess.run(
+                [ffmpeg, "-hide_banner", "-demuxers"],
+                capture_output=True,
+                check=True,
+                timeout=10,
+                creationflags=NO_WINDOW,
+            )
+            if b"dshow" not in result.stdout:
+                return None
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return MediaTools(Path(ffmpeg), Path(ffprobe))
 
 
 def _check_manifest(directory: Path, *, required: bool) -> None:
