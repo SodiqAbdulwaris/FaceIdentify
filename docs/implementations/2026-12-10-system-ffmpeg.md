@@ -19,3 +19,5 @@ The development override now rejects relative and UNC spellings before filesyste
 After interrupted replacement, the resolver now restores a leftover backup under the installer lock, clears its path-based verification cache and checks its manifest before attempting a download. A synthetic Windows regression confirms that a valid backup recovers offline; 66 focused tests pass. This does not resolve runtime readers racing replacement or unsafe local-path verification.
 
 The rebased installer CI failed because its FFmpeg state root was relative, while the new cross-process lock requires an absolute root. The build command now supplies an absolute path; a synthetic command test and 67 focused tests pass locally. The installer CI failure remains until a new run passes.
+
+At the rebased head, the installer CI passed and all 3,947 backend tests passed, but the backend job failed its 100% coverage gate because the installer-lock contention error was exercised only in a child process. A new same-process contention regression covers the visible failure; 68 focused tests pass locally. Fresh CI remains required.
