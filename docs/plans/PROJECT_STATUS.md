@@ -3,6 +3,7 @@
 **Recognition reporting:** A local diagnostic counts outcomes separately; calibration remains unvalidated. [Details](../implementations/2026-12-09-recognition-report-tool.md).
 
 **Search face tiles:** Picture and camera searches support opt-in in-memory crops; synthetic tests passed and the owner confirmed both display correctly. [Details](../implementations/2026-12-10-search-preview-investigation.md).
+**Workflow safety:** Future folder scanning/import, photo export and automatic backfill fail closed pending safe path handling and recognition-policy validation. [Details](../implementations/2026-12-10-workflow-safety-guards.md).
 
 **Camera faces:** A branch adds camera-face placement and crop display, with review fixes for sighting time and deletion. [Details](../implementations/2026-12-07-camera-faces-branch-audit.md).
 

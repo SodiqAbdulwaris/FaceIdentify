@@ -102,6 +102,24 @@ def create_app(
     ) -> object:
         if not _http_authorized(request.headers.get("authorization"), expected):
             return _unauthorized()
+        if request.method == "POST":
+            path = request.scope["path"].rstrip("/")
+            if path in {
+                "/api/v1/folders/scan",
+                "/api/v1/folders/import",
+                "/api/v1/photo-export",
+            }:
+                return error_response(
+                    503,
+                    "FOLDER_ACCESS_UNAVAILABLE",
+                    "Folder scanning and photo export are unavailable while path safety improves.",
+                )
+            if path == "/api/v1/review/backfill":
+                return error_response(
+                    409,
+                    "BACKFILL_UNVALIDATED",
+                    "Automatic backfill is unavailable until its recognition policy is validated.",
+                )
         return await call_next(request)
 
     if allowed_origins:
