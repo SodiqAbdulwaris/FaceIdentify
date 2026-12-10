@@ -31,6 +31,12 @@ from backend.infrastructure.media.video import (
 MP4 = "mov,mp4,m4a,3gp,3g2,mj2"
 
 
+@pytest.mark.parametrize("directory", ["relative/tools", "../tools", "\\\\host\\share\\tools"])
+def test_override_rejects_relative_and_unc_paths_before_access(directory: str) -> None:
+    with pytest.raises(MediaToolsMissingError, match="absolute, non-UNC"):
+        media_tools(Path("unused"), {FFMPEG_DIR_ENV: directory})
+
+
 @pytest.fixture(autouse=True)
 def no_download(monkeypatch: pytest.MonkeyPatch) -> None:
     def unavailable(_state: Path, *, replace: bool = False) -> Path:
