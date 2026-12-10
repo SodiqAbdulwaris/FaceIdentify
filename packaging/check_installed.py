@@ -74,11 +74,12 @@ def check(installed: Path) -> dict[str, Any]:
             + ["-pix_fmt", "yuv420p", "-c:v", "mpeg4", str(clip)],
             check=True, timeout=120,
         )  # fmt: skip
+        environment = {**os.environ, "FACEIDENTIFY_FFMPEG_DIR": str(ffmpeg.parent)}
         process = subprocess.Popen(
             [str(exe), "--library-root", str(library), "--local-state-root", str(state),
              "--development-profile", "--stdin-lifeline"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            env={**os.environ, "FACEIDENTIFY_LAUNCH_TOKEN": token},
+            env={**environment, "FACEIDENTIFY_LAUNCH_TOKEN": token},
         )  # fmt: skip
         assert process.stdin
         assert process.stdout
@@ -116,6 +117,7 @@ def check(installed: Path) -> dict[str, Any]:
             )
             probe = subprocess.run(
                 [str(exe), "--probe-video", str(clip)], capture_output=True, text=True,
+                env=environment,
                 timeout=120, check=False,
             )  # fmt: skip
             report["video_frames"] = (

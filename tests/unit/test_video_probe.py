@@ -30,7 +30,7 @@ MP4 = "mov,mp4,m4a,3gp,3g2,mj2"
 
 @pytest.fixture(autouse=True)
 def no_download(monkeypatch: pytest.MonkeyPatch) -> None:
-    def unavailable(_state: Path) -> Path:
+    def unavailable(_state: Path, *, replace: bool = False) -> Path:
         raise OSError("runtime unavailable")
 
     monkeypatch.setattr(video, "download_and_install", unavailable)
@@ -49,11 +49,50 @@ def test_system_tools_take_precedence_and_missing_tools_can_be_installed(
     # Exercise the missing path before the simulated installer publishes its files.
     shutil.rmtree(installed)
 
-    def install(_state: Path) -> Path:
+    def install(_state: Path, *, replace: bool = False) -> Path:
         return installed_with_manifest(installed)
 
     monkeypatch.setattr(video, "download_and_install", install)
     assert media_tools(tmp_path, {}).ffmpeg.parent == installed
+
+
+@pytest.mark.parametrize("damage", ["manifest", "binary", "hash"])
+def test_unverified_bundled_tools_fall_back_to_verified_local_tools(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damage: str
+) -> None:
+    bundled = installed_with_manifest(tmp_path / "bundle")
+    if damage == "manifest":
+        (bundled / MANIFEST).unlink()
+    elif damage == "binary":
+        (bundled / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")).unlink()
+    else:
+        (bundled / "avcodec.dll").write_bytes(b"damaged")
+    local = installed_with_manifest(tmp_path / "state" / "runtime" / "ffmpeg")
+    monkeypatch.setattr(video, "_bundled_directory", lambda: bundled)
+    assert media_tools(tmp_path / "state", {}).ffmpeg.parent == local
+
+
+@pytest.mark.skipif(os.name != "nt", reason="automatic installation is Windows-only")
+def test_incomplete_local_tools_are_replaced_by_a_verified_install(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = installed_with_manifest(tmp_path / "runtime" / "ffmpeg")
+    (local / MANIFEST).unlink()
+    calls: list[bool] = []
+
+    def repair(_state: Path, *, replace: bool = False) -> Path:
+        calls.append(replace)
+        sums = "".join(
+            f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n"
+            for file in local.iterdir()
+            if file.is_file()
+        )
+        (local / MANIFEST).write_text(sums, encoding="utf-8")
+        return local
+
+    monkeypatch.setattr(video, "download_and_install", repair)
+    assert media_tools(tmp_path, {}).ffmpeg.parent == local
+    assert calls == [True]
 
 
 def test_system_tools_reject_unusable_executables(monkeypatch: pytest.MonkeyPatch) -> None:

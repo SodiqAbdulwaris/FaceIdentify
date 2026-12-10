@@ -59,10 +59,10 @@ def install_archive(archive_path: Path, state: Path, *, replace: bool = False) -
     return target
 
 
-def download_and_install(state: Path) -> Path:
+def download_and_install(state: Path, *, replace: bool = False) -> Path:
     with _lock:
         target = state / "runtime" / "ffmpeg"
-        if target.exists():
+        if target.exists() and not replace:
             return target
         with tempfile.TemporaryDirectory(prefix="faceidentify-ffmpeg-") as temp:
             archive = Path(temp) / "ffmpeg.zip"
@@ -79,4 +79,4 @@ def download_and_install(state: Path) -> Path:
                     if size > MAX_DOWNLOAD:
                         raise ValueError("FFmpeg download exceeds the size limit")
                     out.write(chunk)
-            return install_archive(archive, state)
+            return install_archive(archive, state, replace=replace)
