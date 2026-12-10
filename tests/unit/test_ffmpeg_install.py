@@ -42,3 +42,80 @@ def test_download_checks_archive_and_publishes_runtime(
     with pytest.raises(TimeoutError, match="too long"):
         ffmpeg_install.download_and_install(tmp_path / "slow")
     assert not (tmp_path / "slow" / "runtime" / "ffmpeg").exists()
+
+
+def archive_with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, names: list[str]) -> Path:
+    archive_path = tmp_path / "package.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        for name in names:
+            archive.writestr(name, name)
+    monkeypatch.setattr(
+        ffmpeg_install, "SHA256", hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    )
+    return archive_path
+
+
+def test_install_recovers_backup_and_replaces_existing_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = archive_with(
+        tmp_path,
+        monkeypatch,
+        [
+            "bin/ffmpeg.exe",
+            "bin/ffprobe.exe",
+            "bin/LICENSE.txt",
+            "bin/avcodec.dll",
+            "ignored.txt",
+            "dir/",
+        ],
+    )
+    state = tmp_path / "state"
+    target = ffmpeg_install.install_archive(archive, state)
+    assert not (target / "ignored.txt").exists()
+    backup = target.parent / "ffmpeg.previous"
+    target.rename(backup)
+    with pytest.raises(FileExistsError):
+        ffmpeg_install.install_archive(archive, state)
+    assert target.is_dir()
+    backup.mkdir()
+    (backup / "stale").write_text("stale")
+    assert ffmpeg_install.install_archive(archive, state, replace=True) == target
+    assert not backup.exists()
+    assert (target / "ffmpeg.exe").is_file()
+
+
+@pytest.mark.parametrize(
+    ("names", "message"),
+    [
+        (["a/ffmpeg.exe", "b/ffmpeg.exe"], "duplicate"),
+        (["a/ffmpeg.exe", "a/ffprobe.exe"], "missing required"),
+    ],
+)
+def test_invalid_archives_are_not_published(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, names: list[str], message: str
+) -> None:
+    archive = archive_with(tmp_path, monkeypatch, names)
+    state = tmp_path / "state"
+    with pytest.raises(ValueError, match=message):
+        ffmpeg_install.install_archive(archive, state)
+    assert not (state / "runtime" / "ffmpeg").exists()
+
+
+def test_download_rejects_insecure_redirect_and_oversized_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Response(io.BytesIO):
+        url = "http://example.test/ffmpeg.zip"
+
+        def geturl(self) -> str:
+            return self.url
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda *_a, **_k: Response(b"payload"))
+    with pytest.raises(ValueError, match="non-HTTPS"):
+        ffmpeg_install.download_and_install(tmp_path / "redirect")
+    monkeypatch.setattr(Response, "url", "https://example.test/ffmpeg.zip")
+    monkeypatch.setattr(ffmpeg_install, "MAX_DOWNLOAD", 1)
+    with pytest.raises(ValueError, match="size limit"):
+        ffmpeg_install.download_and_install(tmp_path / "large")
+    assert not (tmp_path / "large" / "runtime" / "ffmpeg").exists()
