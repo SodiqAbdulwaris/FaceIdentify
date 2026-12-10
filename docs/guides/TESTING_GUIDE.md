@@ -8,7 +8,7 @@ How to run and extend the test suite. The strategy lives in [`TESTING_STRATEGY.m
 For an already labelled, locally stored outcome file, run:
 
 ```powershell
-uv run python -m evaluation.recognition_budget_report <local-outcomes.json>
+uv run python -m evaluation.recognition_budget_report '.\local-outcomes.json'
 ```
 
 The file contains `searches` and `attachments` arrays. Example with synthetic identifiers only:
