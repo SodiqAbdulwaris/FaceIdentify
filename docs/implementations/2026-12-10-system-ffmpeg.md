@@ -17,3 +17,5 @@ Implicit system PATH discovery is now disabled in the resolver. A synthetic regr
 The development override now rejects relative and UNC spellings before filesystem access. This lexical check does not establish locality: mapped drives, links and path-replacement races still need secure verification. It is not a completed system opt-in.
 
 After interrupted replacement, the resolver now restores a leftover backup under the installer lock, clears its path-based verification cache and checks its manifest before attempting a download. A synthetic Windows regression confirms that a valid backup recovers offline; 66 focused tests pass. This does not resolve runtime readers racing replacement or unsafe local-path verification.
+
+The rebased installer CI failed because its FFmpeg state root was relative, while the new cross-process lock requires an absolute root. The build command now supplies an absolute path; a synthetic command test and 67 focused tests pass locally. The installer CI failure remains until a new run passes.
