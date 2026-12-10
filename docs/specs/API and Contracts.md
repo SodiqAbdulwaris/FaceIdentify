@@ -713,6 +713,8 @@ Search may return heterogeneous results such as:
 
 ## 12.2 Face search
 
+> **Decision 2026-12-10 (owner):** Picture and camera face searches may opt in with `include_crops=true` to receive temporary JPEG crops from the same oriented pixels used for detection. Default responses omit crops. Each face-indexed entry is `available`, `unavailable`, or `limit`; only the first 32 faces are eligible and `limit` applies to later entries. Available base64 strings are at most 32 KiB each, and their JPEG pixels are never upscaled and are at most 256 pixels on the longest side. Square framing matches the existing tile; clipped edge crops include normalized placement within the square. Crop generation failure does not fail recognition. Crop-bearing responses use `Cache-Control: no-store`; no image is persisted or returned through the MCP bridge. Any client holding the existing backend bearer capability can request crops; the owner accepted that local access boundary. Recognition policy is unchanged.
+
 ```http
 POST /api/v1/search/face
 ```

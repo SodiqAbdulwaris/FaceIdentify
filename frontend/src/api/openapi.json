@@ -366,6 +366,20 @@
       },
       "FaceSearchResponse": {
         "properties": {
+          "crops": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SearchCrop"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crops"
+          },
           "faces": {
             "items": {
               "$ref": "#/components/schemas/FaceAnswer"
@@ -1993,6 +2007,62 @@
         "title": "Results",
         "type": "object"
       },
+      "SearchCrop": {
+        "properties": {
+          "data_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Base64"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "const": "image/jpeg",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime Type"
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoundingBox"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "enum": [
+              "available",
+              "limit",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "status"
+        ],
+        "title": "SearchCrop",
+        "type": "object"
+      },
       "SearchResponse": {
         "properties": {
           "coverage": {
@@ -2834,6 +2904,16 @@
               "format": "uuid",
               "title": "Camera Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_crops",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Crops",
+              "type": "boolean"
             }
           }
         ],
@@ -4591,6 +4671,18 @@
     "/api/v1/search/face": {
       "post": {
         "operationId": "search_face",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_crops",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Crops",
+              "type": "boolean"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

@@ -85,6 +85,7 @@ function CameraCard({
   // A face search with what the camera sees now: nothing is stored, the picture is not kept.
   const search = useMutation({
     mutationFn: () => endpoints.searchWithCamera(camera.id),
+    gcTime: 0,
     onSuccess: () => onNotice(null),
     onError: (error) => onNotice(errorMessage(error)),
   })
@@ -150,8 +151,9 @@ function CameraCard({
           {search.data.faces.length === 0 ? (
             <p className="text-sm text-muted-foreground">No face in front of the camera.</p>
           ) : null}
+          <Button type="button" variant="outline" onClick={() => search.reset()}>Clear results</Button>
           {search.data.faces.map((face) => (
-            <Face key={face.index} face={face} url={undefined} />
+            <Face key={face.index} face={face} url={undefined} crop={search.data.crops?.find((crop) => crop.index === face.index)} />
           ))}
         </section>
       ) : null}

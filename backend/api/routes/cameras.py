@@ -372,9 +372,14 @@ _CAMERA_ERRORS = {
 }
 
 
-@router.post("/cameras/{camera_id}/search")
+@router.post("/cameras/{camera_id}/search", response_model_exclude_unset=True)
 async def search_with_camera(
-    camera_id: uuid.UUID, library: Library, service: Service, backend: Cameras
+    camera_id: uuid.UUID,
+    library: Library,
+    service: Service,
+    backend: Cameras,
+    response: Response,
+    include_crops: bool = False,
 ) -> FaceSearchResponse:
     """Search the memory with the face in front of the camera now (spec 10.4; plan C10): one
     picture is taken and searched as an uploaded one is, in the interactive class, so it works
@@ -393,6 +398,10 @@ async def search_with_camera(
         except CameraError as error:
             status, message = _CAMERA_ERRORS.get(error.code, (503, "The camera gave no picture."))
             raise ApiError(status, error.code, message) from None
-        return await anyio.to_thread.run_sync(search_picture, library, settings, picture)
+        if include_crops:
+            response.headers["Cache-Control"] = "no-store"
+        return await anyio.to_thread.run_sync(
+            search_picture, library, settings, picture, include_crops
+        )
     finally:
         backend.face_search_slots.release()
