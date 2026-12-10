@@ -10,7 +10,7 @@
 **Calibration readiness:** A read-only local audit counts usable explicit corrections without certifying calibration. [Details](../docs/implementations/2026-12-09-calibration-readiness-tool.md).
 
 **Pairwise diagnostic:** Confirmed-face pairs can be measured on identity/photo-disjoint splits without promoting a policy. [Details](../docs/implementations/2026-12-09-pairwise-diagnostic.md).
-**FFmpeg:** Prefer a compatible system pair or the verified local package, with a pinned checksum-verified on-demand fallback. The owner reports the camera works but is laggy; real fallback download remains unverified. [Details](../docs/implementations/2026-12-10-system-ffmpeg.md).
+**FFmpeg:** Bundled and managed runtimes are under development; safe explicit system selection and runtime replacement are unfinished. The owner reports camera lag. [Details](../docs/implementations/2026-12-10-system-ffmpeg.md).
 
 **2026-12-07 branch audit:** `fix/camera-faces-on-screens` contains camera-face display and
 placement fixes and tall-photo overlay corrections not on `origin/main`. Its missing implementation
