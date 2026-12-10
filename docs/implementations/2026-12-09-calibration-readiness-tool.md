@@ -8,4 +8,4 @@ Added a local read-only library audit for explicit current correction evidence, 
 
 Four synthetic readiness tests passed, covering source hashes, stale evidence and merge lineage. Scoped Ruff lint and formatting and mypy with explicit package bases passed. Independent representative data and separate search and attachment validation remain necessary.
 
-Run `uv run python -m evaluation.face_calibration_readiness --library <library-root>` against a local library. The optional `--threshold` measures a raw cosine point and never promotes it.
+Run `uv run python -m evaluation.face_calibration_readiness --library './local-library'` with the example path replaced by a local library. The optional `--threshold` measures a raw cosine point and never promotes it.

@@ -1,6 +1,6 @@
 """Count explicitly reviewed image faces without changing a FaceIdentify library.
 
-    uv run python -m evaluation.face_calibration_readiness --library <library-root>
+    uv run python -m evaluation.face_calibration_readiness --library './local-library'
 
 Only aggregate counts are printed. This does not fit a calibration model or enable a policy.
 """
