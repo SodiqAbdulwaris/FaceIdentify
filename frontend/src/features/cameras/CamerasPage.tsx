@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { keys } from '@/api/keys'
 import { clearCameraFaces } from '@/api/cameraFaceCache'
@@ -89,6 +89,23 @@ function CameraCard({
     onSuccess: () => onNotice(null),
     onError: (error) => onNotice(errorMessage(error)),
   })
+  useQuery({
+    queryKey: ['search', 'camera-result', camera.id],
+    queryFn: () => null,
+    enabled: false,
+    gcTime: 0,
+  })
+  const resetSearch = search.reset
+  useEffect(
+    () => queryClient.getQueryCache().subscribe((event) => {
+      if (event.query.queryKey[0] !== 'search') return
+      if (event.type === 'removed' || (event.type === 'updated' && event.action.type === 'invalidate')) {
+        resetSearch()
+        if (event.type === 'updated' && event.query.queryKey[1] === 'camera-result') event.query.reset()
+      }
+    }),
+    [queryClient, resetSearch],
+  )
   const remove = useMutation({
     mutationFn: (withHistory: boolean) => endpoints.removeCamera(camera.id, withHistory),
     onSuccess: async (result, withHistory) => {

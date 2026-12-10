@@ -16,10 +16,12 @@ from pathlib import Path
 from typing import Any
 
 import anyio
+import numpy as np
 import pytest
 from sqlalchemy import func, select
 
 from backend.api.routes import cameras as camera_routes
+from backend.api.routes import face_search
 from backend.api.startup import (
     MediaLimits,
     ProcessingUnavailableError,
@@ -49,6 +51,7 @@ from tests.fixtures.api import (
 )
 from tests.fixtures.camera_pipeline import PaintedCameraPerception, picture
 from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
+from tests.integration.test_api_face_search import snapshot
 
 DEADLINE = 20.0
 TOKEN = base64.urlsafe_b64encode(bytes(32)).rstrip(b"=").decode("ascii")
@@ -486,15 +489,37 @@ async def test_a_face_in_front_of_the_camera_is_searched_and_nothing_is_kept(
 
 
 async def test_camera_search_returns_opt_in_crop_without_saving_it(
-    api: Api, cameras: Cameras
+    api: Api, cameras: Cameras, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     camera = await configure(api)
-    cameras.next["Integrated Camera"] = Planted([small()])
+    planted = Planted([small()])
+    cameras.next["Integrated Camera"] = planted
+    assert api.perception is not None
+    detected = api.perception.detect
+    crop = face_search.search_crops
+    seen: dict[str, Any] = {}
+
+    def detect_pixels(pixels: Any) -> Any:
+        seen["detect"] = pixels.copy()
+        return detected(pixels)
+
+    def crop_pixels(pixels: Any, faces: Any) -> Any:
+        seen["crop"] = pixels.copy()
+        return crop(pixels, faces)
+
+    monkeypatch.setattr(api.perception, "detect", detect_pixels)
+    monkeypatch.setattr(face_search, "search_crops", crop_pixels)
+    before = snapshot(api)
     found = await api.client.post(f"/api/v1/cameras/{camera}/search?include_crops=true")
     assert found.status_code == 200
     assert found.headers["cache-control"] == "no-store"
     assert found.json()["crops"][0]["status"] == "available"
     assert found.json()["crops"][0]["index"] == found.json()["faces"][0]["index"]
+    assert planted.sequence == 1
+    assert cameras.opened == ["Integrated Camera"]
+    assert planted.stopped.is_set()
+    assert np.array_equal(seen["detect"], seen["crop"])
+    assert snapshot(api) == before
 
 
 async def test_a_search_while_the_camera_runs_uses_its_newest_frame(
