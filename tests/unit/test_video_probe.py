@@ -81,6 +81,21 @@ def test_unverified_bundled_tools_fall_back_to_verified_local_tools(
 
 
 @pytest.mark.skipif(os.name != "nt", reason="automatic installation is Windows-only")
+def test_interrupted_replacement_recovers_valid_backup_offline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = tmp_path / "runtime" / "ffmpeg"
+    backup = installed_with_manifest(local.with_name("ffmpeg.previous"))
+
+    def no_network(_state: Path, *, replace: bool = False) -> Path:
+        pytest.fail("a valid backup must be recovered without downloading")
+
+    monkeypatch.setattr(video, "_download_and_install_locked", no_network)
+    assert media_tools(tmp_path, {}).ffmpeg.parent == local
+    assert not backup.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="automatic installation is Windows-only")
 def test_incomplete_local_tools_are_replaced_by_a_verified_install(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
