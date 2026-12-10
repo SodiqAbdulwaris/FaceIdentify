@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from backend.app.recognition import search_crops as crop_module
 from backend.app.recognition.search_crops import MAX_BASE64, search_crops
 
 
@@ -69,6 +70,14 @@ def test_encoder_failure_does_not_fail_search(monkeypatch: pytest.MonkeyPatch) -
         raise OSError("synthetic failure")
 
     monkeypatch.setattr(Image.Image, "save", fail)
+    crop = search_crops(np.zeros((60, 60, 3), dtype=np.uint8), [face(0, 0, 0, 1, 1)])[0]
+    assert crop == {"index": 0, "status": "unavailable"}
+
+
+def test_crop_that_cannot_fit_after_all_retries_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(crop_module, "MAX_BASE64", 1)
     crop = search_crops(np.zeros((60, 60, 3), dtype=np.uint8), [face(0, 0, 0, 1, 1)])[0]
     assert crop == {"index": 0, "status": "unavailable"}
 
