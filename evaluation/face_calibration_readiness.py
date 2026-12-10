@@ -63,15 +63,15 @@ def _matches_current_identity(connection: sqlite3.Connection, row: sqlite3.Row) 
         """SELECT 1 FROM evidence e
            JOIN evidence_representations er ON er.evidence_id=e.id
            WHERE er.representation_id=? AND er.role='SUBJECT' AND e.kind='IDENTITY_SPLIT'
-             AND (e.created_at > ? OR (e.created_at = ? AND e.id > ?)) LIMIT 1""",
-        (row["representation_id"], row["created_at"], row["created_at"], row["evidence_id"]),
+             AND e.created_at >= ? LIMIT 1""",
+        (row["representation_id"], row["created_at"]),
     ).fetchone()
     if split:
         return False
     if current == previous:
         return True
     seen: set[str] = set()
-    after = (row["created_at"], row["evidence_id"])
+    after = row["created_at"]
     while previous != current:
         if previous in seen:
             return False
@@ -87,10 +87,9 @@ def _matches_current_identity(connection: sqlite3.Connection, row: sqlite3.Row) 
                  AND er.representation_id=? AND er.role='SUBJECT'""",
             (previous, row["representation_id"]),
         ).fetchall()
-        if len(merge) != 1 or (merge[0][1], merge[0][2]) <= after:
+        if len(merge) != 1 or merge[0][1] <= after:
             return False
-        previous, *timestamp = merge[0]
-        after = (timestamp[0], timestamp[1])
+        previous, after, _ = merge[0]
     return True
 
 
@@ -100,6 +99,7 @@ def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
     database = root / "database" / "library.db"
     uri = database.as_uri() + "?mode=ro"
     latest: dict[str, sqlite3.Row] = {}
+    ambiguous: set[str] = set()
     with sqlite3.connect(uri, uri=True) as connection:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only=ON")
@@ -127,7 +127,13 @@ def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
                ORDER BY e.created_at, e.id"""
         )
         for row in rows:
-            latest[row["representation_id"]] = row
+            representation = row["representation_id"]
+            prior = latest.get(representation)
+            if prior is not None and prior["created_at"] == row["created_at"]:
+                ambiguous.add(representation)
+            else:
+                ambiguous.discard(representation)
+            latest[representation] = row
 
         verified_sources: dict[str, bool] = {}
         labels: list[tuple[str, str, bytes, str]] = []
@@ -142,6 +148,7 @@ def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
                 continue
             if (
                 action not in REVIEW_ACTIONS
+                or row["representation_id"] in ambiguous
                 or row["superseded_at"] is not None
                 or not _matches_current_identity(connection, row)
                 or row["source_id"] != row["evidence_source"]

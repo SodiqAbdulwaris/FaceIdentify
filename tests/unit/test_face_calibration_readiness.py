@@ -129,6 +129,26 @@ def test_multiple_spaces_do_not_count_one_observation_twice(tmp_path: Path) -> N
     assert report["representation_spaces"] == 2
 
 
+def test_equal_time_split_or_corrections_are_not_assumed_ordered(tmp_path: Path) -> None:
+    with library(tmp_path) as db:
+        add_face(db, tmp_path, 1, "a", b"first")
+        add_face(db, tmp_path, 2, "b", b"second")
+        db.execute(
+            "INSERT INTO evidence VALUES "
+            "('a-split', NULL, 'a', '{}', NULL, 'IDENTITY_SPLIT', '0001')"
+        )
+        db.execute("INSERT INTO evidence_representations VALUES ('a-split', 'r1', 'SUBJECT')")
+        db.execute(
+            "INSERT INTO evidence VALUES (?, 's2', 'b', ?, NULL, 'USER_CORRECTION', '0002')",
+            ("a-correction", json.dumps({"action": "CONFIRM"})),
+        )
+        db.execute("INSERT INTO evidence_representations VALUES ('a-correction', 'r2', 'SUBJECT')")
+        db.commit()
+    report = audit_library(tmp_path)
+    assert report["confirmed_faces"] == 0
+    assert report["excluded_stale_or_unverified_faces"] == 2
+
+
 def test_audit_accepts_only_confirmed_faces_with_verified_merge_lineage(tmp_path: Path) -> None:
     with library(tmp_path) as db:
         add_face(db, tmp_path, 1, "old", b"first")
