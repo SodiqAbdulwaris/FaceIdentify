@@ -172,11 +172,13 @@ def _cameras(session: Session, camera_id: uuid.UUID | None = None) -> list[Any]:
 async def devices(library: Library) -> list[CaptureDeviceModel]:
     """The capture devices this computer offers now (asked of DirectShow every time)."""
     try:
-        tools = media_tools(library.roots.local_state_root)
+        tools = await anyio.to_thread.run_sync(media_tools, library.roots.local_state_root)
         found = await anyio.to_thread.run_sync(list_devices, tools)
     except MediaToolsMissingError:
         raise ApiError(
-            503, "MEDIA_TOOLS_UNAVAILABLE", "Camera support (FFmpeg) is not installed."
+            503,
+            "MEDIA_TOOLS_UNAVAILABLE",
+            "Camera support (FFmpeg) is unavailable; check your connection or installation.",
         ) from None
     except CameraError:
         raise ApiError(

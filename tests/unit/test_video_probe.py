@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+import backend.infrastructure.media.video as video
 from backend.infrastructure.media.video import (
     FFMPEG_DIR_ENV,
     MANIFEST,
@@ -25,6 +26,44 @@ from backend.infrastructure.media.video import (
 )
 
 MP4 = "mov,mp4,m4a,3gp,3g2,mj2"
+
+
+@pytest.fixture(autouse=True)
+def no_download(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable(_state: Path) -> Path:
+        raise OSError("runtime unavailable")
+
+    monkeypatch.setattr(video, "download_and_install", unavailable)
+
+
+def test_system_tools_take_precedence_and_missing_tools_can_be_installed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    system = MediaTools(tmp_path / "ffmpeg", tmp_path / "ffprobe")
+    monkeypatch.setattr(video, "_system_tools", lambda _path: system)
+    assert media_tools(tmp_path, {"PATH": "system"}) == system
+
+    monkeypatch.setattr(video, "_system_tools", lambda _path: None)
+    installed = installed_with_manifest(tmp_path / "runtime" / "ffmpeg")
+    monkeypatch.setattr(video, "download_and_install", lambda _state: installed)
+    # Exercise the missing path before the simulated installer publishes its files.
+    shutil.rmtree(installed)
+
+    def install(_state: Path) -> Path:
+        return installed_with_manifest(installed)
+
+    monkeypatch.setattr(video, "download_and_install", install)
+    assert media_tools(tmp_path, {}).ffmpeg.parent == installed
+
+
+def test_system_tools_reject_unusable_executables(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name, path: f"C:/tools/{name}.exe")
+
+    def broken(*args: Any, **kwargs: Any) -> None:
+        raise OSError("cannot start")
+
+    monkeypatch.setattr(subprocess, "run", broken)
+    assert video._system_tools("C:/tools") is None
 
 
 def probe(stream: dict[str, Any] | None = None, **fmt: Any) -> dict[str, Any]:

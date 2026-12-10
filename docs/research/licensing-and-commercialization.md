@@ -177,6 +177,8 @@ session's confirmation).**
 > `<local state>/runtime/ffmpeg`); CI downloads the same zip, caches it by its hash and installs it the same
 > way. [Entry](../implementations/2026-11-10-m6-step3-video-import.md).
 
+> **Decision 2026-12-09:** Compatible system FFmpeg/ffprobe may be used for personal use, including a separately installed GPL-enabled build. The pinned LGPL build may be downloaded and checksum-verified when needed. System binaries are not bundled by this change; licences and distribution implications need review before release.
+
 ## 5. Python dependencies (verified from installed metadata, 2026-10-07)
 
 Runtime: `alembic` 1.20.0 MIT; `fastapi` 0.142.2 MIT (with `starlette` 1.7.0 BSD-3-Clause and

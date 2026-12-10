@@ -70,6 +70,7 @@ sections 5.4, 9, 10.4 and FR-003, FR-008, FR-009, FR-056 to FR-059, NFR-009,
   overwrite a name, a correction, a merge or a split.
 - **Offline operation (SEC-005) and the refusal of network targets (#174):** the application makes no
   network connection to do its work, so a camera is a device on this computer (C2).
+  The owner approved an exception on 2026-12-09 to download the pinned, checksum-verified FFmpeg package when no compatible system or verified local pair is available. Network cameras remain unsupported.
 - **Privacy:** a camera is the first input that records people who did not choose to be recorded
   (visitors, family). Defaults are the specs' (no continuous recording, encounter history and snapshots kept, nothing automatic) plus the small
   protections in C4.

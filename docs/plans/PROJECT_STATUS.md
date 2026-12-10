@@ -7,6 +7,7 @@
 **Calibration readiness:** A local audit counts usable explicit corrections without certifying calibration. [Details](../implementations/2026-12-09-calibration-readiness-tool.md).
 
 **Pairwise diagnostics:** A local pair report is diagnostic only and cannot validate calibration. [Details](../implementations/2026-12-09-pairwise-diagnostic.md).
+**FFmpeg:** System tools and a verified on-demand fallback are supported. The owner reports the camera works with lag; real fallback download remains unverified. [Details](../implementations/2026-12-10-system-ffmpeg.md).
 
 **Camera faces:** A branch adds camera-face placement and crop display, with review fixes for sighting time and deletion. [Details](../implementations/2026-12-07-camera-faces-branch-audit.md).
 

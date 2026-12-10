@@ -179,6 +179,8 @@ appearance list compared by hand for a few people, and a crash-and-resume run.
 
 - Progress: done 2026-11-12 ([entry](../implementations/2026-11-12-m6-real-world-check.md)): three episodes and a film on the CPU, one episode on DirectML, recognition across episodes compared by hand, pause, resume, cancel, a crash and retry, a reprocess; two defects fixed (PRs #252 and #254).
 
+> **Decision 2026-12-09:** Use a compatible system FFmpeg/ffprobe pair, otherwise the verified bundled/local build or an on-demand checksum-verified installation.
+
 ## 4. Dependencies and blockers
 
 - Step 1 has no dependency beyond M5. Steps 3 to 7 depend on step 1 (Roadmap order) and step 2 (which

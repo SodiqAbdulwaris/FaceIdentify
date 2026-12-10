@@ -101,8 +101,9 @@ additionally need the research-only weights replaced or licensed, a code-signing
   it (R7).
 - **Offline operation (SEC-005):** the installed app makes no network connection to do its work, and the
   installer needs none.
-
 > **Decision 2026-12-10 (owner):** Setup may make an HTTPS request only after the user explicitly chooses the verified reference-model download. Offline local import and normal offline use remain available. This is an exception to the earlier no-network statement.
+
+  The owner also approved an exception on 2026-12-09 for downloading the pinned, checksum-verified FFmpeg archive on demand; the later tool-order and system opt-in requirements remain to be implemented. The installer remains offline; photo and biometric data are not transmitted.
 - **The development profile** (fake catalog and perception under an uncalibrated policy) must not be what a
   user gets by default (licensing checklist item 7); it stays reachable only by an explicit flag, and the CI
   test of the packaged build needs it because CI has no weights (R12).
