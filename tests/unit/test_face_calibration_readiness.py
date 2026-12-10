@@ -101,8 +101,8 @@ def test_audit_closes_its_database_connection(
             connections.append(self)
             super().close()
 
-    def connect(*args: object, **kwargs: object) -> sqlite3.Connection:
-        return original_connect(*args, **kwargs, factory=TrackedConnection)  # type: ignore[arg-type]
+    def connect(database: str, *, uri: bool) -> sqlite3.Connection:
+        return original_connect(database, uri=uri, factory=TrackedConnection)
 
     monkeypatch.setattr(sqlite3, "connect", connect)
     audit_library(tmp_path)
