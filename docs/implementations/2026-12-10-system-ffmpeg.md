@@ -15,3 +15,5 @@ Further independent review recommends immutable, uniquely named verified runtime
 Implicit system PATH discovery is now disabled in the resolver. A synthetic regression test checks that a PATH value does not invoke system discovery; all 62 focused tests pass. This is partial containment: the existing explicit development override still requires safe absolute local-only handling, and the system opt-in and runtime-generation protocol are not implemented.
 
 The development override now rejects relative and UNC spellings before filesystem access. This lexical check does not establish locality: mapped drives, links and path-replacement races still need secure verification. It is not a completed system opt-in.
+
+After interrupted replacement, the resolver now restores a leftover backup under the installer lock, clears its path-based verification cache and checks its manifest before attempting a download. A synthetic Windows regression confirms that a valid backup recovers offline; 66 focused tests pass. This does not resolve runtime readers racing replacement or unsafe local-path verification.

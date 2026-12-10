@@ -117,6 +117,10 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
         raise last_error
     try:
         with _install_lock, installation_lock(local_state_root):
+            backup = local.with_name("ffmpeg.previous")
+            if not local.exists() and backup.exists():
+                backup.rename(local)
+                _verified.discard(local)
             tools = MediaTools(local / f"ffmpeg{suffix}", local / f"ffprobe{suffix}")
             if tools.ffmpeg.is_file() and tools.ffprobe.is_file():
                 try:
