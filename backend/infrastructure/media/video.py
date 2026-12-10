@@ -148,15 +148,28 @@ def _system_tools(path: str) -> MediaTools | None:
                 timeout=10,
                 creationflags=NO_WINDOW,
             )
+        checks = [
+            (ffmpeg, "-filters", {"fps", "scale"}),
+            (ffmpeg, "-encoders", {"ppm"}),
+            (ffmpeg, "-muxers", {"image2pipe"}),
+            (ffprobe, "-demuxers", {"avi", "matroska", "mov"}),
+            (ffmpeg, "-decoders", {"h264", "hevc", "mpeg4", "vp8", "vp9", "av1"}),
+        ]
         if os.name == "nt":
+            checks.append((ffmpeg, "-demuxers", {"dshow"}))
+        for exe, option, required in checks:
             result = subprocess.run(
-                [ffmpeg, "-hide_banner", "-demuxers"],
+                [exe, "-hide_banner", option],
                 capture_output=True,
                 check=True,
                 timeout=10,
                 creationflags=NO_WINDOW,
             )
-            if b"dshow" not in result.stdout:
+            reported: set[str] = set()
+            for line in result.stdout.decode("utf-8", errors="replace").splitlines():
+                for token in line.split()[1:3]:
+                    reported.update(token.split(","))
+            if not required.issubset(reported):
                 return None
     except (OSError, subprocess.SubprocessError):
         return None
