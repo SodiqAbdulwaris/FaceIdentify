@@ -2,6 +2,8 @@
 
 import hashlib
 import io
+import subprocess
+import sys
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -139,3 +141,24 @@ def test_redirect_handler_rejects_http_before_following() -> None:
     )
     assert redirected is not None
     assert redirected.full_url == "https://example.test/file"
+
+
+def test_other_process_cannot_replace_runtime_during_install(tmp_path: Path) -> None:
+    program = "\n".join(
+        [
+            "import sys",
+            "from pathlib import Path",
+            "from backend.infrastructure.media.ffmpeg_install import install_archive",
+            "try:",
+            "    install_archive(Path('not-an-archive.zip'), Path(sys.argv[1]), replace=True)",
+            "except OSError as error:",
+            "    sys.exit(0 if 'in progress' in str(error) else 3)",
+            "sys.exit(4)",
+        ]
+    )
+    with ffmpeg_install.installation_lock(tmp_path):
+        result = subprocess.run(
+            [sys.executable, "-c", program, str(tmp_path)], capture_output=True, timeout=30,
+            check=False,
+        )  # fmt: skip
+    assert result.returncode == 0, result.stderr.decode(errors="replace")

@@ -24,7 +24,10 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from backend.infrastructure.media.ffmpeg_install import download_and_install
+from backend.infrastructure.media.ffmpeg_install import (
+    _download_and_install_locked,
+    installation_lock,
+)
 
 FFMPEG_DIR_ENV = "FACEIDENTIFY_FFMPEG_DIR"
 MANIFEST = "SHA256SUMS"  # `<sha-256>  <file name>` per line, written when the tools were installed
@@ -112,8 +115,8 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
                 raise last_error from error
     if os.name != "nt":
         raise last_error
-    with _install_lock:
-        try:
+    try:
+        with _install_lock, installation_lock(local_state_root):
             tools = MediaTools(local / f"ffmpeg{suffix}", local / f"ffprobe{suffix}")
             if tools.ffmpeg.is_file() and tools.ffprobe.is_file():
                 try:
@@ -121,12 +124,12 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
                     return tools
                 except (MediaToolsMissingError, OSError, UnicodeError):
                     pass
-            directory = download_and_install(local_state_root, replace=local.exists())
+            directory = _download_and_install_locked(local_state_root, replace=local.exists())
             _verified.discard(directory)
             _check_manifest(directory, required=True)
-        except (OSError, ValueError, zipfile.BadZipFile, MediaToolsMissingError) as error:
-            message = f"{last_error}; FFmpeg installation failed: {error}"
-            raise MediaToolsMissingError(message) from error
+    except (OSError, ValueError, zipfile.BadZipFile, MediaToolsMissingError) as error:
+        message = f"{last_error}; FFmpeg installation failed: {error}"
+        raise MediaToolsMissingError(message) from error
     return MediaTools(directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}")
 
 
