@@ -15,6 +15,8 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
+import numpy as np
+from numpy.typing import NDArray
 from sqlalchemy.orm import Session
 
 from backend.app.processing.configuration import ProcessingRequestV1, resolve
@@ -83,7 +85,12 @@ class FaceQuery:
         self._max_pixels = max_pixels
         self._recognition = RecognitionService(recognition_k)
 
-    def search(self, image: bytes, present: Callable[[Session, FaceQueryResult], T]) -> T:
+    def search(
+        self,
+        image: bytes,
+        present: Callable[[Session, FaceQueryResult], T],
+        finish: Callable[[T, NDArray[np.uint8]], T] | None = None,
+    ) -> T:
         """Answer for the picture. `present` builds the response from the result inside the very
         read transaction that validated the candidates, so a forget, delete or merge that commits
         later can never be mixed into an answer, and the index is opened under the coordinator's
@@ -111,7 +118,8 @@ class FaceQuery:
         policy = frozen.decision_policy
         if not detected.detections:
             empty = FaceQueryResult((), policy.version, INTERPRETATION)
-            return self._uow.read(lambda session: present(session, empty))
+            answer = self._uow.read(lambda session: present(session, empty))
+            return answer if finish is None else finish(answer, pixels)
         with interactive():
             represented = client.represent(pixels, detected.detections)
         space_id = frozen.representation_space_id
@@ -140,4 +148,5 @@ class FaceQuery:
             return present(session, FaceQueryResult(tuple(faces), policy.version, INTERPRETATION))
 
         with self._exclusive():
-            return self._uow.read(decide)
+            answer = self._uow.read(decide)
+        return answer if finish is None else finish(answer, pixels)

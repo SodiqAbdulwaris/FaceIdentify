@@ -485,6 +485,18 @@ async def test_a_face_in_front_of_the_camera_is_searched_and_nothing_is_kept(
     assert api.perception.classes[0] == "detect:INTERACTIVE"  # type: ignore[attr-defined]
 
 
+async def test_camera_search_returns_opt_in_crop_without_saving_it(
+    api: Api, cameras: Cameras
+) -> None:
+    camera = await configure(api)
+    cameras.next["Integrated Camera"] = Planted([small()])
+    found = await api.client.post(f"/api/v1/cameras/{camera}/search?include_crops=true")
+    assert found.status_code == 200
+    assert found.headers["cache-control"] == "no-store"
+    assert found.json()["crops"][0]["status"] == "available"
+    assert found.json()["crops"][0]["index"] == found.json()["faces"][0]["index"]
+
+
 async def test_a_search_while_the_camera_runs_uses_its_newest_frame(
     api: Api, cameras: Cameras
 ) -> None:

@@ -282,3 +282,5 @@ Continuous recording or clip export (the specs say "future settings"), network a
 than one running camera, a second specialised worker, cross-camera tracking (the roadmap lists
 "cross-camera behavior" later), natural-language camera queries, learned decision models, automatic
 merges, retraining, and packaging (M8).
+
+> **Decision 2026-12-10 (owner):** Camera search may return opt-in, bounded temporary face crops derived from the same captured frame; no frame or crop is persisted. The backend capability authorizes this local response, and the MCP bridge must not return image data. See API section 12.2.

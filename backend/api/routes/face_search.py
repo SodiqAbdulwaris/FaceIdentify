@@ -11,10 +11,10 @@ nobody resembles is `UNKNOWN`.
 
 import json
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import anyio
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -35,6 +35,7 @@ from backend.app.lifecycle import OpenLibrary
 from backend.app.processing.configuration import ProcessingConfigurationError
 from backend.app.recognition.face_query import FaceQuery, FaceQueryResult, QueriedFace
 from backend.app.recognition.reasoner import RecognitionOutcome
+from backend.app.recognition.search_crops import search_crops
 from backend.app.runtime.perception_client import PerceptionError
 from backend.app.runtime.worker_config import RuntimeUnavailableError
 from backend.infrastructure.indexing.representation_index import IndexUnusableError
@@ -75,9 +76,18 @@ class FaceRanking(BaseModel):
     similarity: str
 
 
+class SearchCrop(BaseModel):
+    index: int
+    status: Literal["available", "limit", "unavailable"]
+    mime_type: Literal["image/jpeg"] | None = None
+    data_base64: str | None = None
+    placement: BoundingBox | None = None
+
+
 class FaceSearchResponse(BaseModel):
     faces: list[FaceAnswer]
     ranking: FaceRanking
+    crops: list[SearchCrop] | None = None
 
 
 # How many nearest faces a search looks at, so several people can be ranked (the processing
@@ -192,12 +202,14 @@ _BODY = {
 }
 
 
-@router.post("/search/face", openapi_extra=_BODY)
+@router.post("/search/face", openapi_extra=_BODY, response_model_exclude_unset=True)
 async def search_face(
     request: Request,
+    response: Response,
     library: Library,
     backend: Annotated[Backend, Depends(get_backend)],
     limits: Annotated[MediaLimits, Depends(media_limits)],
+    include_crops: bool = False,
 ) -> FaceSearchResponse:
     settings = processing_settings(backend)
     if not backend.face_search_slots.acquire(blocking=False):
@@ -206,7 +218,9 @@ async def search_face(
             retryable=True,
         )  # fmt: skip
     try:
-        return await _search(request, library, backend, limits, settings)
+        if include_crops:
+            response.headers["Cache-Control"] = "no-store"
+        return await _search(request, library, backend, limits, settings, include_crops)
     finally:
         backend.face_search_slots.release()
 
@@ -217,6 +231,7 @@ async def _search(
     backend: Backend,
     limits: MediaLimits,
     settings: ProcessingSettings,
+    include_crops: bool,
 ) -> FaceSearchResponse:
     content_type = request.headers.get("content-type", "")
     ceiling = JSON_BODY_LIMIT if "json" in content_type else limits.max_bytes
@@ -229,12 +244,14 @@ async def _search(
     del received  # (one copy, not two, while the picture waits for the worker)
 
     return await anyio.to_thread.run_sync(
-        lambda: search_picture(library, settings, _read_query(raw, content_type, limits))
+        lambda: search_picture(
+            library, settings, _read_query(raw, content_type, limits), include_crops
+        )
     )
 
 
 def search_picture(
-    library: OpenLibrary, settings: ProcessingSettings, image: bytes
+    library: OpenLibrary, settings: ProcessingSettings, image: bytes, include_crops: bool = False
 ) -> FaceSearchResponse:
     """Search the memory with one picture's faces (blocking; nothing is stored). Shared by
     the upload route and the search with a camera (M7 step 6)."""
@@ -250,7 +267,12 @@ def search_picture(
         recognition_k=max(settings.recognition_k, SEARCH_SHORTLIST),
     )
     try:
-        return query.search(image, _answer)
+
+        def finish(answer: FaceSearchResponse, pixels: Any) -> FaceSearchResponse:
+            answer.crops = [SearchCrop(**crop) for crop in search_crops(pixels, answer.faces)]
+            return answer
+
+        return query.search(image, _answer, finish if include_crops else None)
     except UnsupportedImageError:
         raise ApiError(
             415,

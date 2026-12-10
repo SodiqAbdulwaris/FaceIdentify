@@ -1186,6 +1186,8 @@ export interface components {
         };
         /** FaceSearchResponse */
         FaceSearchResponse: {
+            /** Crops */
+            crops?: components["schemas"]["SearchCrop"][] | null;
             /** Faces */
             faces: components["schemas"]["FaceAnswer"][];
             ranking: components["schemas"]["FaceRanking"];
@@ -1736,6 +1738,21 @@ export interface components {
             /** Sources */
             sources: components["schemas"]["SourceHit"][];
         };
+        /** SearchCrop */
+        SearchCrop: {
+            /** Data Base64 */
+            data_base64?: string | null;
+            /** Index */
+            index: number;
+            /** Mime Type */
+            mime_type?: "image/jpeg" | null;
+            placement?: components["schemas"]["BoundingBox"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "limit" | "unavailable";
+        };
         /** SearchResponse */
         SearchResponse: {
             coverage: components["schemas"]["Coverage"];
@@ -2150,7 +2167,9 @@ export interface operations {
     };
     search_with_camera: {
         parameters: {
-            query?: never;
+            query?: {
+                include_crops?: boolean;
+            };
             header?: never;
             path: {
                 camera_id: string;
@@ -3300,7 +3319,9 @@ export interface operations {
     };
     search_face: {
         parameters: {
-            query?: never;
+            query?: {
+                include_crops?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

@@ -107,6 +107,23 @@ describe('cameras', () => {
     expect(calls.some((call) => call.path === `${CAMERAS}/c1/start`)).toBe(true)
   })
 
+  it('shows and clears the exact camera search crop', async () => {
+    const { calls } = renderApp('/cameras', [
+      { path: CAMERAS, respond: [camera()] },
+      { path: `${CAMERAS}/devices`, respond: [] },
+      { method: 'POST', path: `${CAMERAS}/c1/search`, respond: {
+        faces: [{ index: 0, bounding_box: { x: 0, y: 0, width: 1, height: 1 }, detection_score: .9, status: 'UNKNOWN', reason: 'x', identity_answer: null, possible_people: [], retrieval_complete: true }],
+        ranking: { plan: 'FACE_QUERY', policy_version: 'v', similarity: 'x' },
+        crops: [{ index: 0, status: 'available', data_base64: 'YWJj', mime_type: 'image/jpeg', placement: { x: 0, y: 0, width: 1, height: 1 } }],
+      } },
+    ])
+    await userEvent.click(await screen.findByRole('button', { name: 'Search with this camera' }))
+    expect(await screen.findByRole('img', { name: 'Face 1' })).toBeInTheDocument()
+    expect(calls.find((call) => call.path.endsWith('/c1/search'))?.query.get('include_crops')).toBe('true')
+    await userEvent.click(screen.getByRole('button', { name: 'Clear results' }))
+    await waitFor(() => expect(screen.queryByRole('img', { name: 'Face 1' })).toBeNull())
+  })
+
   it('says why a session ended, in words a person can act on', async () => {
     renderApp('/cameras', [
       {

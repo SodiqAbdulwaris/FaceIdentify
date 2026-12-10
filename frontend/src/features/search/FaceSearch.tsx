@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
 import { keys } from '@/api/keys'
-import type { FaceAnswer } from '@/api/types'
+import type { FaceAnswer, SearchCrop } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { choosePicture, inShell } from '@/native/backend'
 import { Button } from '@/components/ui/button'
@@ -166,8 +166,9 @@ export function FaceSearch() {
           The picture could not be searched: {errorMessage(search.error)}
         </p>
       ) : null}
+      {answer ? <Button type="button" variant="outline" onClick={() => setPicture(null)}>Clear results</Button> : null}
       {answer?.faces.map((face) => (
-        <Face key={face.index} face={face} url={url} />
+        <Face key={face.index} face={face} url={url} crop={answer.crops?.find((crop) => crop.index === face.index)} />
       ))}
     </section>
   )
@@ -176,14 +177,16 @@ export function FaceSearch() {
 const percent = (similarity: number) => similarity.toFixed(2)
 
 /** One face of a searched picture and who it may be (also used by the search with a camera). */
-export function Face({ face, url }: { face: FaceAnswer; url: string | undefined }) {
+export function Face({ face, url, crop }: { face: FaceAnswer; url: string | undefined; crop?: SearchCrop }) {
   const answer = face.identity_answer
   return (
     <section
       aria-label={`Face ${face.index + 1} of the picture`}
       className="flex flex-wrap gap-3 rounded-lg border p-3"
     >
-      {url ? (
+      {crop ? (
+        <SearchCropTile crop={crop} label={`Face ${face.index + 1}`} />
+      ) : url ? (
         <CroppedImage url={url} box={face.bounding_box} label={`Face ${face.index + 1}`} />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -226,5 +229,37 @@ export function Face({ face, url }: { face: FaceAnswer; url: string | undefined 
         </ul>
       </div>
     </section>
+  )
+}
+
+function SearchCropTile({ crop, label }: { crop: SearchCrop; label: string }) {
+  const blob = useMemo(() => {
+    if (crop.status !== 'available' || !crop.data_base64 || !crop.placement) return undefined
+    try {
+      const binary = atob(crop.data_base64)
+      return new Blob([Uint8Array.from(binary, (character) => character.charCodeAt(0))], { type: 'image/jpeg' })
+    } catch {
+      return undefined
+    }
+  }, [crop])
+  const [preview, setPreview] = useState<{ blob: Blob; url: string }>()
+  useEffect(() => {
+    if (!blob) {
+      // Synchronize the component with the browser's object URL registry.
+      // oxlint-disable-next-line react/set-state-in-effect
+      setPreview(undefined)
+      return
+    }
+    const url = URL.createObjectURL(blob)
+    // oxlint-disable-next-line react/set-state-in-effect
+    setPreview({ blob, url })
+    return () => URL.revokeObjectURL(url)
+  }, [blob])
+  const url = preview && preview.blob === blob ? preview.url : undefined
+  const box = crop.placement
+  return (
+    <div className="relative size-24 shrink-0 overflow-hidden rounded-md bg-muted">
+      {url && box ? <img src={url} alt={label} className="absolute max-w-none" style={{ left: `${box.x * 100}%`, top: `${box.y * 100}%`, width: `${box.width * 100}%`, height: `${box.height * 100}%` }} /> : <span className="text-xs">Face preview unavailable</span>}
+    </div>
   )
 }

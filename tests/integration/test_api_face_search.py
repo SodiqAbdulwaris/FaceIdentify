@@ -156,6 +156,85 @@ async def test_a_search_writes_nothing_and_repeating_it_changes_nothing(
     assert snapshot(api) == before  # no Source, Observation, Identity, Evidence, job, run or file
 
 
+async def test_concurrent_opt_in_and_default_searches_keep_crops_separate(
+    processing_api: Api,
+) -> None:
+    api = processing_api
+    path = api.image("parallel.png", size=(80, 60))
+    opted, default = await asyncio.gather(
+        api.client.post(FACE_SEARCH + "?include_crops=true", json={"path": str(path)}),
+        api.client.post(FACE_SEARCH, json={"path": str(path)}),
+    )
+    assert opted.status_code == 200
+    assert default.status_code == 200
+    assert opted.json()["crops"][0]["status"] == "available"
+    assert "crops" not in default.json()
+
+
+async def test_crop_uses_detector_pixels_and_is_not_logged(
+    processing_api: Api, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    import numpy as np
+    from PIL import Image
+
+    from backend.api.routes import face_search
+    from backend.app.recognition import face_query
+    from backend.app.recognition.search_crops import search_crops
+    from backend.infrastructure.media.image import decode_image
+
+    api = processing_api
+    caplog.set_level(logging.DEBUG)
+    assert api.perception is not None
+    path = api.folder / "oriented.jpg"
+    image = Image.new("RGB", (80, 40), "red")
+    exif = Image.Exif()
+    exif[274] = 6
+    image.save(path, exif=exif)
+    seen: dict[str, Any] = {"decodes": 0}
+    detect = api.perception.detect
+    crop = search_crops
+
+    def decode_once(data: bytes, *, max_pixels: int) -> Any:
+        seen["decodes"] += 1
+        return decode_image(data, max_pixels=max_pixels)
+
+    def detect_pixels(pixels: Any) -> Any:
+        seen["detect"] = pixels.copy()
+        return detect(pixels)
+
+    def crop_pixels(pixels: Any, faces: Any) -> Any:
+        seen["crop"] = pixels.copy()
+        return crop(pixels, faces)
+
+    monkeypatch.setattr(face_query, "decode_image", decode_once)
+    monkeypatch.setattr(api.perception, "detect", detect_pixels)
+    monkeypatch.setattr(face_search, "search_crops", crop_pixels)
+    response = await api.client.post(FACE_SEARCH + "?include_crops=true", json={"path": str(path)})
+    assert response.status_code == 200
+    assert seen["decodes"] == 1
+    assert seen["detect"].shape[:2] == (80, 40)
+    assert np.array_equal(seen["detect"], seen["crop"])
+    assert response.json()["crops"][0]["data_base64"][:64] not in caplog.text
+
+
+async def test_search_crops_are_opt_in_and_leave_library_unchanged(processing_api: Api) -> None:
+    api = processing_api
+    image = api.image("preview.png", size=(80, 60))
+    before = snapshot(api)
+    without = await api.client.post(FACE_SEARCH, json={"path": str(image)})
+    with_crops = await api.client.post(
+        FACE_SEARCH + "?include_crops=true", json={"path": str(image)}
+    )
+    assert without.status_code == with_crops.status_code == 200
+    assert "crops" not in without.json()
+    assert with_crops.headers["cache-control"] == "no-store"
+    assert with_crops.json()["crops"][0]["status"] == "available"
+    assert with_crops.json()["crops"][0]["index"] == with_crops.json()["faces"][0]["index"]
+    assert snapshot(api) == before
+
+
 async def test_a_face_search_asks_the_worker_as_interactive_and_processing_does_not(
     processing_api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
