@@ -35,7 +35,7 @@ def pinned_ffmpeg() -> Path:
         urllib.request.urlretrieve(pin["URL"], archive)  # noqa: S310 (a pinned https URL)
     run(
         "uv", "run", "python", "scripts/install_ffmpeg.py", "--zip", str(archive),
-        "--local-state-root", "build/ffmpeg-state", "--replace",
+        "--local-state-root", str(ROOT / "build" / "ffmpeg-state"), "--replace",
     )  # fmt: skip
     return (
         ROOT / "build" / "ffmpeg-state" / "runtime" / "ffmpeg"
