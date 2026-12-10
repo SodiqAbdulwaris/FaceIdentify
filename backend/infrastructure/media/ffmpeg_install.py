@@ -7,9 +7,13 @@ import threading
 import time
 import urllib.request
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
+
+from backend.infrastructure.storage.library_lock import LibraryLock, LibraryLockedError
 
 URL = (
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/"
@@ -32,7 +36,23 @@ class HttpsRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+@contextmanager
+def installation_lock(state: Path) -> Iterator[None]:
+    """Refuse a concurrent installer, including one in a different process."""
+    state.mkdir(parents=True, exist_ok=True)
+    try:
+        with LibraryLock(state / ".ffmpeg-install-lock"):
+            yield
+    except LibraryLockedError as error:
+        raise OSError("Another FFmpeg installation is in progress") from error
+
+
 def install_archive(archive_path: Path, state: Path, *, replace: bool = False) -> Path:
+    with installation_lock(state):
+        return _install_archive(archive_path, state, replace=replace)
+
+
+def _install_archive(archive_path: Path, state: Path, *, replace: bool = False) -> Path:
     if hashlib.sha256(archive_path.read_bytes()).hexdigest() != SHA256:
         raise ValueError("FFmpeg archive checksum does not match the pinned build")
     runtime = state / "runtime"
@@ -72,23 +92,29 @@ def install_archive(archive_path: Path, state: Path, *, replace: bool = False) -
 
 def download_and_install(state: Path, *, replace: bool = False) -> Path:
     with _lock:
-        target = state / "runtime" / "ffmpeg"
-        if target.exists() and not replace:
-            return target
-        with tempfile.TemporaryDirectory(prefix="faceidentify-ffmpeg-") as temp:
-            archive = Path(temp) / "ffmpeg.zip"
-            request = urllib.request.Request(URL, headers={"User-Agent": "FaceIdentify"})
-            started = time.monotonic()
-            opener = urllib.request.build_opener(HttpsRedirect())
-            with opener.open(request, timeout=30) as response, archive.open("wb") as out:
-                if not response.geturl().startswith("https://"):
-                    raise ValueError("FFmpeg download redirected to a non-HTTPS URL")
-                size = 0
-                while chunk := response.read1(64 * 1024):
-                    if time.monotonic() - started > MAX_DOWNLOAD_SECONDS:
-                        raise TimeoutError("FFmpeg download took too long")
-                    size += len(chunk)
-                    if size > MAX_DOWNLOAD:
-                        raise ValueError("FFmpeg download exceeds the size limit")
-                    out.write(chunk)
-            return install_archive(archive, state, replace=replace)
+        with installation_lock(state):
+            return _download_and_install_locked(state, replace=replace)
+
+
+def _download_and_install_locked(state: Path, *, replace: bool = False) -> Path:
+    """Caller holds installation_lock while checking and installing the runtime."""
+    target = state / "runtime" / "ffmpeg"
+    if target.exists() and not replace:
+        return target
+    with tempfile.TemporaryDirectory(prefix="faceidentify-ffmpeg-") as temp:
+        archive = Path(temp) / "ffmpeg.zip"
+        request = urllib.request.Request(URL, headers={"User-Agent": "FaceIdentify"})
+        started = time.monotonic()
+        opener = urllib.request.build_opener(HttpsRedirect())
+        with opener.open(request, timeout=30) as response, archive.open("wb") as out:
+            if not response.geturl().startswith("https://"):
+                raise ValueError("FFmpeg download redirected to a non-HTTPS URL")
+            size = 0
+            while chunk := response.read1(64 * 1024):
+                if time.monotonic() - started > MAX_DOWNLOAD_SECONDS:
+                    raise TimeoutError("FFmpeg download took too long")
+                size += len(chunk)
+                if size > MAX_DOWNLOAD:
+                    raise ValueError("FFmpeg download exceeds the size limit")
+                out.write(chunk)
+        return _install_archive(archive, state, replace=replace)

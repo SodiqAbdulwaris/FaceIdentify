@@ -36,7 +36,7 @@ def no_download(monkeypatch: pytest.MonkeyPatch) -> None:
     def unavailable(_state: Path, *, replace: bool = False) -> Path:
         raise OSError("runtime unavailable")
 
-    monkeypatch.setattr(video, "download_and_install", unavailable)
+    monkeypatch.setattr(video, "_download_and_install_locked", unavailable)
 
 
 def test_system_tools_take_precedence_and_missing_tools_can_be_installed(
@@ -48,14 +48,14 @@ def test_system_tools_take_precedence_and_missing_tools_can_be_installed(
 
     monkeypatch.setattr(video, "_system_tools", lambda _path: None)
     installed = installed_with_manifest(tmp_path / "runtime" / "ffmpeg")
-    monkeypatch.setattr(video, "download_and_install", lambda _state: installed)
+    monkeypatch.setattr(video, "_download_and_install_locked", lambda _state: installed)
     # Exercise the missing path before the simulated installer publishes its files.
     shutil.rmtree(installed)
 
     def install(_state: Path, *, replace: bool = False) -> Path:
         return installed_with_manifest(installed)
 
-    monkeypatch.setattr(video, "download_and_install", install)
+    monkeypatch.setattr(video, "_download_and_install_locked", install)
     assert media_tools(tmp_path, {}).ffmpeg.parent == installed
 
 
@@ -93,7 +93,7 @@ def test_incomplete_local_tools_are_replaced_by_a_verified_install(
         (local / MANIFEST).write_text(sums, encoding="utf-8")
         return local
 
-    monkeypatch.setattr(video, "download_and_install", repair)
+    monkeypatch.setattr(video, "_download_and_install_locked", repair)
     assert media_tools(tmp_path, {}).ffmpeg.parent == local
     assert calls == [True]
 
@@ -142,7 +142,7 @@ def test_concurrent_repairs_install_only_once(
         return local
 
     monkeypatch.setattr(video, "_check_manifest", synchronized_check)
-    monkeypatch.setattr(video, "download_and_install", repair)
+    monkeypatch.setattr(video, "_download_and_install_locked", repair)
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: media_tools(tmp_path, {}), range(2)))
     assert all(result.ffmpeg.parent == local for result in results)
