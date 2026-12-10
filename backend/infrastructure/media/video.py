@@ -96,6 +96,8 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
     """Use an explicit override or a verified bundled or app-local runtime."""
     environment = os.environ if environ is None else environ
     given = environment.get(FFMPEG_DIR_ENV)
+    if given and (not Path(given).is_absolute() or given.startswith(("\\\\", "//"))):
+        raise MediaToolsMissingError("FFmpeg override must be an absolute, non-UNC path")
     suffix = ".exe" if os.name == "nt" else ""
     local = local_state_root / "runtime" / "ffmpeg"
     directories = [Path(given)] if given else [d for d in (_bundled_directory(), local) if d]
