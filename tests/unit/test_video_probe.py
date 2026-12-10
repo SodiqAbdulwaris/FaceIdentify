@@ -5,6 +5,8 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
@@ -93,6 +95,57 @@ def test_incomplete_local_tools_are_replaced_by_a_verified_install(
     monkeypatch.setattr(video, "download_and_install", repair)
     assert media_tools(tmp_path, {}).ffmpeg.parent == local
     assert calls == [True]
+
+
+@pytest.mark.parametrize("missing", ["all", "ffmpeg", "ffprobe", "dll"])
+def test_a_manifest_must_cover_executables_and_dlls(tmp_path: Path, missing: str) -> None:
+    folder = installed_with_manifest(tmp_path / "tools")
+    lines = (folder / MANIFEST).read_text(encoding="utf-8").splitlines()
+    lines = [] if missing == "all" else [line for line in lines if missing not in line]
+    (folder / MANIFEST).write_text("\n".join(lines), encoding="utf-8")
+    with pytest.raises(MediaToolsMissingError, match="incomplete"):
+        media_tools(tmp_path, {FFMPEG_DIR_ENV: str(folder)})
+
+
+@pytest.mark.skipif(os.name != "nt", reason="automatic installation is Windows-only")
+def test_concurrent_repairs_install_only_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    local = installed_with_manifest(tmp_path / "runtime" / "ffmpeg")
+    (local / MANIFEST).unlink()
+    initial = threading.Barrier(2)
+    counter_lock = threading.Lock()
+    checks = 0
+    installs = 0
+    check = video._check_manifest
+
+    def synchronized_check(directory: Path, *, required: bool) -> None:
+        nonlocal checks
+        with counter_lock:
+            checks += 1
+            first_checks = checks <= 2
+        if first_checks:
+            initial.wait(timeout=5)
+        check(directory, required=required)
+
+    def repair(_state: Path, *, replace: bool = False) -> Path:
+        nonlocal installs
+        installs += 1
+        assert replace
+        sums = "".join(
+            f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n"
+            for file in local.iterdir()
+            if file.is_file()
+        )
+        (local / MANIFEST).write_text(sums, encoding="utf-8")
+        return local
+
+    monkeypatch.setattr(video, "_check_manifest", synchronized_check)
+    monkeypatch.setattr(video, "download_and_install", repair)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: media_tools(tmp_path, {}), range(2)))
+    assert all(result.ffmpeg.parent == local for result in results)
+    assert installs == 1
 
 
 def test_system_tools_reject_unusable_executables(monkeypatch: pytest.MonkeyPatch) -> None:
