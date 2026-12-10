@@ -1,8 +1,8 @@
 """Probe videos with system or verified app-local FFmpeg tools.
 
-Video uses `ffmpeg` and `ffprobe` subprocesses. A compatible system pair is preferred; otherwise
-the bundled or checksum-verified app-local build is used, or installed locally on demand.
-`FACEIDENTIFY_FFMPEG_DIR` remains an explicit development override.
+Video uses `ffmpeg` and `ffprobe` subprocesses. The bundled or checksum-verified app-local build
+is used, or installed locally on demand. `FACEIDENTIFY_FFMPEG_DIR` remains an explicit development
+override; system discovery is disabled pending verified-local path handling.
 
 A video is accepted only in an MP4 or QuickTime, Matroska or WebM, or AVI container, with a video
 stream that has a size and a duration. Its facts are what the Source records: the size as it is
@@ -93,11 +93,9 @@ def _bundled_directory() -> Path | None:
 
 
 def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None) -> MediaTools:
-    """Use an explicit override, compatible system tools, or the verified local runtime."""
+    """Use an explicit override or a verified bundled or app-local runtime."""
     environment = os.environ if environ is None else environ
     given = environment.get(FFMPEG_DIR_ENV)
-    if not given and (system := _system_tools(environment.get("PATH", ""))) is not None:
-        return system
     suffix = ".exe" if os.name == "nt" else ""
     local = local_state_root / "runtime" / "ffmpeg"
     directories = [Path(given)] if given else [d for d in (_bundled_directory(), local) if d]

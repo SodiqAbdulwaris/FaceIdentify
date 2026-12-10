@@ -39,14 +39,13 @@ def no_download(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(video, "_download_and_install_locked", unavailable)
 
 
-def test_system_tools_take_precedence_and_missing_tools_can_be_installed(
+def test_system_tools_are_not_discovered_implicitly_and_missing_tools_can_be_installed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    system = MediaTools(tmp_path / "ffmpeg", tmp_path / "ffprobe")
-    monkeypatch.setattr(video, "_system_tools", lambda _path: system)
-    assert media_tools(tmp_path, {"PATH": "system"}) == system
+    def refuse_discovery(_path: str) -> None:
+        pytest.fail("system PATH must not be searched implicitly")
 
-    monkeypatch.setattr(video, "_system_tools", lambda _path: None)
+    monkeypatch.setattr(video, "_system_tools", refuse_discovery)
     installed = installed_with_manifest(tmp_path / "runtime" / "ffmpeg")
     monkeypatch.setattr(video, "_download_and_install_locked", lambda _state: installed)
     # Exercise the missing path before the simulated installer publishes its files.
@@ -56,7 +55,7 @@ def test_system_tools_take_precedence_and_missing_tools_can_be_installed(
         return installed_with_manifest(installed)
 
     monkeypatch.setattr(video, "_download_and_install_locked", install)
-    assert media_tools(tmp_path, {}).ffmpeg.parent == installed
+    assert media_tools(tmp_path, {"PATH": "system"}).ffmpeg.parent == installed
 
 
 @pytest.mark.parametrize("damage", ["manifest", "binary", "hash"])
