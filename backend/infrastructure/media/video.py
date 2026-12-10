@@ -16,6 +16,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from backend.infrastructure.media.ffmpeg_install import download_and_install
 FFMPEG_DIR_ENV = "FACEIDENTIFY_FFMPEG_DIR"
 MANIFEST = "SHA256SUMS"  # `<sha-256>  <file name>` per line, written when the tools were installed
 _verified: set[Path] = set()  # the folders whose files matched their manifest, once per process
+_install_lock = threading.Lock()
 PROBE_TIMEOUT_SECONDS = 60
 # (no console window flashes up when the desktop app runs a tool; the flag exists only on Windows)
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -110,13 +112,21 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
                 raise last_error from error
     if os.name != "nt":
         raise last_error or MediaToolsMissingError("FFmpeg is unavailable")
-    try:
-        directory = download_and_install(local_state_root, replace=local.exists())
-        _verified.discard(directory)
-        _check_manifest(directory, required=True)
-    except (OSError, ValueError, zipfile.BadZipFile, MediaToolsMissingError) as error:
-        message = f"{last_error}; FFmpeg installation failed: {error}"
-        raise MediaToolsMissingError(message) from error
+    with _install_lock:
+        try:
+            tools = MediaTools(local / f"ffmpeg{suffix}", local / f"ffprobe{suffix}")
+            if tools.ffmpeg.is_file() and tools.ffprobe.is_file():
+                try:
+                    _check_manifest(local, required=True)
+                    return tools
+                except (MediaToolsMissingError, OSError, UnicodeError):
+                    pass
+            directory = download_and_install(local_state_root, replace=local.exists())
+            _verified.discard(directory)
+            _check_manifest(directory, required=True)
+        except (OSError, ValueError, zipfile.BadZipFile, MediaToolsMissingError) as error:
+            message = f"{last_error}; FFmpeg installation failed: {error}"
+            raise MediaToolsMissingError(message) from error
     return MediaTools(directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}")
 
 
@@ -162,11 +172,18 @@ def _check_manifest(directory: Path, *, required: bool) -> None:
         if required:
             raise MediaToolsMissingError(f"{directory} has no {MANIFEST} to check its files by")
         return
+    checked: set[str] = set()
     for line in manifest.read_text(encoding="utf-8").splitlines():
         digest, _, name = line.partition("  ")
         file = directory / Path(name).name  # (a name in the manifest never leaves the folder)
         if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != digest:
             raise MediaToolsMissingError(f"{name or line} in {directory} does not match its hash")
+        checked.add(file.name.casefold())
+    suffix = ".exe" if os.name == "nt" else ""
+    required_names = {f"ffmpeg{suffix}", f"ffprobe{suffix}"}
+    required_names.update(file.name.casefold() for file in directory.glob("*.dll"))
+    if not required_names.issubset(checked):
+        raise MediaToolsMissingError(f"{directory} has incomplete {MANIFEST}")
     _verified.add(directory)
 
 
