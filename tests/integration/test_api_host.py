@@ -45,6 +45,7 @@ from backend.api.host import (
 )
 from backend.api.startup import LibrarySettings
 from backend.app.memory.index_coordinator import RetryPolicy
+from backend.app.runtime import model_download
 from backend.infrastructure.db.unit_of_work import TransactionRetry
 from backend.infrastructure.storage.library_lock import LibraryLock, LibraryLockedError
 from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
@@ -482,6 +483,59 @@ async def test_the_host_stops_gracefully_when_its_lifeline_is_cut(tmp_path: Path
         await task
 
     assert lock_is_free(options.library_root)  # graceful: the lifespan released the library
+
+
+async def test_lifeline_shutdown_cancels_stalled_model_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = options_for(tmp_path)
+    out = io.StringIO()
+    secret = token()
+    entered = asyncio.Event()
+    never = asyncio.Event()
+    held = True
+
+    async def stalled(_: httpx.Request) -> httpx.Response:
+        entered.set()
+        await never.wait()
+        raise AssertionError("unreachable")
+
+    transport = httpx.MockTransport(stalled)
+    monkeypatch.setattr(model_download, "_client", lambda: httpx.AsyncClient(transport=transport))
+    task = asyncio.create_task(
+        serve(options, secret, out=out, poll_seconds=0.02, lifeline=lambda: held)
+    )
+    try:
+        await until(lambda: out.getvalue().endswith("\n") or task.done())
+        assert not task.done()
+        port = json.loads(out.getvalue())["port"]
+        async with httpx.AsyncClient(base_url=f"http://{LOOPBACK}:{port}") as client:
+            auth = {"Authorization": f"Bearer {secret}"}
+
+            async def ready() -> None:
+                async with asyncio.timeout(30):
+                    while (await client.get("/readiness", headers=auth)).json()[
+                        "state"
+                    ] == "INITIALIZING":
+                        await asyncio.sleep(0.05)
+
+            await ready()
+            request = asyncio.create_task(
+                client.post(
+                    "/api/v1/runtime/models/download",
+                    headers=auth,
+                    json={"accept_research_terms": True},
+                )
+            )
+            await asyncio.wait_for(entered.wait(), 10)
+            held = False
+            response = await asyncio.wait_for(request, 10)
+            assert response.status_code == 400
+        await asyncio.wait_for(task, 30)
+        assert lock_is_free(options.library_root)
+    finally:
+        held = False
+        await asyncio.wait_for(task, 30)
 
 
 def test_main_builds_the_lifeline_only_when_asked(

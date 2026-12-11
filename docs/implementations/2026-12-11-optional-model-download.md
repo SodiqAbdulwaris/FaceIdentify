@@ -19,3 +19,9 @@ Synthetic API tests cover explicit confirmation, valid fixture archive and check
 ## Follow-ups
 
 Review network boundary, model license and failure handling independently; rerun exact-head CI. An arbitrary model import requires its own representation-space and compatibility design. Security issues on PRs #299 and #300 are separate.
+
+Independent review found that a blocking read did not enforce a total timeout and that shutdown during a download needed lifecycle coordination. A work-in-progress revision promotes HTTPX to a runtime dependency for cancellable HTTPS and tracks model operations through backend shutdown. This revision requires new lifecycle tests, independent review and fresh CI; it is not yet complete.
+
+The async replacement uses HTTPX with a total transfer deadline and explicitly validated redirects. A HEAD-only check reached the official release redirect and asset, whose reported size matched the pinned archive; it did not download the weights. Synthetic loopback-host tests exercise shutdown during a stalled transfer; a gated installation test checks that shutdown drains it. Exact-head review and CI are still required.
+
+The shutdown tests cover graceful lifeline shutdown and draining an in-flight installation, not an operating-system force kill or removal of abandoned temporary archives. Abrupt termination may leave temporary data; package-store recovery remains responsible for incomplete publications.

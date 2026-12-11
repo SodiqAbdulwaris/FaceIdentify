@@ -18,7 +18,7 @@ from backend.api.errors import ApiError
 from backend.api.library_profile import LibraryProfile
 from backend.api.startup import Backend
 from backend.app.runtime import model_install
-from backend.app.runtime.model_download import ModelDownloadError, download_models
+from backend.app.runtime.model_download import ModelDownloadError
 from backend.app.runtime.model_install import ModelSourceError, install_models
 from backend.app.runtime.package_store import PackageExistsError, PackageInstallError
 
@@ -80,13 +80,18 @@ def get_models(library: Library) -> ModelsState:
 
 
 @router.post("/download", status_code=201)
-def download(
+async def download(
     body: DownloadModelsRequest,
     library: Library,
     backend: Annotated[Backend, Depends(get_backend)],
 ) -> ModelsState:
+    def prepare() -> None:
+        settings = backend.processing
+        if settings is not None and settings.prepare is not None:
+            backend.capabilities.update(settings.prepare(library) or {})
+
     try:
-        download_models(library.packages)
+        await backend.model_downloads.start(library.packages, prepare)
     except PackageExistsError:
         raise ApiError(
             409, "MODELS_ALREADY_INSTALLED", "Different face models are already installed."
@@ -95,9 +100,6 @@ def download(
         raise ApiError(
             400, "MODEL_DOWNLOAD_FAILED", "The models could not be downloaded and verified."
         ) from None
-    settings = backend.processing
-    if settings is not None and settings.prepare is not None:
-        backend.capabilities.update(settings.prepare(library) or {})
     return _state(library)
 
 
