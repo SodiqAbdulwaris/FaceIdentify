@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
+from backend.infrastructure.media.ffmpeg_pins import verify_pinned_files
 from backend.infrastructure.storage.library_lock import LibraryLock, LibraryLockedError
 
 URL = (
@@ -90,6 +91,7 @@ def _install_archive(archive_path: Path, state: Path, *, replace: bool = False) 
                     (staging / name).write_bytes(archive.read(member))
         if any(not (staging / name).is_file() for name in KEEP):
             raise ValueError("FFmpeg archive is missing required files")
+        verify_pinned_files(staging)
         sums = "".join(
             f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n"
             for file in sorted(staging.iterdir())
