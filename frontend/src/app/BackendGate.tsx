@@ -40,12 +40,17 @@ function LibraryProfileFailure() {
       <h1 className="text-2xl font-semibold">This library uses a different app profile</h1>
       <p className="max-w-xl text-muted-foreground">
         Development and real libraries must stay separate. Choose a different folder for this
-        installation. Your existing library will not be changed or moved.
+        installation. Choosing a folder does not move your existing library.
       </p>
       {inShell() ? (
         <Button onClick={() => void choose()}>Choose another library folder</Button>
       ) : null}
-      {saved ? <p role="status">Folder saved. Restart FaceIdentify to open it.</p> : null}
+      {saved ? (
+        <p role="status">
+          Folder saved. Restart FaceIdentify to open it. If FACEIDENTIFY_LIBRARY_ROOT is set, change
+          or remove that override before restarting.
+        </p>
+      ) : null}
       {failed ? <p role="alert">The folder could not be saved. Please try again.</p> : null}
     </main>
   )
