@@ -186,8 +186,14 @@ behavior, complete extraction protections, a working installer or independent re
 PR head is older than the local branch and its backend coverage check failed. No outstanding
 acceptance criterion becomes complete by revising this plan.
 
-The uncommitted installer now has a 3,600-second network deadline and partial streamed ZIP bounds.
+The generation publisher is committed locally; resolver and installer integration remains
+uncommitted. The uncommitted installer now has a 3,600-second network deadline and partial streamed ZIP bounds.
 The ten selected pinned files total 155,528,675 bytes; the largest is 91,810,816 bytes. The current
 limits are 128 MiB per selected file and 224 MiB total. Focused installer/generation/pin branch
 coverage is 100%; that is not the full backend coverage gate. Bounded repair and staging retries,
-safe local resolution and loader use, full archive threat tests and packaging remain open.
+safe local resolution and loader use, full archive threat tests and packaging remain open. Initial
+Windows state-root locality checks are tested, but do not secure the existing override or legacy
+manifest-based resolver paths.
+
+A separately tested persistent two-attempt budget primitive now exists, but the resolver, reset on
+successful use and user-facing explicit retry are not integrated. Do not claim bounded app recovery.
