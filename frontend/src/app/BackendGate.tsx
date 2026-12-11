@@ -3,9 +3,10 @@
 // the library can be used.
 
 import { useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { keys } from '@/api/keys'
-import { backendStatus } from '@/native/backend'
+import { Button } from '@/components/ui/button'
+import { backendStatus, chooseLibrary, inShell } from '@/native/backend'
 import { BackendProvider } from './BackendProvider'
 import { useBackend } from './useBackend'
 import { EventsBridge } from './EventsBridge'
@@ -17,6 +18,35 @@ function Notice({ title, detail }: { title: string; detail?: string }) {
     <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8 text-center">
       <h1 className="text-2xl font-semibold">{title}</h1>
       {detail ? <p className="max-w-xl text-muted-foreground">{detail}</p> : null}
+    </main>
+  )
+}
+
+function LibraryProfileFailure() {
+  const [saved, setSaved] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function choose() {
+    setFailed(false)
+    try {
+      setSaved((await chooseLibrary()) !== null)
+    } catch {
+      setFailed(true)
+    }
+  }
+
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-3 p-8 text-center">
+      <h1 className="text-2xl font-semibold">This library uses a different app profile</h1>
+      <p className="max-w-xl text-muted-foreground">
+        Development and real libraries must stay separate. Choose a different folder for this
+        installation. Your existing library will not be changed or moved.
+      </p>
+      {inShell() ? (
+        <Button onClick={() => void choose()}>Choose another library folder</Button>
+      ) : null}
+      {saved ? <p role="status">Folder saved. Restart FaceIdentify to open it.</p> : null}
+      {failed ? <p role="alert">The folder could not be saved. Please try again.</p> : null}
     </main>
   )
 }
@@ -81,6 +111,7 @@ function LibraryGate({ children }: { children: ReactNode }) {
     )
   }
   if (state === 'FAILED') {
+    if (readiness.data?.failure === 'LibraryProfileMismatchError') return <LibraryProfileFailure />
     return (
       <Notice
         title="Your library could not be opened"
