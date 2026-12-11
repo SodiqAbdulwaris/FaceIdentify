@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from backend.infrastructure.media import ffmpeg_install
+from backend.infrastructure.media import ffmpeg_install, ffmpeg_pins
 
 
 def test_download_checks_archive_and_publishes_runtime(
@@ -33,6 +33,14 @@ def test_download_checks_archive_and_publishes_runtime(
         lambda *_a: SimpleNamespace(open=lambda *_a, **_k: Response(payload)),
     )
     monkeypatch.setattr(ffmpeg_install, "SHA256", hashlib.sha256(payload).hexdigest())
+    monkeypatch.setattr(
+        ffmpeg_pins,
+        "FILES",
+        {
+            name: hashlib.sha256(name.encode()).hexdigest()
+            for name in ("ffmpeg.exe", "ffprobe.exe", "LICENSE.txt", "avcodec.dll")
+        },
+    )
     target = ffmpeg_install.download_and_install(tmp_path)
     assert (target / "ffmpeg.exe").read_text() == "ffmpeg.exe"
     assert (target / "SHA256SUMS").is_file()
@@ -57,6 +65,16 @@ def archive_with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, names: list[st
             archive.writestr(name, name)
     monkeypatch.setattr(
         ffmpeg_install, "SHA256", hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    )
+    monkeypatch.setattr(
+        ffmpeg_pins,
+        "FILES",
+        {
+            Path(name).name: hashlib.sha256(name.encode()).hexdigest()
+            for name in names
+            if Path(name).name in ("ffmpeg.exe", "ffprobe.exe", "LICENSE.txt")
+            or name.endswith(".dll")
+        },
     )
     return archive_path
 
