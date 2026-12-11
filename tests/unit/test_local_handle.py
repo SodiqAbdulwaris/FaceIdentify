@@ -2,6 +2,7 @@
 
 import ctypes
 import os
+import runpy
 import sqlite3
 import sys
 from contextlib import closing
@@ -14,6 +15,40 @@ from backend.infrastructure.storage import local_handle
 from backend.infrastructure.storage.local_handle import UnsafeLocalFileError
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows handle boundary")
+
+
+def test_unsupported_platform_refuses_access(monkeypatch: pytest.MonkeyPatch) -> None:
+    with monkeypatch.context() as scoped:
+        scoped.setattr(sys, "platform", "unsupported-test-platform")
+        module = runpy.run_path(str(Path(local_handle.__file__)))
+    with pytest.raises(ValueError, match="not supported"):
+        module["open_local_file"](Path("fixture"))
+    with pytest.raises(ValueError, match="not supported"):
+        module["ensure_absent"](0, ())
+
+
+def test_native_reader_refuses_unreadable_attributes_and_non_disk_handle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    platform: Any = local_handle
+    with monkeypatch.context() as scoped:
+        scoped.setattr(platform._kernel32, "GetFileInformationByHandleEx", lambda *_: 0)
+        with pytest.raises(UnsafeLocalFileError, match="Cannot examine"):
+            platform._plain(0, directory=False)
+    with monkeypatch.context() as scoped:
+        scoped.setattr(platform._kernel32, "GetFileInformationByHandleEx", lambda *_: 1)
+        scoped.setattr(platform._kernel32, "GetFileType", lambda *_: 2)
+        with pytest.raises(UnsafeLocalFileError, match="disk files"):
+            platform._plain(0, directory=False)
+
+
+def test_oversized_component_and_parent_traversal_are_rejected() -> None:
+    platform: Any = local_handle
+    with pytest.raises(UnsafeLocalFileError, match="too long"):
+        platform._open(None, "a" * 32767, exclusive_write=False)
+    with pytest.raises(UnsafeLocalFileError):
+        with local_handle.open_local_file(Path(r"C:\fixture\..\other")):
+            pass
 
 
 def test_plain_file_is_read_and_database_sidecars_are_refused(tmp_path: Path) -> None:
