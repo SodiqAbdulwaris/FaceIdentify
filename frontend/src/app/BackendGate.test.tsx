@@ -168,6 +168,7 @@ describe('BackendGate', () => {
     ).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Choose another library folder' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Restart FaceIdentify')
+    expect(screen.getByRole('status')).toHaveTextContent('FACEIDENTIFY_LIBRARY_ROOT')
     expect(libraryDialog).toHaveBeenCalledOnce()
   })
 

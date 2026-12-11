@@ -6,7 +6,7 @@
 
 ## What changed
 
-The ordinary `npm run tauri build` now runs the existing complete installer builder, which freezes the backend and bundles FFmpeg. Unbundled developer builds still go directly to Tauri; unsupported bundled options fail rather than silently produce an incomplete package. Installer CI exercises the ordinary command. The library error screen offers a folder picker when the backend reports a development/real profile mismatch; it keeps the existing library and requires a restart.
+The ordinary `npm run tauri build` now runs the existing complete installer builder, which freezes the backend and bundles FFmpeg. Unbundled developer builds still go directly to Tauri; unsupported bundled options fail rather than silently produce an incomplete package. Installer CI exercises the ordinary command. The library error screen offers a folder picker when the backend reports a development/real profile mismatch; it does not move the existing library and requires a restart. Startup can already have performed migrations or recovery before a mismatch is reported.
 
 ## Why and decisions
 
@@ -19,3 +19,5 @@ A complete NSIS installer was produced by the ordinary command. Its staged backe
 ## Follow-ups
 
 Review the change independently and rerun CI on the final commit. User-facing setup model download is a separate worktree. Keep the existing library and state untouched.
+
+Independent review found that direct Tauri CLI builds could still bundle an incomplete installer, and that an environment override can supersede a chosen library. The base configuration now disables bundling; only the complete installer configuration enables it. The recovery message explains the override. These follow-up changes need re-review and fresh CI.
