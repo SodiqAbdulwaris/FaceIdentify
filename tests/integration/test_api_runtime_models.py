@@ -2,17 +2,22 @@
 
 import dataclasses
 import hashlib
+import io
 import json
+import urllib.request
+import zipfile
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from backend.api.library_profile import LibraryProfile
+from backend.api.routes import runtime_models
 from backend.api.startup import ProcessingSettings
-from backend.app.runtime import model_install
-from backend.app.runtime.package_store import InvalidPackageError
+from backend.app.runtime import model_download, model_install
+from backend.app.runtime.package_store import InvalidPackageError, PackageExistsError
 from tests.fixtures.api import Api, error
 from tests.fixtures.onnx_models import detector_model, embedder_model
 
@@ -52,6 +57,137 @@ async def test_the_table_and_the_licence_are_shown_before_anything_is_installed(
     assert "non-commercial" in state["licence"]
     assert [file["name"] for file in state["files"]] == [DETECTOR, EMBEDDER]
     assert all(len(file["sha256"]) == 64 for file in state["files"])
+
+
+async def test_download_requires_confirmation_before_network(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("network must not be contacted")
+
+    monkeypatch.setattr(urllib.request, "build_opener", forbidden)
+    for body in ({}, {"accept_research_terms": False}, {"accept_research_terms": 1}):
+        assert (await api.client.post(f"{MODELS}/download", json=body)).status_code == 422
+
+
+async def test_confirmed_download_verifies_and_installs_synthetic_models(
+    api: Api, downloaded: Path, trusted: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        for name in (DETECTOR, EMBEDDER):
+            archive.writestr(name, (downloaded / name).read_bytes())
+    payload = data.getvalue()
+    monkeypatch.setattr(model_download, "SIZE", len(payload))
+    monkeypatch.setattr(model_download, "SHA256", hashlib.sha256(payload).hexdigest())
+    monkeypatch.setattr(
+        urllib.request,
+        "build_opener",
+        lambda *_: SimpleNamespace(open=lambda *_a, **_k: io.BytesIO(payload)),
+    )
+    response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    assert response.status_code == 201, response.text
+    assert response.json()["installed"] is True
+
+
+async def test_download_rejects_bad_archive_without_installing(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = b"synthetic"
+    monkeypatch.setattr(model_download, "SIZE", len(payload))
+    monkeypatch.setattr(
+        urllib.request,
+        "build_opener",
+        lambda *_: SimpleNamespace(open=lambda *_a, **_k: io.BytesIO(payload)),
+    )
+    response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    error(response, 400, "MODEL_DOWNLOAD_FAILED")
+    assert (await api.client.get(MODELS)).json()["installed"] is False
+
+
+def test_download_rejects_insecure_redirect_before_following() -> None:
+    handler = model_download.HttpsRedirect()
+    request = urllib.request.Request("https://example.invalid/start")
+    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
+        handler.redirect_request(request, None, 302, "Found", {}, "http://example.invalid/file")
+    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
+        handler.redirect_request(request, None, 302, "Found", {}, "https://example.invalid/file")
+    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
+        handler.redirect_request(request, None, 302, "Found", {}, "https://github.com:bad/file")
+    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
+        handler.redirect_request(request, None, 302, "Found", {}, "https://user@github.com/file")
+    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
+        handler.redirect_request(request, None, 302, "Found", {}, "https://github.com:444/file")
+    assert (
+        handler.redirect_request(
+            request, None, 302, "Found", {}, "https://release-assets.githubusercontent.com/file"
+        )
+        is not None
+    )
+
+
+@pytest.mark.parametrize("case", ["too_large", "too_slow", "truncated", "offline"])
+async def test_download_failures_leave_the_package_uninstalled(
+    api: Api, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    payload = b"synthetic"
+    monkeypatch.setattr(model_download, "SIZE", len(payload) + (1 if case == "truncated" else 0))
+    if case == "too_large":
+        monkeypatch.setattr(model_download, "SIZE", 1)
+    if case == "too_slow":
+        moments = iter((0.0, model_download.MAX_SECONDS + 1.0))
+        monkeypatch.setattr(
+            model_download, "time", SimpleNamespace(monotonic=lambda: next(moments))
+        )
+
+    def open_response(*args: object, **kwargs: object) -> io.BytesIO:
+        if case == "offline":
+            raise OSError("offline")
+        return io.BytesIO(payload)
+
+    monkeypatch.setattr(
+        urllib.request,
+        "build_opener",
+        lambda *_: SimpleNamespace(open=open_response),
+    )
+    response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    error(response, 400, "MODEL_DOWNLOAD_FAILED")
+    assert (await api.client.get(MODELS)).json()["installed"] is False
+
+
+async def test_another_download_is_refused_without_contacting_network(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("network must not be contacted")
+
+    monkeypatch.setattr(urllib.request, "build_opener", forbidden)
+    with model_download._download_lock:
+        response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    error(response, 400, "MODEL_DOWNLOAD_FAILED")
+
+
+async def test_download_does_not_replace_a_different_installed_package(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def conflict(*args: object, **kwargs: object) -> None:
+        raise PackageExistsError("different package")
+
+    monkeypatch.setattr(runtime_models, "download_models", conflict)
+    response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    error(response, 409, "MODELS_ALREADY_INSTALLED")
+
+
+async def test_download_refreshes_runtime_after_installation(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(runtime_models, "download_models", lambda _: None)
+    api.backend.processing = dataclasses.replace(
+        _processing(api, LibraryProfile.REAL), prepare=lambda _: {"runtime_package": "READY"}
+    )
+    response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    assert response.status_code == 201
+    assert api.backend.capabilities["runtime_package"] == "READY"
 
 
 async def test_models_that_match_the_table_are_installed(
