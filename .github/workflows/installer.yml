@@ -11,9 +11,13 @@ on:
     paths:
       - packaging/**
       - desktop/**
+      - frontend/**
+      - package.json
+      - package-lock.json
       - backend/**
       - scripts/install_ffmpeg.py
       - scripts/generate_notices.py
+      - scripts/tauri-wrapper.cjs
       - pyproject.toml
       - uv.lock
       - .github/workflows/installer.yml
@@ -42,7 +46,7 @@ jobs:
           path: build/ffmpeg-download
           key: ffmpeg-e907b01fa4783913151237e37df2a10fa97d99a1598a021bf59d4ae62ffed4c0
       - name: Build the installer
-        run: uv run --group build python packaging/build_installer.py
+        run: npm run tauri build
       - name: Install it silently into a scratch folder
         shell: pwsh
         run: |
