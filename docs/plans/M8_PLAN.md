@@ -94,9 +94,10 @@ additionally need the research-only weights replaced or licensed, a code-signing
 
 - **Locked stack:** Tauri shell, a Python sidecar, PyInstaller as the V1 baseline (Nuitka is the alternative
   only on a demonstrated advantage; a managed self-contained Python is Plan C), no new package manager.
-- **The weights are research-only and are never bundled, copied into a repository, an installer or a
-  release artifact, or fetched by the application** (owner-accepted risk for personal use, release blocker
-  for any release). The installer contains no biometric data and no model weights.
+- **The weights are research-only and are never bundled or copied into a repository, installer or
+  release artifact** (owner-accepted risk for personal use, release blocker for any release). Setup
+  may fetch the verified reference package only after explicit user consent, as amended below. The
+  installer contains no biometric data and no model weights.
 - **The live policy file belongs to the owner.** The installer and upgrades never write, replace or delete
   it (R7).
 - **Offline operation (SEC-005):** the installed app makes no network connection to do its work, and the
