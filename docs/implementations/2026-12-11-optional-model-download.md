@@ -1,0 +1,21 @@
+# Optional model download during setup
+
+- **Date:** 2026-12-11
+- **Milestone / tracker IDs:** M8, SEC-005
+- **Status:** In progress; independent review and exact-head CI pending.
+
+## What changed
+
+Setup offers an explicit download of the supported InsightFace archive in addition to offline import of the same verified files. It shows the research-only restriction and requires affirmative confirmation. The backend downloads only the pinned HTTPS release, rejects insecure redirects, bounds transfer time and bytes, checks the recorded archive digest and checks each model using the existing installer before publication. It does not transmit library data. Normal use and local import remain offline. The recognition-mode choice and model compatibility policy are unchanged.
+
+## Decisions
+
+The owner approved an exception to the earlier no-model-download decision and chose supported files first for local import. InsightFace states its pretrained models are available for non-commercial research, including automatic downloads; see https://github.com/deepinsight/insightface/blob/master/README.md and https://github.com/deepinsight/insightface/tree/master/model_zoo. This does not establish rights for personal non-research use or a public/commercial release. The API and M8 plan record the exception.
+
+## Verification
+
+Synthetic API tests cover explicit confirmation, valid fixture archive and checksums, rejected corrupt and short data, transfer failures, size/time limits, HTTPS redirect handling and concurrent requests; no real model weights are in tests. Setup-screen tests cover consent and offline import. A real archive download, interrupted live download, installed-app setup and independent review remain unverified.
+
+## Follow-ups
+
+Review network boundary, model license and failure handling independently; rerun exact-head CI. An arbitrary model import requires its own representation-space and compatibility design. Security issues on PRs #299 and #300 are separate.
