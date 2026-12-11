@@ -25,7 +25,7 @@ def test_download_checks_archive_and_publishes_runtime(
 
     class Response(io.BytesIO):
         def geturl(self) -> str:
-            return "https://example.test/ffmpeg.zip"
+            return "https://release-assets.githubusercontent.com/ffmpeg.zip"
 
     monkeypatch.setattr(
         urllib.request,
@@ -122,25 +122,31 @@ def test_download_rejects_insecure_redirect_and_oversized_data(
         "build_opener",
         lambda *_a: SimpleNamespace(open=lambda *_a, **_k: Response(b"payload")),
     )
-    with pytest.raises(ValueError, match="non-HTTPS"):
+    with pytest.raises(ValueError, match="unapproved"):
         ffmpeg_install.download_and_install(tmp_path / "redirect")
-    monkeypatch.setattr(Response, "url", "https://example.test/ffmpeg.zip")
+    monkeypatch.setattr(Response, "url", "https://release-assets.githubusercontent.com/ffmpeg.zip")
     monkeypatch.setattr(ffmpeg_install, "MAX_DOWNLOAD", 1)
     with pytest.raises(ValueError, match="size limit"):
         ffmpeg_install.download_and_install(tmp_path / "large")
     assert not (tmp_path / "large" / "runtime" / "ffmpeg").exists()
 
 
-def test_redirect_handler_rejects_http_before_following() -> None:
+def test_redirect_handler_rejects_unapproved_urls_before_following() -> None:
     request = urllib.request.Request("https://example.test/start")
     handler = ffmpeg_install.HttpsRedirect()
-    with pytest.raises(ValueError, match="non-HTTPS"):
-        handler.redirect_request(request, None, 302, "Found", {}, "http://example.test/file")
+    for url in (
+        "http://github.com/file",
+        "https://example.test/file",
+        "https://github.com:444/file",
+        "https://user@github.com/file",
+    ):
+        with pytest.raises(ValueError, match="unapproved"):
+            handler.redirect_request(request, None, 302, "Found", {}, url)
     redirected = handler.redirect_request(
-        request, None, 302, "Found", {}, "https://example.test/file"
+        request, None, 302, "Found", {}, "https://release-assets.githubusercontent.com/file"
     )
     assert redirected is not None
-    assert redirected.full_url == "https://example.test/file"
+    assert redirected.full_url == "https://release-assets.githubusercontent.com/file"
 
 
 def test_other_process_cannot_replace_runtime_during_install(tmp_path: Path) -> None:

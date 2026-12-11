@@ -25,14 +25,29 @@ KEEP = ("ffmpeg.exe", "ffprobe.exe", "LICENSE.txt")
 _lock = threading.Lock()
 MAX_DOWNLOAD = 100 * 1024 * 1024
 MAX_DOWNLOAD_SECONDS = 300
+ALLOWED_DOWNLOAD_HOSTS = {"github.com", "release-assets.githubusercontent.com"}
+
+
+def _approved_download_url(url: str) -> bool:
+    try:
+        target = urlsplit(url)
+        return (
+            target.scheme.lower() == "https"
+            and target.hostname in ALLOWED_DOWNLOAD_HOSTS
+            and target.port in (None, 443)
+            and target.username is None
+            and target.password is None
+        )
+    except ValueError:
+        return False
 
 
 class HttpsRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(
         self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
     ) -> Any:
-        if urlsplit(newurl).scheme.lower() != "https":
-            raise ValueError("FFmpeg download redirected to a non-HTTPS URL")
+        if not _approved_download_url(newurl):
+            raise ValueError("FFmpeg download redirected to an unapproved URL")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -105,10 +120,10 @@ def _download_and_install_locked(state: Path, *, replace: bool = False) -> Path:
         archive = Path(temp) / "ffmpeg.zip"
         request = urllib.request.Request(URL, headers={"User-Agent": "FaceIdentify"})
         started = time.monotonic()
-        opener = urllib.request.build_opener(HttpsRedirect())
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), HttpsRedirect())
         with opener.open(request, timeout=30) as response, archive.open("wb") as out:
-            if not response.geturl().startswith("https://"):
-                raise ValueError("FFmpeg download redirected to a non-HTTPS URL")
+            if not _approved_download_url(response.geturl()):
+                raise ValueError("FFmpeg download redirected to an unapproved URL")
             size = 0
             while chunk := response.read1(64 * 1024):
                 if time.monotonic() - started > MAX_DOWNLOAD_SECONDS:
