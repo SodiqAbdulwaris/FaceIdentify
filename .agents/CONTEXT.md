@@ -1,5 +1,7 @@
 # Agent context
 **Calibration diagnostic:** The restricted Windows audit requires a closed library, absolute local paths without links and no SQLite sidecars. Independent review found no material code issue in this scope; filesystem filters and hostile concurrent sidecar changes remain unproven. Exact-head CI and final review are required. [Details](../docs/implementations/2026-12-09-calibration-readiness-tool.md).
+
+**FFmpeg safety in progress:** The branch is not ready to merge. A pinned-file checker is prepared but not integrated; runtime publication, verified-local system paths and a hard download deadline remain open. [Plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md).
 **FFmpeg hardening in progress:** Redirect and installer locking changes are partial. Safe system-path selection and runtime-use versus replacement remain unresolved; do not merge. [Details](../docs/implementations/2026-12-10-system-ffmpeg.md).
 
 
