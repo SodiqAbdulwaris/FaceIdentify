@@ -2,22 +2,31 @@
 
 import os
 import re
+import sys
 import uuid
 from pathlib import Path
+
+from backend.infrastructure.storage.local_path import local_target
 
 _GENERATION = re.compile(r"[0-9a-f]{32}\Z")
 
 
 def selected_generation(runtime: Path) -> Path | None:
     """Read the active generation name, refusing anything other than a generated identifier."""
+    pointer_path = runtime / "ffmpeg-current"
+    if sys.platform == "win32" and local_target(pointer_path) is None:
+        raise ValueError("FFmpeg generation pointer is not local")
     try:
-        with (runtime / "ffmpeg-current").open("rb") as pointer:
+        with pointer_path.open("rb") as pointer:
             name = pointer.read(33).decode("ascii")
     except FileNotFoundError:
         return None
     if not _GENERATION.fullmatch(name):
         raise ValueError("Invalid FFmpeg generation pointer")
-    return runtime / "ffmpeg-generations" / name
+    generation = runtime / "ffmpeg-generations" / name
+    if sys.platform == "win32" and local_target(generation) is None:
+        raise ValueError("FFmpeg generation is not local")
+    return generation
 
 
 def publish_generation(runtime: Path, staging: Path) -> Path:
