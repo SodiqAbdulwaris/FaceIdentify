@@ -1,6 +1,6 @@
 """Count explicitly reviewed image faces without changing a FaceIdentify library.
 
-    uv run python -m evaluation.face_calibration_readiness --library './local-library'
+    uv run python -m evaluation.face_calibration_readiness --library 'C:/absolute/library/path'
 
 Only aggregate counts are printed. This does not fit a calibration model or enable a policy.
 """
@@ -10,16 +10,16 @@ import hashlib
 import json
 import sqlite3
 from collections import defaultdict
-from contextlib import closing
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from backend.app.memory.index_coordinator import decode_vector
-from backend.infrastructure.storage.layout import StorageRoots, UnsafeStorageKeyError
-from backend.infrastructure.storage.local_path import open_local
+from backend.infrastructure.storage.layout import _KEY
+from backend.infrastructure.storage.local_handle import open_local_file
 from evaluation.face_pair_evaluation import ConfirmedFace, evaluate_pairs
+from evaluation.local_audit_snapshot import audit_snapshot
 
 REVIEW_ACTIONS = {"CONFIRM", "REASSIGN", "SEPARATE", "RESOLVE", "RESOLVE_NEW"}
 
@@ -36,22 +36,22 @@ def _unchanged(
         return False
     try:
         if mode == "MANAGED" and key:
-            path = StorageRoots(root, root).path_for(key)
+            match = _KEY.fullmatch(key)
+            if match is None:
+                return False
+            path = root / match.group(1) / match.group(2)
         elif mode == "REFERENCED" and external:
             path = Path(external)
         else:
             return False
-        stream = open_local(path)
-        if stream is None:
-            return False
-        with stream:
+        with open_local_file(path) as (stream, _):
             hasher = hashlib.sha256()
             count = 0
             while chunk := stream.read(1024 * 1024):
                 count += len(chunk)
                 hasher.update(chunk)
         return count == size and hasher.digest() == digest
-    except (OSError, ValueError, UnsafeStorageKeyError):
+    except (OSError, ValueError):
         return False
 
 
@@ -96,12 +96,12 @@ def _matches_current_identity(connection: sqlite3.Connection, row: sqlite3.Row) 
 
 def audit_library(root: Path, threshold: float | None = None) -> dict[str, Any]:
     """Read a consistent SQLite snapshot; accept only explicit, current correction evidence."""
-    root = root.resolve()
+    if not root.is_absolute():
+        raise ValueError("An absolute library path is required; close FaceIdentify first.")
     database = root / "database" / "library.db"
-    uri = database.as_uri() + "?mode=ro"
     latest: dict[str, sqlite3.Row] = {}
     ambiguous: set[str] = set()
-    with closing(sqlite3.connect(uri, uri=True)) as connection:
+    with audit_snapshot(database) as connection:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only=ON")
         connection.execute("BEGIN")

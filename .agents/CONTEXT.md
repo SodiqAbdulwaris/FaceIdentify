@@ -1,4 +1,6 @@
 # Agent context
+**Calibration diagnostic safety in progress:** Path checks do not yet prevent all network contact or SQLite sidecar races; do not merge. [Details](../docs/implementations/2026-12-09-calibration-readiness-tool.md).
+
 
 **Recognition reporting:** A local diagnostic separates search and attachment outcomes; it cannot establish calibration. [Details](../docs/implementations/2026-12-09-recognition-report-tool.md).
 
