@@ -449,3 +449,7 @@ listing on the first real installer build, before any release.
 7. Remove or relabel everything marked developer-only (the development profile, local weights,
    evaluation scripts).
 8. Video: keep the LGPL FFmpeg build of section 4.1 (never the PyAV wheel's bundled one): ship its licence text, notices for the libraries linked in it, the build configuration and a source offer; re-read the licences listed there as not verified.
+
+## Setup download client (2026-12-11)
+
+HTTPX 0.28.1 is promoted from the development group into runtime dependencies to provide cancellable, bounded HTTPS downloads. Its installed package metadata declares BSD-3-Clause. Normal recognition and local model import remain offline; the packaged third-party notices inventory must include its runtime dependencies.

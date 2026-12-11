@@ -272,11 +272,14 @@ async def serve(
             print(handshake_line(bound_host, port, os.getpid()), file=out, flush=True)
             while not serving.done():
                 gone = options.parent_pid is not None and not parent_alive_check(options.parent_pid)
-                if gone or (lifeline is not None and not lifeline()):
+                if gone or (lifeline is not None and not lifeline()) or server.should_exit:
+                    app.state.backend.model_downloads.stop()
                     server.should_exit = True  # the shell is gone or let go: shut down gracefully
                 await asyncio.sleep(poll_seconds)
         await serving
     finally:
+        if server.started:
+            app.state.backend.model_downloads.stop()
         server.should_exit = True
         await asyncio.wait({serving})  # (does not re-raise: the error, if any, is already ours)
         _ = serving.cancelled() or serving.exception()  # retrieved: never reported twice

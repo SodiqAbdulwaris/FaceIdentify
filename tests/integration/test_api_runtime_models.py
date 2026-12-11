@@ -1,20 +1,22 @@
 """Reading and installing the face models through the API (M8 step 5, R6)."""
 
+import asyncio
 import dataclasses
 import hashlib
 import io
 import json
-import urllib.request
+import threading
 import zipfile
+from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 
 from backend.api.library_profile import LibraryProfile
-from backend.api.routes import runtime_models
 from backend.api.startup import ProcessingSettings
 from backend.app.runtime import model_download, model_install
 from backend.app.runtime.package_store import InvalidPackageError, PackageExistsError
@@ -23,6 +25,14 @@ from tests.fixtures.onnx_models import detector_model, embedder_model
 
 MODELS = "/api/v1/runtime/models"
 DETECTOR, EMBEDDER = (known.name for known in model_install.KNOWN_FILES)
+
+
+class BytesStream(httpx.AsyncByteStream):
+    def __init__(self, content: bytes) -> None:
+        self.content = content
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        yield self.content
 
 
 @pytest.fixture
@@ -59,13 +69,28 @@ async def test_the_table_and_the_licence_are_shown_before_anything_is_installed(
     assert all(len(file["sha256"]) == 64 for file in state["files"])
 
 
+def fake_download(monkeypatch: pytest.MonkeyPatch, handler: Any) -> None:
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        model_download,
+        "_client",
+        lambda: httpx.AsyncClient(transport=transport, follow_redirects=False),
+    )
+
+
+async def test_model_download_client_does_not_use_environment_proxies() -> None:
+    async with model_download._client() as client:
+        assert client.trust_env is False
+        assert client.follow_redirects is False
+
+
 async def test_download_requires_confirmation_before_network(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def forbidden(*args: object, **kwargs: object) -> None:
         raise AssertionError("network must not be contacted")
 
-    monkeypatch.setattr(urllib.request, "build_opener", forbidden)
+    monkeypatch.setattr(model_download, "_client", forbidden)
     for body in ({}, {"accept_research_terms": False}, {"accept_research_terms": 1}):
         assert (await api.client.post(f"{MODELS}/download", json=body)).status_code == 422
 
@@ -80,53 +105,40 @@ async def test_confirmed_download_verifies_and_installs_synthetic_models(
     payload = data.getvalue()
     monkeypatch.setattr(model_download, "SIZE", len(payload))
     monkeypatch.setattr(model_download, "SHA256", hashlib.sha256(payload).hexdigest())
-    monkeypatch.setattr(
-        urllib.request,
-        "build_opener",
-        lambda *_: SimpleNamespace(open=lambda *_a, **_k: io.BytesIO(payload)),
-    )
+    fake_download(monkeypatch, lambda _: httpx.Response(200, stream=BytesStream(payload)))
     response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
     assert response.status_code == 201, response.text
     assert response.json()["installed"] is True
 
 
-async def test_download_rejects_bad_archive_without_installing(
-    api: Api, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    payload = b"synthetic"
-    monkeypatch.setattr(model_download, "SIZE", len(payload))
-    monkeypatch.setattr(
-        urllib.request,
-        "build_opener",
-        lambda *_: SimpleNamespace(open=lambda *_a, **_k: io.BytesIO(payload)),
-    )
-    response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
-    error(response, 400, "MODEL_DOWNLOAD_FAILED")
-    assert (await api.client.get(MODELS)).json()["installed"] is False
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://github.com/file",
+        "https://example.invalid/file",
+        "https://github.com:bad/file",
+        "https://user@github.com/file",
+        "https://github.com:444/file",
+    ],
+)
+def test_download_rejects_unapproved_redirects(url: str) -> None:
+    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
+        model_download._validate_url(url)
+    assert model_download._validate_url("https://release-assets.githubusercontent.com/file")
 
 
-def test_download_rejects_insecure_redirect_before_following() -> None:
-    handler = model_download.HttpsRedirect()
-    request = urllib.request.Request("https://example.invalid/start")
-    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
-        handler.redirect_request(request, None, 302, "Found", {}, "http://example.invalid/file")
-    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
-        handler.redirect_request(request, None, 302, "Found", {}, "https://example.invalid/file")
-    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
-        handler.redirect_request(request, None, 302, "Found", {}, "https://github.com:bad/file")
-    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
-        handler.redirect_request(request, None, 302, "Found", {}, "https://user@github.com/file")
-    with pytest.raises(model_download.ModelDownloadError, match="unapproved"):
-        handler.redirect_request(request, None, 302, "Found", {}, "https://github.com:444/file")
-    assert (
-        handler.redirect_request(
-            request, None, 302, "Found", {}, "https://release-assets.githubusercontent.com/file"
-        )
-        is not None
-    )
-
-
-@pytest.mark.parametrize("case", ["too_large", "too_slow", "truncated", "offline"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "too_large",
+        "truncated",
+        "bad_hash",
+        "offline",
+        "bad_redirect",
+        "no_location",
+        "redirect_loop",
+    ],
+)
 async def test_download_failures_leave_the_package_uninstalled(
     api: Api, monkeypatch: pytest.MonkeyPatch, case: str
 ) -> None:
@@ -134,46 +146,184 @@ async def test_download_failures_leave_the_package_uninstalled(
     monkeypatch.setattr(model_download, "SIZE", len(payload) + (1 if case == "truncated" else 0))
     if case == "too_large":
         monkeypatch.setattr(model_download, "SIZE", 1)
-    if case == "too_slow":
-        moments = iter((0.0, model_download.MAX_SECONDS + 1.0))
-        monkeypatch.setattr(
-            model_download, "time", SimpleNamespace(monotonic=lambda: next(moments))
-        )
 
-    def open_response(*args: object, **kwargs: object) -> io.BytesIO:
+    def respond(request: httpx.Request) -> httpx.Response:
         if case == "offline":
-            raise OSError("offline")
-        return io.BytesIO(payload)
+            raise httpx.ConnectError("offline", request=request)
+        if case == "bad_redirect":
+            return httpx.Response(302, headers={"location": "https://example.invalid/file"})
+        if case == "no_location":
+            return httpx.Response(302)
+        if case == "redirect_loop":
+            return httpx.Response(302, headers={"location": "/another"})
+        return httpx.Response(200, stream=BytesStream(payload))
 
-    monkeypatch.setattr(
-        urllib.request,
-        "build_opener",
-        lambda *_: SimpleNamespace(open=open_response),
-    )
+    fake_download(monkeypatch, respond)
     response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
     error(response, 400, "MODEL_DOWNLOAD_FAILED")
     assert (await api.client.get(MODELS)).json()["installed"] is False
 
 
-async def test_another_download_is_refused_without_contacting_network(
+async def test_download_deadline_cancels_a_stalled_response(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def forbidden(*args: object, **kwargs: object) -> None:
-        raise AssertionError("network must not be contacted")
+    entered = asyncio.Event()
+    never = asyncio.Event()
 
-    monkeypatch.setattr(urllib.request, "build_opener", forbidden)
-    with model_download._download_lock:
-        response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    async def stalled(_: httpx.Request) -> httpx.Response:
+        entered.set()
+        await never.wait()
+        raise AssertionError("unreachable")
+
+    fake_download(monkeypatch, stalled)
+    monkeypatch.setattr(model_download, "MAX_SECONDS", 0.2)
+    request = asyncio.create_task(
+        api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    )
+    await asyncio.wait_for(entered.wait(), 5)
+    response = await asyncio.wait_for(request, 5)
     error(response, 400, "MODEL_DOWNLOAD_FAILED")
+    assert (await api.client.get(MODELS)).json()["installed"] is False
+
+
+async def test_download_deadline_cancels_a_stalled_body(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = asyncio.Event()
+    never = asyncio.Event()
+
+    class StalledBody(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            yield b"x"
+            entered.set()
+            await never.wait()
+
+    fake_download(monkeypatch, lambda _: httpx.Response(200, stream=StalledBody()))
+    monkeypatch.setattr(model_download, "MAX_SECONDS", 0.2)
+    request = asyncio.create_task(
+        api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    )
+    await asyncio.wait_for(entered.wait(), 5)
+    response = await asyncio.wait_for(request, 5)
+    error(response, 400, "MODEL_DOWNLOAD_FAILED")
+    assert (await api.client.get(MODELS)).json()["installed"] is False
+
+
+async def test_another_download_is_refused_and_shutdown_cancels_the_first(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = asyncio.Event()
+    never = asyncio.Event()
+
+    async def stalled(_: httpx.Request) -> httpx.Response:
+        entered.set()
+        await never.wait()
+        raise AssertionError("unreachable")
+
+    fake_download(monkeypatch, stalled)
+    first = asyncio.create_task(
+        api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    )
+    await asyncio.wait_for(entered.wait(), 5)
+    second = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    error(second, 400, "MODEL_DOWNLOAD_FAILED")
+    api.backend.model_downloads.stop()
+    stopped = await asyncio.wait_for(first, 5)
+    error(stopped, 400, "MODEL_DOWNLOAD_FAILED")
+    after_shutdown = await api.client.post(
+        f"{MODELS}/download", json={"accept_research_terms": True}
+    )
+    error(after_shutdown, 400, "MODEL_DOWNLOAD_FAILED")
+
+
+async def test_shutdown_drains_installation_even_after_client_disconnect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = model_download.ModelDownloads()
+    entered = threading.Event()
+    release = threading.Event()
+    closing = asyncio.Event()
+    prepared: list[bool] = []
+
+    async def fetch(path: Path) -> None:
+        path.write_bytes(b"synthetic")
+
+    def install(*args: object, **kwargs: object) -> Any:
+        entered.set()
+        assert release.wait(5)
+        return object()
+
+    monkeypatch.setattr(model_download, "_fetch", fetch)
+    monkeypatch.setattr(model_download, "install_models", install)
+    store: Any = SimpleNamespace(root=tmp_path / "runtime" / "packages")
+    request = asyncio.create_task(manager.start(store, lambda: prepared.append(True)))
+    assert await asyncio.to_thread(entered.wait, 5)
+    request.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+
+    async def shutdown() -> None:
+        manager.stop()
+        closing.set()
+        await manager.close()
+
+    closed = asyncio.create_task(shutdown())
+    await asyncio.wait_for(closing.wait(), 5)
+    assert not closed.done()
+    release.set()
+    await asyncio.wait_for(closed, 5)
+    assert prepared == [True]
+
+
+async def test_backend_keeps_library_open_until_model_install_finishes(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    stopping = asyncio.Event()
+
+    async def fetch(path: Path) -> None:
+        path.write_bytes(b"synthetic")
+
+    def install(*args: object, **kwargs: object) -> Any:
+        entered.set()
+        assert release.wait(5)
+        return object()
+
+    original_stop = api.backend.model_downloads.stop
+
+    def library_open() -> bool:
+        return api.backend.library is not None
+
+    def stop() -> None:
+        original_stop()
+        stopping.set()
+
+    monkeypatch.setattr(model_download, "_fetch", fetch)
+    monkeypatch.setattr(model_download, "install_models", install)
+    monkeypatch.setattr(api.backend.model_downloads, "stop", stop)
+    request = asyncio.create_task(
+        api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    )
+    assert await asyncio.to_thread(entered.wait, 5)
+    shutdown = asyncio.create_task(api.backend._shutdown())
+    await asyncio.wait_for(stopping.wait(), 5)
+    assert library_open()
+    assert not shutdown.done()
+    release.set()
+    await asyncio.wait_for(shutdown, 5)
+    assert not library_open()
+    response = await asyncio.wait_for(request, 5)
+    assert response.status_code == 201
 
 
 async def test_download_does_not_replace_a_different_installed_package(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def conflict(*args: object, **kwargs: object) -> None:
+    async def conflict(*args: object, **kwargs: object) -> None:
         raise PackageExistsError("different package")
 
-    monkeypatch.setattr(runtime_models, "download_models", conflict)
+    monkeypatch.setattr(api.backend.model_downloads, "start", conflict)
     response = await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
     error(response, 409, "MODELS_ALREADY_INSTALLED")
 
@@ -181,7 +331,10 @@ async def test_download_does_not_replace_a_different_installed_package(
 async def test_download_refreshes_runtime_after_installation(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(runtime_models, "download_models", lambda _: None)
+    async def finish(_store: object, callback: Any) -> None:
+        callback()
+
+    monkeypatch.setattr(api.backend.model_downloads, "start", finish)
     api.backend.processing = dataclasses.replace(
         _processing(api, LibraryProfile.REAL), prepare=lambda _: {"runtime_package": "READY"}
     )

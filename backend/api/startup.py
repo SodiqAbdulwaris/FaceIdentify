@@ -51,6 +51,7 @@ from backend.app.processing.models import ProcessingRun, ProcessingRunState
 from backend.app.processing.runner import ProcessingRunner, RunOutcome
 from backend.app.processing.scheduler import ProcessingScheduler
 from backend.app.recovery.startup import StartupReport
+from backend.app.runtime.model_download import ModelDownloads
 from backend.app.runtime.worker_config import PerceptionPlan, plan_perception
 from backend.app.sources.permanent_delete import DeletionReport, PermanentSourceDeletion
 from backend.infrastructure.db.unit_of_work import TransactionRetry
@@ -193,6 +194,7 @@ class Backend:
     library: OpenLibrary | None = None
     failure: str | None = None
     capabilities: dict[str, str] = field(default_factory=dict)
+    model_downloads: ModelDownloads = field(default_factory=ModelDownloads)
     # Permanent deletions a crash interrupted that startup carried on (finished or still owed).
     deletions: list[DeletionReport] = field(default_factory=list)
     # Set once startup has finished, whether it opened the library or failed. Thread-safe, so a
@@ -405,6 +407,7 @@ class Backend:
 
     async def _shutdown(self) -> None:
         self.state = LifecycleState.SHUTTING_DOWN
+        await self.model_downloads.close()
         try:
             try:
                 if self.cameras is not None:  # (records the open encounters, then ends)
