@@ -446,6 +446,21 @@ GET /api/v1/identities/{identity_id}/sources
 The face models are never bundled and never downloaded by the application (M8 decision R6): the
 user obtains them and points the application at them.
 
+> **Decision 2026-12-10 (owner):** Setup also offers an explicit download of the supported
+> InsightFace `buffalo_l` release from its official HTTPS source. The user sees its research-only
+> terms and confirms before any request. The downloaded archive and the two model files are checked
+> against pinned size and SHA-256 values before installation; failure leaves the existing package
+> intact. Local folder or zip import remains available without a network connection. Normal use
+> stays offline. This supersedes the no-download portion of R6; it does not grant model rights or
+> make arbitrary model files compatible with an existing representation space.
+
+`POST /api/v1/runtime/models/download` takes `{accept_research_terms: true}` and starts a
+bounded download of the pinned archive from the official HTTPS release. A missing or false
+confirmation is rejected before network access. The response is the same model state as an import;
+download, integrity and installation failures use a non-sensitive error and do not replace an
+existing package. Redirects must remain HTTPS. No photographs, embeddings or library contents
+are sent in the request. A separate open model import is not implied by this contract.
+
 ```http
 GET  /api/v1/runtime/models
 POST /api/v1/runtime/models/install
