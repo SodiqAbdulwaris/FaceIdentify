@@ -11,7 +11,7 @@ const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`
 const modeName = (mode: string) => (mode === 'ASSISTED' ? 'Assisted' : 'Automatic')
 
 /**
- * First-run setup: the face models the user obtained (never bundled, never downloaded by the app),
+ * First-run setup: downloaded or locally imported verified face models,
  * how automatic recognition is, and what the app found. Each step can be done on its own and in any
  * order; everything else in the app works without them.
  */
@@ -79,9 +79,17 @@ function ModelsStep() {
   const queryClient = useQueryClient()
   const models = useQuery({ queryKey: keys.models, queryFn: endpoints.models })
   const [path, setPath] = useState('')
+  const [accepted, setAccepted] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
   const install = useMutation({
     mutationFn: () => endpoints.installModels(path.trim()),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: keys.models })
+      await queryClient.invalidateQueries({ queryKey: keys.readiness })
+    },
+  })
+  const download = useMutation({
+    mutationFn: endpoints.downloadModels,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: keys.models })
       await queryClient.invalidateQueries({ queryKey: keys.readiness })
@@ -106,9 +114,9 @@ function ModelsStep() {
         1. Face models
       </h2>
       <p>
-        FaceIdentify recognises faces with models you obtain yourself: it never downloads them and
-        never includes them. They come under this licence: <em>{state.licence}</em>. They are
-        published at {state.source_url} (the file <code>buffalo_l.zip</code>).
+        FaceIdentify uses face models that are not included with the app. They come under this
+        licence: <em>{state.licence}</em>. They are published at {state.source_url} (the file{' '}
+        <code>buffalo_l.zip</code>).
       </p>
       <p>
         The app checks each file against the size and checksum it expects before it installs it:
@@ -127,6 +135,27 @@ function ModelsStep() {
         </p>
       ) : (
         <div className="flex flex-col gap-2">
+          <p>Download the supported archive from InsightFace (about 289 MB), or import it below.</p>
+          <p>
+            Installation also needs free space for temporary files while the models are verified.
+          </p>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              checked={accepted}
+              onChange={(event) => setAccepted(event.target.checked)}
+            />
+            <span>I accept the non-commercial research terms for these models.</span>
+          </label>
+          <div>
+            <Button
+              disabled={!accepted || download.isPending || install.isPending}
+              onClick={() => download.mutate()}
+            >
+              {download.isPending ? 'Downloading and verifying…' : 'Download models'}
+            </Button>
+          </div>
+          {download.isError ? <p role="alert">{errorMessage(download.error)}</p> : null}
           <label className="flex flex-col gap-1">
             <span>The downloaded zip, or the folder you unpacked it into</span>
             <input
@@ -147,7 +176,7 @@ function ModelsStep() {
               </>
             ) : null}
             <Button
-              disabled={path.trim() === '' || install.isPending}
+              disabled={path.trim() === '' || install.isPending || download.isPending}
               onClick={() => install.mutate()}
             >
               {install.isPending ? 'Installing…' : 'Install the models'}
