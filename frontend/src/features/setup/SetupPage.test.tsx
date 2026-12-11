@@ -87,9 +87,28 @@ describe('first-run setup', () => {
     setup()
 
     expect(await screen.findByText(/non-commercial research purposes only/)).toBeInTheDocument()
-    expect(screen.getByText(/never downloads them and never includes them/)).toBeInTheDocument()
+    expect(screen.getByText(/not included with the app/)).toBeInTheDocument()
     expect(screen.getByText('det_10g.onnx')).toBeInTheDocument()
     expect(screen.getByText('a'.repeat(64))).toBeInTheDocument()
+  })
+
+  it('requires accepting the research terms before downloading', async () => {
+    const user = userEvent.setup()
+    const { calls } = setup([
+      { method: 'POST', path: `${MODELS}/download`, respond: () => models(true) },
+    ])
+    const button = await screen.findByRole('button', { name: 'Download models' })
+    expect(button).toBeDisabled()
+    expect(calls.filter((call) => call.path === `${MODELS}/download`)).toHaveLength(0)
+    await user.click(
+      screen.getByRole('checkbox', { name: /accept the non-commercial research terms/ }),
+    )
+    await user.click(button)
+    await waitFor(() =>
+      expect(calls.find((call) => call.path === `${MODELS}/download`)?.body).toEqual({
+        accept_research_terms: true,
+      }),
+    )
   })
 
   it('installs the models from the path the user typed and then shows them as installed', async () => {

@@ -32,6 +32,8 @@ export const endpoints = (api: ApiClient) => ({
 
   models: () => api.get<ModelsState>(`${V1}/runtime/models`),
   installModels: (path: string) => api.post<ModelsState>(`${V1}/runtime/models/install`, { path }),
+  downloadModels: () =>
+    api.post<ModelsState>(`${V1}/runtime/models/download`, { accept_research_terms: true }),
   recognitionMode: () => api.get<ModeState>(`${V1}/runtime/recognition-mode`),
   chooseRecognitionMode: (mode: string, shownVersion: string) =>
     api.put<ModeState>(`${V1}/runtime/recognition-mode`, { mode, shown_version: shownVersion }),
@@ -62,8 +64,10 @@ export const endpoints = (api: ApiClient) => ({
   search: (q: string, recycled: 'include' | 'exclude' = 'exclude') =>
     api.get<SearchResponse>(`${V1}/search`, { q, recycled }),
 
-  searchFaceByPath: (path: string) => api.post<FaceSearchResponse>(`${V1}/search/face?include_crops=true`, { path }),
-  searchFace: (picture: Blob) => api.upload<FaceSearchResponse>(`${V1}/search/face?include_crops=true`, picture),
+  searchFaceByPath: (path: string) =>
+    api.post<FaceSearchResponse>(`${V1}/search/face?include_crops=true`, { path }),
+  searchFace: (picture: Blob) =>
+    api.upload<FaceSearchResponse>(`${V1}/search/face?include_crops=true`, picture),
 
   listRuns: (cursor?: string, limit = 50) =>
     api.get<Page<ProcessingRun>>(`${V1}/processing-runs`, { cursor, limit }),
@@ -134,7 +138,8 @@ export const endpoints = (api: ApiClient) => ({
     ),
   startCamera: (id: string) => api.post<CameraSession>(`${V1}/cameras/${id}/start`),
   stopCamera: (id: string) => api.post<CameraSession>(`${V1}/cameras/${id}/stop`),
-  searchWithCamera: (id: string) => api.post<FaceSearchResponse>(`${V1}/cameras/${id}/search?include_crops=true`),
+  searchWithCamera: (id: string) =>
+    api.post<FaceSearchResponse>(`${V1}/cameras/${id}/search?include_crops=true`),
   cameraPreview: (id: string) => api.blob(`${V1}/cameras/${id}/preview`),
   cameraFace: (id: string, observationId: string) =>
     api.blob(`${V1}/cameras/${id}/faces/${observationId}/crop`),
