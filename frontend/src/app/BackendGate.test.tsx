@@ -1,13 +1,17 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackendStatus } from '@/native/backend'
 import { BackendGate } from './BackendGate'
 
 const status = vi.hoisted(() => ({ current: { state: 'starting' } as unknown }))
+const libraryDialog = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
 vi.mock('@/native/backend', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/native/backend')>()),
   backendStatus: vi.fn(async () => status.current as BackendStatus),
+  chooseLibrary: libraryDialog,
+  inShell: () => true,
 }))
 
 const connection = {
@@ -54,6 +58,7 @@ function renderGate() {
 
 describe('BackendGate', () => {
   beforeEach(() => {
+    libraryDialog.mockReset()
     vi.stubGlobal('WebSocket', QuietSocket)
   })
   afterEach(() => {
@@ -150,6 +155,33 @@ describe('BackendGate', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('Reason: LibraryLockedError')).toBeInTheDocument()
     expect(screen.queryByText('the library')).toBeNull()
+  })
+
+  it('offers a different library when development and real profiles do not match', async () => {
+    status.current = { state: 'ready', connection }
+    readinessIs({ state: 'FAILED', failure: 'LibraryProfileMismatchError' })
+    libraryDialog.mockResolvedValueOnce('C:\\another-library')
+
+    renderGate()
+    expect(
+      await screen.findByRole('heading', { name: /different app profile/ }),
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Choose another library folder' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Restart FaceIdentify')
+    expect(libraryDialog).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the existing library choice on cancellation and reports dialog errors', async () => {
+    status.current = { state: 'ready', connection }
+    readinessIs({ state: 'FAILED', failure: 'LibraryProfileMismatchError' })
+    libraryDialog.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('dialog failed'))
+
+    renderGate()
+    const button = await screen.findByRole('button', { name: 'Choose another library folder' })
+    await userEvent.click(button)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    await userEvent.click(button)
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be saved')
   })
 
   it('sends the launch token when it asks the backend whether it is ready', async () => {
