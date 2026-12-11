@@ -138,3 +138,7 @@ A debug shell build starts the **development profile** (fake models) unless told
 the real models from `npm run tauri dev`, set `FACEIDENTIFY_DEVELOPMENT_PROFILE=0` before starting
 it; a release build uses the real profile by default. A library made under one profile cannot be
 opened under the other (issue #137).
+
+### After an interrupted setup
+
+A normal setup removes its temporary files. If the app is forcibly stopped, the package store recovers incomplete publications on the next start, but temporary archive and extraction folders are not automatically removed. With FaceIdentify closed, inspect `<local state root>\temp` for folders whose names start with `model-download-` or `model-install-` and were created by the interrupted setup; those folders can contain the downloaded model archive or model files. After confirming their contents, you can remove those specific leftover folders to reclaim space. Do not remove the local state root, `runtime`, `installation`, your library or unrelated temporary folders. If `FACEIDENTIFY_LOCAL_STATE_ROOT` was set, use that configured root instead of the default in the table above.

@@ -139,6 +139,10 @@ function ModelsStep() {
           <p>
             Installation also needs free space for temporary files while the models are verified.
           </p>
+          <p>
+            If FaceIdentify is force-closed during setup, temporary model files may remain. The
+            installation guide explains how to find them after the app is closed.
+          </p>
           <label className="flex items-start gap-2">
             <input
               type="checkbox"

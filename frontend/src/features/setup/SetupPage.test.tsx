@@ -88,6 +88,7 @@ describe('first-run setup', () => {
 
     expect(await screen.findByText(/non-commercial research purposes only/)).toBeInTheDocument()
     expect(screen.getByText(/not included with the app/)).toBeInTheDocument()
+    expect(screen.getByText(/force-closed during setup/)).toBeInTheDocument()
     expect(screen.getByText('det_10g.onnx')).toBeInTheDocument()
     expect(screen.getByText('a'.repeat(64))).toBeInTheDocument()
   })

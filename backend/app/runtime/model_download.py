@@ -120,7 +120,7 @@ class ModelDownloads:
     ) -> InstalledPackage:
         temp_root = store.root.parent.parent / "temp"
         temp_root.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=temp_root) as scratch:
+        with tempfile.TemporaryDirectory(prefix="model-download-", dir=temp_root) as scratch:
             archive = Path(scratch) / "models.zip"
             await _fetch(archive)
             self._installing = True

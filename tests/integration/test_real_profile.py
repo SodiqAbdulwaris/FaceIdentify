@@ -62,6 +62,7 @@ from tests.fixtures.api import Api, error, imported, library_settings, serving
 from tests.fixtures.catalog_packages import manifest_dict, package_files
 from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
 from tests.fixtures.onnx_models import EMBEDDING_DIMENSION
+from tests.fixtures.processes import acquire_soon, close_streams, kill_tree, start_until
 from tests.integration.test_runtime_perception_client import (
     Embedder,
     Scripted,
@@ -1107,3 +1108,62 @@ async def test_an_activation_killed_half_way_still_starts_and_processes(
         assert store.verify(KEY) == []
         assert list(roots.installation.iterdir()) == []
         await processes(api, world, "a.png")
+
+
+@pytest.mark.parametrize("step", ["staged", "copied", "marked", "retired", "published"])
+async def test_a_process_killed_during_upgrade_recovers_without_losing_identity(
+    world: World, clock: FrozenClock, new_id: SeededUUIDs, step: str
+) -> None:
+    install_package(world, clock, new_id)
+    write_policy(world)
+    before_policy = world.policy_file.read_bytes()
+    app, secret = application(world, RecordingPool())
+    async with serving(app, secret, world.folder.parent / "before", clock) as api:
+        await processes(api, world, "before.png")
+        identities = (await api.client.get("/api/v1/identities")).json()["items"]
+        assert identities
+        before_ids = {item["id"] for item in identities}
+
+    source = upgrade_source(world, "killed-upgrade")
+    roots = roots_of(world)
+    script = "\n".join(
+        [
+            "import sys, uuid",
+            "from pathlib import Path",
+            "from backend.app.runtime.package_store import RuntimePackageStore",
+            "from backend.infrastructure.storage.layout import StorageRoots",
+            "from backend.infrastructure.storage.library_lock import LibraryLock",
+            "library, state, source, stop_at = sys.argv[1:]",
+            "roots = StorageRoots(Path(library), Path(state))",
+            "def gate(step):",
+            "    if step == stop_at:",
+            "        print('ready', flush=True)",
+            "        sys.stdin.read(1)",
+            "with LibraryLock(Path(library)):",
+            "    store = RuntimePackageStore(roots, new_id=uuid.uuid4, checkpoint=gate)",
+            "    store.install(Path(source), {})",
+        ]
+    )
+    child = start_until(
+        script, str(roots.library_root), str(roots.local_state_root), str(source), step,
+        ready="ready",
+    )  # fmt: skip
+    try:
+        kill_tree(child)
+    finally:
+        close_streams(child)
+    acquire_soon(roots.library_root)
+
+    app, secret = application(world, RecordingPool())
+    async with serving(app, secret, world.folder.parent / "after", clock) as api:
+        readiness = (await api.client.get("/readiness")).json()
+        assert readiness["capabilities"]["runtime_package"] == "READY"
+        after = (await api.client.get("/api/v1/identities")).json()["items"]
+        assert {item["id"] for item in after} == before_ids
+        assert world.policy_file.read_bytes() == before_policy
+        store = RuntimePackageStore(roots, new_id=new_id)
+        assert store.verify(KEY) == []
+        assert len(store.get(KEY).manifest.variants) in (2, 4)  # type: ignore[union-attr]
+        await processes(api, world, "after.png")
+    acquire_soon(roots.library_root)
+    assert not list(roots.installation.iterdir())
