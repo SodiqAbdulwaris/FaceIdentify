@@ -278,3 +278,4 @@ Blocked items, spec conflicts, out-of-scope issues noticed.
 | 2026-11-14 | [Approved network roots: the store and its API (issue 174, step A)](2026-11-14-approved-network-roots-store.md) | partial |
 
 - [2026-12-11: Packaged installer and library recovery](2026-12-11-packaged-installer-recovery.md)
+- [2026-12-11: Optional model download](2026-12-11-optional-model-download.md)

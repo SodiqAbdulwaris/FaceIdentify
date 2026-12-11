@@ -28,6 +28,8 @@ worker falls back to the CPU and says so (below).
 
 ## 2. The weights
 
+Setup may instead download the supported InsightFace archive after you explicitly accept its non-commercial research terms. The app checks the archive and both model hashes before installation. Importing an already downloaded copy remains available offline. The option does not grant rights for other uses.
+
 Download `buffalo_l.zip` from the official InsightFace release
 (`https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip`) into
 `local-models/_download/`, check it, and unpack it into `local-models/buffalo_l/`:
