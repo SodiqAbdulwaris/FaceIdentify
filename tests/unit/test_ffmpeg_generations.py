@@ -128,3 +128,19 @@ def test_invalid_generation_pointers_are_refused(tmp_path: Path, value: str) -> 
 
 def test_missing_pointer_means_no_generation(tmp_path: Path) -> None:
     assert ffmpeg_generations.selected_generation(tmp_path) is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows local path policy")
+@pytest.mark.parametrize("rejected", ["ffmpeg-current", "generation"])
+def test_nonlocal_pointer_or_generation_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rejected: str
+) -> None:
+    (tmp_path / "ffmpeg-current").write_text("a" * 32, encoding="ascii")
+
+    def check(path: Path) -> Path | None:
+        is_pointer = path.name == "ffmpeg-current"
+        return None if is_pointer == (rejected == "ffmpeg-current") else path
+
+    monkeypatch.setattr(ffmpeg_generations, "local_target", check)
+    with pytest.raises(ValueError, match="not local"):
+        ffmpeg_generations.selected_generation(tmp_path)
