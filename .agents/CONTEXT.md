@@ -14,7 +14,18 @@ measurements, focused verification and limits.
 
 **2026-12-11 FFmpeg continuation:** PR #299 remains draft and unsafe to merge. The worktree contains an uncommitted HTTPX downloader revision and synthetic tests; network cancellation is tested but synchronous file writes are not bounded by the cancellation deadline. Runtime generation publication, trusted verification at use, safe override handling, packaging, fresh independent review and exact-head CI remain open. See [plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md) and [entry](../docs/implementations/2026-12-10-system-ffmpeg.md). Preserve this work before rebasing.
 
-The uncommitted installer and resolver use `ffmpeg_generations.py`, and packaging generates a resource map for the selected generation, but no actual installer build has verified it. Legacy and override paths need hardening. An unintegrated pinned-file holder reuses main's local-handle boundary; it does not yet validate the directory or secure the loader path. Retained-path synthetic tests are not a real FFmpeg execution test. The branch was rebased locally onto main and the named pre-rebase stash remains as a backup; the rebased branch has not been pushed.
+The generation publication primitive is committed locally; the installer and resolver integration
+remains uncommitted. Packaging generates a resource map for the selected generation, but no actual
+installer build has verified it. Initial checks reject an unverified Windows state root before the
+resolver or installer accesses it; legacy and override paths still need hardening. An unintegrated
+pinned-file holder reuses main's local-handle boundary; it does not yet validate the directory or
+secure the loader path. Retained-path synthetic tests are not a real FFmpeg execution test. The
+branch was rebased locally onto main and the named pre-rebase stash remains as a backup; the
+rebased branch has not been pushed.
+
+The `ffmpeg_recovery.py` repair-budget primitive is tested separately, but is not integrated with
+the resolver, successful child execution or a user-facing explicit retry; the two-attempt limit is
+not yet enforced in the running app.
 
 **FFmpeg safety in progress:** The branch is not ready to merge. A pinned-file checker is prepared but not integrated; runtime publication, verified-local system paths and a hard download deadline remain open. [Plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md).
 **FFmpeg hardening in progress:** Redirect and installer locking changes are partial. Safe system-path selection and runtime-use versus replacement remain unresolved; do not merge. [Details](../docs/implementations/2026-12-10-system-ffmpeg.md).
