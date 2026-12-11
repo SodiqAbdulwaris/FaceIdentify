@@ -81,7 +81,7 @@ def install_models(
         raise ModelSourceError("that folder or file does not exist")
     temp = store.root.parent.parent / "temp"  # (machine-local, the same volume as the store)
     temp.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=temp) as scratch_name:
+    with tempfile.TemporaryDirectory(prefix="model-install-", dir=temp) as scratch_name:
         scratch = Path(scratch_name)
         files = _unpacked(source, scratch / "files")
         fixture = allow_fixture and _declares_fixture(source)
