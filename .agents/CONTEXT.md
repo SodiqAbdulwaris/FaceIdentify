@@ -590,7 +590,7 @@ Model rules: CHECK constraints only where a spec defines the complete value set;
 plain string, listed as an open question. Every schema change is now a reviewed Alembic revision
 (see `backend/alembic/README`).
 
-**Installer follow-up:** The ordinary Tauri build now uses the packaged builder; a scratch staged-resource check passed, while a full installed test and CI remain. Profile mismatch offers a separate library choice. [Details](../docs/implementations/2026-12-11-packaged-installer-recovery.md).
+**Installer follow-up:** The ordinary Tauri build now uses the packaged builder; a scratch staged-resource check and installed CI passed. Profile mismatch offers a separate library choice. [Details](../docs/implementations/2026-12-11-packaged-installer-recovery.md).
 **Model setup:** Owner approved a consented, checksum-verified optional download alongside offline import of supported files; model terms are research-only. Work is in progress, not a public-use grant. [Details](../docs/implementations/2026-12-11-optional-model-download.md).
 
 **Model download review:** HTTPX is now a runtime dependency for cancellable, bounded HTTPS transfers. The backend tracks the operation through shutdown; review and CI on this revision remain outstanding. No model weights were downloaded by the tests.
