@@ -101,6 +101,8 @@ additionally need the research-only weights replaced or licensed, a code-signing
   it (R7).
 - **Offline operation (SEC-005):** the installed app makes no network connection to do its work, and the
   installer needs none.
+
+> **Decision 2026-12-10 (owner):** Setup may make an HTTPS request only after the user explicitly chooses the verified reference-model download. Offline local import and normal offline use remain available. This is an exception to the earlier no-network statement.
 - **The development profile** (fake catalog and perception under an uncalibrated policy) must not be what a
   user gets by default (licensing checklist item 7); it stays reachable only by an explicit flag, and the CI
   test of the packaged build needs it because CI has no weights (R12).
@@ -316,6 +318,9 @@ Sized as three PRs: (a) the on-demand installer build and silent install job; (b
 | R10 | Code signing | **Unsigned for personal use.** A certificate costs money and a reputation that a household build cannot use. Consequences, stated plainly: Windows SmartScreen shows "unknown publisher" and the owner must choose "More info, Run anyway" on each machine; Defender may flag the frozen executable (see risks); there is no verified publisher name; tampering is detected only by comparing the SHA-256 published in the release notes. Signing is a public-release blocker (section 6). Reversal: sign with a certificate when one exists |
 | R11 | ML-component promotion (TST-083) | **Scoped to the one shipped component version:** a test that a model package whose hashes do not match, or a policy that is not one of the two the code admits, cannot be activated (fail closed), plus the evaluation evidence already recorded for `buffalo_l`. No promotion workflow with versions, decisions and activations is built (`tech-stack.md` section 14 describes one for a future with several components). Reversal: build the workflow when a second component exists |
 | R12 | Testing the installed app | **CI: build the installer on demand, install it silently on a fresh Windows runner, run the development profile through the first-run flow with fixture models and a fixture image, and check the process tree and the network (no connections). Local: the real-model packaged check on the owner's machine, because the weights cannot be in CI.** The development profile stays in the personal build behind an explicit flag so CI can use it; a public release strips it (section 6). Reversal: none needed |
+
+> **Decision 2026-12-10 (owner):** R6 is amended: in addition to offline import, setup may offer an explicitly approved download of the pinned, verified InsightFace package from its official source. The model remains restricted to non-commercial research and is not bundled; normal operation stays offline.
+
 
 ## 9. Open questions this plan leaves
 
