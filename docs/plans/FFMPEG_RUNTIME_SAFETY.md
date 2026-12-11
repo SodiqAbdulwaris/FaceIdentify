@@ -1,25 +1,193 @@
-# FFmpeg runtime safety
+# FFmpeg runtime safety and delivery plan
 
-## Goal and constraints
+## Threat model and scope
 
-Resolve tools in the owner's requested order: bundled, verified app-local, then a pinned download. System tools are available only through explicit opt-in and absolute verified-local paths. Do not search PATH or the current directory. Downloading the pinned archive on demand is the owner's documented exception to offline operation; it must not transmit media or biometric data.
+FaceIdentify is a single-user Windows desktop app. This work protects against substituted or
+damaged downloads, malformed archives and redirects, accidental execution of unapproved tools,
+PATH/current-directory DLL bait, interrupted installation, concurrent installers and ordinary
+filesystem failures such as antivirus quarantine. A malicious process already running as the same
+user and deliberately modifying the app, its state or runtime during use is outside this PR's threat
+model; it can already read the library or modify the application. The app still must not inadvertently
+contact an unapproved network location: an absolute path alone does not establish locality. This
+privacy requirement is distinct from defending against an attacker racing path replacement.
+Filesystem filters and deliberate concurrent tampering are not universally covered.
 
-## Ordered work
+The owner confirmed on 2026-12-11 that system-tool opt-in may be deferred. The core order is bundled,
+verified app-local generation, then pinned download. Do not search PATH or the current directory for
+tools. The download is the documented network exception and never uploads private data. A
+user-selected system binary, if built later, is user-trusted rather than authenticated and could make
+its own network requests.
 
-1. Publish each archive-verified app-local installation as a unique generation under the local state root. Under the cross-process installation lock, stage files, verify the pinned archive and extracted contents, then atomically publish a strictly validated pointer. Never mutate or remove a published generation while another process may have selected it. If publication fails, the previous pointer remains usable. Do not migrate a legacy fixed-path runtime by following pathnames or links; install from a pinned archive if its bytes cannot be copied safely.
-2. Verify generation contents against trusted digests derived independently from the pinned archive, not only a mutable manifest stored beside the tools. The selected executable and DLLs must remain the verified generation through process creation and use. Avoid a path-only verification cache that accepts subsequently replaced bytes.
-3. Adapt packaging and the manual installer to the same installation protocol. Provide a separate build-only verified staging path or generated Tauri resource map. Verify an actual installer build and scratch installation, including offline behavior with a bundled pair.
-4. Implement explicitly enabled system tools only after native, retained, handle-relative traversal can prove every source is local and is not a link or offline placeholder. Copy the selected executable pair and required DLLs through safe handles to an app-owned generation before capability checks and execution. Use a safe working directory and DLL search environment. A verified-local system executable is user-trusted, not authenticated, and may itself make network requests. Until this boundary exists, fail closed and do not enable the dormant `shutil.which` discovery.
-5. Restrict download redirects and network sources, enforce a cancellable total download deadline, verify archive size and SHA-256, and leave previous generations untouched after timeout, failure or interruption. Redirect allowlisting is partially implemented; the current synchronous reader does not yet prove a hard deadline.
+## Delivery units
 
-## Required evidence
+- **#299a — core, existing PR #299:** bundled → app-local generation → pinned download; independent
+  pins, pointer protocol, controlled execution, recovery, and the minimum packaging/CI adaptation
+  needed to keep the PR buildable. Its merge gates include generated-map tests and all applicable
+  existing installer build/CI checks, including any scratch installation those checks already require.
+  Unsafe overrides and implicit system discovery remain closed.
+- **#299b — installed-app verification:** build from merged main and test real model setup, lifecycle
+  and hardware in a scratch profile, explicitly including offline use of the bundled FFmpeg, and
+  measure generation disk growth. Fixes go through a separate reviewed PR. A broken or failing
+  existing installer check cannot be deferred to #299b. The distribution licence gate is described
+  in step 5 and is not a #299a merge gate unless an applicable existing check requires it.
+- **#299c — system-tool opt-in:** separate follow-up, not a gate for #299a or #299b. Design explicit
+  selection, local-only access, capability checks, staging and tests before enabling it. The existing
+  owner-approved system option remains a future option; shipping the core without it is authorized.
 
-- Separate processes: one resolves and starts an old generation while another publishes a replacement; both the running child and a subsequent start of the old selected path continue to work, while new resolution finds the new generation.
-- Competing installers and interrupted staging or pointer publication retain a usable prior generation. Test both successful and failed publication without removing active generations.
-- Refuse mapped drives, UNC paths, current-directory bait, device paths, junction and DLL-link swaps before unsafe opens or execution; test a real local link as well as controlled race interleavings. Exercise system opt-in and capability failures.
-- Verify malformed redirects, unsupported hosts, oversized and slow downloads, extraction duplication, archive mismatch and contents tampering. Exercise the actual pinned download where permitted without exposing user files.
-- Run the packaged installer check, focused and full checks, exact-head CI and a fresh independent read-only review. Review findings or missing evidence block merge.
+## Ordered work and acceptance criteria
 
-## Current status
+### 1. Preserve and reconcile the branch
 
-The branch has partial redirect and cross-process installer-lock fixes. Runtime readers can still race replacement, system paths are not safely verified, the deadline is not hard, and an adjacent manifest is not independent authentication. The PR is not ready to merge.
+First address the published head's backend coverage failure: identify its uncovered behavior, retain
+the 100% gate and add meaningful coverage or verify that the revised implementation replaces that
+behavior. The old result does not establish coverage for the current uncommitted code; run the full
+gate on the final candidate before merge.
+
+Keep the pre-rebase stash, staged, unstaged and untracked work, and dirty worktrees. The local rebase
+onto main has not been pushed; recheck live main and PR heads before pushing. Sort the in-progress
+work into the delivery units without discarding it. Record any new applicable spec conflict and
+follow the repository's conflict rules.
+
+### 2. Core generations, integrity and recovery
+
+- Under the cross-process installer lock, verify the pinned archive SHA-256, stage it, verify every
+  required executable and DLL against independent built-in file hashes, publish a unique generation,
+  and atomically replace a bounded pointer containing only a 32-character lowercase hexadecimal
+  generation ID. Resolve that ID only under the app-state generations directory; refuse separators,
+  paths, extra bytes and invalid IDs. An adjacent mutable manifest is not a trust anchor.
+- Reject archive entries with absolute, drive/device or traversal paths, links or special files,
+  duplicate or case-colliding names, and unexpected executable/DLL entries. Enforce explicit
+  compressed-download, per-entry and total extracted-byte limits while streaming, before exceeding
+  them. Derive extraction limits from the measured pinned archive with documented headroom; test
+  synthetic bombs and misleading metadata.
+- Preserve the previous selection on failures and interruption. Never mutate or remove a published
+  generation while it might be selected or running. Refuse unsafe legacy directories and reinstall
+  from verified bytes if safe migration cannot be shown.
+- Treat a missing, unreadable or quarantined required file as an unavailable/invalid generation; a
+  hash mismatch is an integrity failure. Never execute either. Attempt recovery only by publishing a
+  newly verified generation, preserving the old pointer until success. Allow at most **two automatic
+  repair attempts per persistent failure episode**, coordinated across processes and restarts; after
+  the cap, stop reinstalling and show that FFmpeg is unavailable, suggesting the user check security
+  software and explicitly retry. An explicit user retry starts a new bounded episode; a successful
+  verified use clears the failure state. A missing file alone does not prove antivirus caused it.
+- During staging, retry a transient Windows sharing violation at most **twice after the first
+  attempt**, with bounded backoff; other failures are not retried indiscriminately. Avoid repeating
+  a download for a local staging retry. Tests cover the retry caps, persistence, concurrent calls,
+  successful reset, explicit retry and the visible error without relying on actual antivirus.
+- Test competing installers, interrupted staging and pointer publication, missing and tampered files,
+  forged manifests, invalid pointers and malformed ZIPs. Run an old-generation child while another
+  process publishes a new generation; show that the running child and a later old-path start work
+  while new resolution selects the new generation.
+
+### 3. Execute verified tools safely
+
+Use absolute verified bundled or app-owned paths, a controlled working directory and a Windows DLL
+search environment that prevents current-directory or PATH bait from winning. Test actual loader
+behavior, including inherited environment and required FFmpeg DLLs; controlled cwd alone is not proof.
+
+Evaluate the cheaper option first: hold deny-write/deny-delete handles on verified executables and
+DLLs through process creation and empirically test parent-directory rename behavior and the period
+after launch. Verify the parent handles' share flags still allow Windows to open and load the
+executable and DLLs: a protection that prevents launch is not a solution. Use main's local-handle
+utility only as needed and tested. If a concrete test shows this
+does not meet the stated threats, choose the smallest justified additional protection; full
+handle-relative traversal is not required solely to resist hostile same-user tampering. Define handle
+ownership for probe, video decoding, device listing and camera capture, including failure and
+cancellation. With system tools and overrides closed, apply the local-only check to the **actual
+app-state root**, including redirected profiles, mapped drives and UNC roots, before opening its
+runtime; refuse it if locality cannot be determined without unapproved network access. The bundled
+installation path is likewise subject to the existing local-only rule. Do not add an unused external
+system-path checker to #299a.
+
+### 4. Downloads and pin rotation
+
+The cached pinned archive measured **76,576,818 bytes (73.03 MiB)** on 2026-12-11, and its SHA-256
+matched the recorded archive pin. Allow a **3,600-second total network deadline** and a **30-second
+network stall timeout**, tested with synthetic transports. The total allows approximately 170 kbit/s
+of average transfer for that archive before protocol overhead; it is not a guarantee for every slow
+connection. These bound cooperative network operations, not blocked disk writes or an
+unconditional end-to-end wall-clock time. A killable worker is not required. Bound downloaded bytes
+and redirects; permit approved HTTPS hosts only, without credentials, nonstandard ports or environment
+proxies. Reject unsafe redirects before contact. Test connection and HTTP errors, slow/stalled
+streams, overflow, cancellation, cleanup and event-loop callers. Exercise the actual pinned download
+manually during release/installer verification or in an explicitly scheduled check, not per-commit CI.
+
+For each version rotation, record the official release page, archive URL, licence and archive SHA-256.
+Where the vendor publishes a checksum, record its location and compare it to the archive before
+deriving file pins. The reviewer checks the official release page, the published checksum when
+available, and the recorded derivation. A checksum from the same vendor is corroboration, not an
+independent signature; if none is published, record the trust-on-first-download limitation and
+obtain an explicit source/trust decision before updating pins. Update both pin sets, limits, notices
+and tests together. Never derive trusted pins from the adjacent runtime manifest.
+
+### 5. Packaging, licensing and disk growth
+
+**#299a merge gate:** adapt the manual installer, CI and Tauri resource mapping to the selected
+generation without replacing a shared live directory. Test generated configuration and failure
+cleanup, then run applicable existing installer build and CI checks, including any scratch-install
+checks they require. The current generated map has synthetic tests only. **#299b:** independently
+verify the merged installer's bundled runtime offline in a scratch installation, together with the
+real-model and lifecycle tests; do not use that later work to omit existing #299a checks.
+
+**Distribution gate, not a separate #299a merge gate:** before a release or supplying an installer
+artifact to others, inspect the actual pinned FFmpeg build, configuration, included codecs, licence,
+source and notices against applicable LGPL/GPL obligations. Record evidence and distribution actions;
+do not distribute if they cannot be established. The archive label alone is insufficient. Existing
+repository licence checks still apply to #299a CI.
+
+Retain generations for this PR. In #299b, measure bytes per generation and available disk, and record
+observed update frequency; forecast annual growth as bytes per generation multiplied by updates per year.
+Neither update rate nor a quota is established. If material, open a separately reviewed reclamation
+task with a cross-process lifetime protocol; do not remove active generations or user data.
+
+### 6. Definition of done, review and merge
+
+- All scoped behavior and acceptance tests pass: pin checks, bounded safe extraction, local-only
+  resolution, controlled loading, generation survival/recovery, download limits and packaging.
+  Unsupported or unverified paths fail closed with useful errors. Record actual results and limits.
+- Run applicable repository checks including the existing **100% backend coverage gate** and
+  exact-head CI. Windows is the product and backend CI platform. Exercise Windows behavior on
+  Windows; use platform-specific tests and coverage configuration only under existing policy.
+  Never skip, exclude or weaken tests or coverage merely to pass. If required coverage or a
+  platform cannot be exercised, block the PR and report it.
+- Obtain an independent read-only review in a disposable worktree at the candidate head, covering
+  the full diff and this threat model. **P0/P1 and exploitable in-scope security findings block
+  merge.** Fix and retest P2 findings, or document impact and rationale and obtain the owner's
+  acceptance of residual risk. Address P3/nits or document deferral. Post sanitized findings and
+  responses on the PR.
+- Budget **two independent review rounds**: initial review and re-review of material fixes. Never
+  skip required re-review. If new material findings require a third round, pause and ask the owner
+  whether to continue or change scope; do not merge with unresolved blockers. Record accepted risk,
+  impact and owner decision in the PR and implementation entry; acceptance never bypasses rules or CI.
+- Push with an explicit lease for the verified remote head, inspect all PR feedback and require
+  passing checks on that exact head. Merge under the owner's existing authorization only after the
+  gates hold. If code or base changes, repeat affected checks and required independent review.
+
+## After #299a: finish section 1
+
+1. Complete #299b on merged main: scratch-profile real supported-model offline import and optional
+   download, backend startup, upgrade, uninstall and data retention, plus real CPU and available GPU
+   inference. Record actual provider/fallback and distinguish real from synthetic checks. Never
+   overwrite the live library or distribute model weights. InsightFace buffalo_l weights remain
+   non-commercial research only.
+2. Before optional cleanup, inspect merged PR state, branch reachability, worktree status and
+   private/untracked files. Remove only clean, safely verified merged worktrees/branches with no
+   unique work; distinguish local tracking-ref pruning from remote deletion. Never traverse
+   junctions into user data or retry the previously policy-blocked temporary-directory deletion.
+3. Update the implementation record and status, report progress and risks, and let the owner decide
+   whether to hand off at the section boundary. #299c remains a separately scheduled follow-up.
+
+## Current status — 2026-12-11
+
+PR #299 is draft. The locally rebased branch has uncommitted generation, resolver, downloader,
+packaging and test changes; the pre-rebase stash is retained. Synthetic tests and a scratch check of
+the cached pinned archive support parts of the implementation, but do not establish safe loader
+behavior, complete extraction protections, a working installer or independent review. The published
+PR head is older than the local branch and its backend coverage check failed. No outstanding
+acceptance criterion becomes complete by revising this plan.
+
+The uncommitted installer now has a 3,600-second network deadline and partial streamed ZIP bounds.
+The ten selected pinned files total 155,528,675 bytes; the largest is 91,810,816 bytes. The current
+limits are 128 MiB per selected file and 224 MiB total. Focused installer/generation/pin branch
+coverage is 100%; that is not the full backend coverage gate. Bounded repair and staging retries,
+safe local resolution and loader use, full archive threat tests and packaging remain open.
