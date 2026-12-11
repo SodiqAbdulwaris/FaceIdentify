@@ -333,3 +333,11 @@ Sized as three PRs: (a) the on-demand installer build and silent install job; (b
 A public release or any distribution to other people, code signing, an automatic updater, the online
 bootstrapper and its server, model hosting, an installer for other operating systems, a multi-component
 promotion workflow, and anything that changes a spec or the locked stack.
+
+## Setup and installer follow-up (2026-12-10)
+
+The owner reports that an installer built with `npm run tauri build` sometimes cannot start its backend or reports a library profile mismatch. The base Tauri configuration does not bundle the backend or FFmpeg; the installer build script uses a separate resource configuration. Investigate the reported symptoms without opening or changing an existing library. Make the ordinary installer command build the complete package, and offer a safe recovery path when a library belongs to a different profile. Verify packaged behavior with synthetic scratch libraries; preserve all existing libraries.
+
+The owner approved offering either an offline local model import or an explicit model download during setup. First update the authoritative contracts and offline decision, preserving their history. Confirm the source's model terms, show the restriction before download, pin and verify the files, keep biometrics local, and keep recognition policy and compatibility safeguards. Model imports remain restricted to supported verified files until model compatibility and migration are separately designed. Test with synthetic data; real-model use and a second clean machine remain separate validation.
+
+The FFmpeg and local audit security fixes are tracked in PRs #299 and #300. They require independent review and passing exact-head CI before merging; their findings are not resolved by these setup changes.

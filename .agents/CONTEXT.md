@@ -589,3 +589,5 @@ to-do list.
 Model rules: CHECK constraints only where a spec defines the complete value set; otherwise a
 plain string, listed as an open question. Every schema change is now a reviewed Alembic revision
 (see `backend/alembic/README`).
+
+**Installer follow-up:** The ordinary Tauri build now uses the packaged builder; a scratch staged-resource check passed, while a full installed test and CI remain. Profile mismatch offers a separate library choice. [Details](../docs/implementations/2026-12-11-packaged-installer-recovery.md).
