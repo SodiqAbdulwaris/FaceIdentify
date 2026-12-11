@@ -1,7 +1,7 @@
 """Installing the face models the user obtained (M8 step 5, decision R6).
 
-The weights are never bundled and never downloaded by the application: the user points at the
-folder or the zip they downloaded from InsightFace, and this module installs them as the one
+The weights are never bundled: this module receives the folder or zip from the user or from the
+explicitly confirmed downloader and installs them as the one
 runtime package the real profile runs. Each file is checked against the size and SHA-256 recorded
 in `docs/guides/INSTALLING_MODELS_WINDOWS.md` (the evidence of the evaluation applies only to
 those files); a file that differs is refused and nothing is installed.

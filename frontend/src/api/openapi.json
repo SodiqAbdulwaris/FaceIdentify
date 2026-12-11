@@ -219,6 +219,20 @@
         "title": "DeletionPending",
         "type": "object"
       },
+      "DownloadModelsRequest": {
+        "properties": {
+          "accept_research_terms": {
+            "const": true,
+            "title": "Accept Research Terms",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accept_research_terms"
+        ],
+        "title": "DownloadModelsRequest",
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -4469,6 +4483,47 @@
           }
         },
         "summary": "Get Models",
+        "tags": [
+          "runtime"
+        ]
+      }
+    },
+    "/api/v1/runtime/models/download": {
+      "post": {
+        "operationId": "download",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadModelsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelsState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Download",
         "tags": [
           "runtime"
         ]

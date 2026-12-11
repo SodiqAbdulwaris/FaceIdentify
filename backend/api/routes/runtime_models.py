@@ -3,12 +3,12 @@
 `GET /runtime/models` says what the application needs, the licence it comes under and the size
 and SHA-256 each file must have, and whether it is installed. `POST /runtime/models/install`
 takes the folder or the zip the user obtained and installs it after checking every file against
-that table. The weights are never bundled and never downloaded here. After an install the
-processing configuration is prepared again, so the package is usable without a restart.
+that table. The optional download requires explicit acceptance of the research terms. After an
+install the processing configuration is prepared again, so the package is usable without a restart.
 """
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
@@ -18,6 +18,7 @@ from backend.api.errors import ApiError
 from backend.api.library_profile import LibraryProfile
 from backend.api.startup import Backend
 from backend.app.runtime import model_install
+from backend.app.runtime.model_download import ModelDownloadError, download_models
 from backend.app.runtime.model_install import ModelSourceError, install_models
 from backend.app.runtime.package_store import PackageExistsError, PackageInstallError
 
@@ -49,6 +50,17 @@ class InstallModelsRequest(BaseModel):
         return value
 
 
+class DownloadModelsRequest(BaseModel):
+    accept_research_terms: Literal[True]
+
+    @field_validator("accept_research_terms", mode="before")
+    @classmethod
+    def _explicit_confirmation(cls, value: object) -> object:
+        if value is not True:
+            raise ValueError("explicit confirmation is required")
+        return value
+
+
 def _state(library: Library) -> ModelsState:
     return ModelsState(
         package_key=model_install.PACKAGE_KEY,
@@ -64,6 +76,28 @@ def _state(library: Library) -> ModelsState:
 
 @router.get("")
 def get_models(library: Library) -> ModelsState:
+    return _state(library)
+
+
+@router.post("/download", status_code=201)
+def download(
+    body: DownloadModelsRequest,
+    library: Library,
+    backend: Annotated[Backend, Depends(get_backend)],
+) -> ModelsState:
+    try:
+        download_models(library.packages)
+    except PackageExistsError:
+        raise ApiError(
+            409, "MODELS_ALREADY_INSTALLED", "Different face models are already installed."
+        ) from None
+    except (ModelDownloadError, ModelSourceError, PackageInstallError, OSError):
+        raise ApiError(
+            400, "MODEL_DOWNLOAD_FAILED", "The models could not be downloaded and verified."
+        ) from None
+    settings = backend.processing
+    if settings is not None and settings.prepare is not None:
+        backend.capabilities.update(settings.prepare(library) or {})
     return _state(library)
 
 
