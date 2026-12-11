@@ -21,7 +21,7 @@ test('unsupported bundled options fail instead of creating an incomplete install
   assert.throws(() => commandFor(['build', '--debug'], 'cli.js', true), /not supported/)
 })
 
-test('direct Tauri builds cannot create a bundle without the packaged resources', () => {
+test('default Tauri configuration disables bundling without packaged resources', () => {
   assert.equal(baseConfig.bundle.active, false)
   assert.equal(installerConfig.bundle.active, true)
   assert.ok(installerConfig.bundle.resources['../../build/dist/faceidentify-backend'])
