@@ -164,3 +164,5 @@ class ModelDownloads:
         self.stop()
         if self._task is not None:
             await asyncio.gather(self._task, return_exceptions=True)
+        async with self.installation_lock:
+            pass

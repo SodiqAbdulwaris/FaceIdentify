@@ -21,6 +21,9 @@ The follow-up also found that a failed download could mask a later successful lo
 successful import now clears that failure after preparation, including when setup is reopened.
 Another follow-up identified transfer/import ordering and temporary-directory cleanup errors;
 terminal download status now follows cleanup while the same lock is held.
+An interrupted local-import request retains the lock until its installation thread finishes;
+if installation succeeds, the prior download failure is cleared before cancellation propagates.
+Backend shutdown also waits for a local installation holding that lock before closing the library.
 
 ## Decisions
 

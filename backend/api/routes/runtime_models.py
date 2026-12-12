@@ -147,11 +147,17 @@ async def install(
 
     async with backend.model_downloads.installation_lock:
         task = asyncio.create_task(asyncio.to_thread(install_and_prepare))
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            await task
-            raise
+        cancelled = False
+        while True:
+            try:
+                await asyncio.shield(task)
+                break
+            except asyncio.CancelledError:
+                if task.cancelled():
+                    raise
+                cancelled = True
         if backend.model_downloads.phase == "failed":
             backend.model_downloads.phase = "idle"
+        if cancelled:
+            raise asyncio.CancelledError
     return _state(library)
