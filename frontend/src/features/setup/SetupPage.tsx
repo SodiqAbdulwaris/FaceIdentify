@@ -236,7 +236,11 @@ function ModeStep() {
                   type="radio"
                   name="mode"
                   checked={picked === option.mode}
-                  onChange={() => setPicked(option.mode)}
+                  disabled={save.isPending}
+                  onChange={() => {
+                    save.reset()
+                    setPicked(option.mode)
+                  }}
                 />
                 <span>
                   <strong>{modeName(option.mode)}</strong>: {option.description}
@@ -253,6 +257,9 @@ function ModeStep() {
               Use {modeName(chosen.mode)} recognition
             </Button>
           </div>
+          {save.isSuccess ? (
+            <p role="status">Recognition mode saved: {modeName(save.variables.mode)}.</p>
+          ) : null}
           {save.isError ? <p role="alert">{errorMessage(save.error)}</p> : null}
         </>
       )}
