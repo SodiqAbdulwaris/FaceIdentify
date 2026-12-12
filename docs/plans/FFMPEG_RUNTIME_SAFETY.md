@@ -162,6 +162,12 @@ task with a cross-process lifetime protocol; do not remove active generations or
   passing checks on that exact head. Merge under the owner's existing authorization only after the
   gates hold. If code or base changes, repeat affected checks and required independent review.
 
+## Installed-profile setup fix
+
+The installed-profile check found that the webview recognition-mode request is blocked by a missing
+CORS `PUT` method. Add the method for named origins, preserve authentication, independently review
+and test it, then rebuild and retest the installed app before continuing section 1.
+
 ## After #299a: finish section 1
 
 1. Complete #299b on merged main: scratch-profile real supported-model offline import and optional
