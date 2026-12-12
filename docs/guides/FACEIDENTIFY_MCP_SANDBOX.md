@@ -23,6 +23,11 @@ checks box membership before creating a scratch session; the backend child's box
 it starts, so this is not a pre-execution isolation guarantee. Do not use this as a security boundary.
 Sessions are retained, not automatically deleted.
 
+Before sending the backend capability on each new connection, the adapter verifies the peer's
+Windows TCP owner against its still-live child. This uses the pinned HTTPX/httpcore pool integration;
+if verification is unavailable, it fails closed. Whether this query works inside the selected box
+must be established by a local test.
+
 The tools read readiness and model status, download the supported models after explicit acceptance
 of their noncommercial research terms, report download progress, show and select the Assisted
 recognition policy after explicit confirmation, import a generated image, and

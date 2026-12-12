@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import secrets
+import socket
 import struct
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any, Literal
 from uuid import UUID
 
+import httpcore
 import httpx
 from mcp.server import MCPServer
 from mcp.types import ToolAnnotations
@@ -30,8 +32,122 @@ START_TIMEOUT = 125
 DOWNLOAD_TIMEOUT = 1800
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
+DOWNLOAD = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+def tcp_peer_pid(sock: socket.socket) -> int:
+    """Find the owner of the server half of this established IPv4 loopback connection."""
+    if os.name != "nt":
+        raise OSError("Windows TCP ownership query required")
+    local_host, local_port = sock.getsockname()
+    remote_host, remote_port = sock.getpeername()
+    if local_host != "127.0.0.1" or remote_host != "127.0.0.1":
+        raise OSError("Non-loopback connection")
+
+    class Row(ctypes.Structure):
+        _fields_ = [
+            (name, ctypes.c_uint32)
+            for name in (
+                "state",
+                "local_address",
+                "local_port",
+                "remote_address",
+                "remote_port",
+                "pid",
+            )
+        ]
+
+    api = ctypes.WinDLL("iphlpapi", use_last_error=True).GetExtendedTcpTable
+    api.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(ctypes.c_uint32),
+        ctypes.c_int,
+        ctypes.c_uint32,
+        ctypes.c_int,
+        ctypes.c_uint32,
+    ]
+    api.restype = ctypes.c_uint32
+    size = ctypes.c_uint32(0)
+    status = api(None, ctypes.byref(size), 0, socket.AF_INET, 5, 0)
+    if status != 122:
+        raise OSError("TCP ownership query failed")
+    for _ in range(3):
+        if not 4 <= size.value <= 16 * 1024 * 1024:
+            raise OSError("Invalid TCP ownership table")
+        buffer = ctypes.create_string_buffer(size.value)
+        status = api(buffer, ctypes.byref(size), 0, socket.AF_INET, 5, 0)
+        if status == 122:
+            continue
+        if status != 0 or size.value < 4:
+            raise OSError("TCP ownership query failed")
+        count = ctypes.c_uint32.from_buffer_copy(buffer).value
+        if count > (size.value - 4) // ctypes.sizeof(Row):
+            raise OSError("Invalid TCP ownership table")
+        loopback = int.from_bytes(socket.inet_aton("127.0.0.1"), sys.byteorder)
+        for index in range(count):
+            row = Row.from_buffer_copy(buffer, 4 + index * ctypes.sizeof(Row))
+            if (
+                row.state == 5
+                and row.local_address == loopback
+                and row.remote_address == loopback
+                and socket.ntohs(row.local_port & 0xFFFF) == remote_port
+                and socket.ntohs(row.remote_port & 0xFFFF) == local_port
+            ):
+                return row.pid
+        break
+    raise OSError("TCP peer ownership not found")
+
+
+class OwnedBackendNetwork(httpcore.AsyncNetworkBackend):
+    """Allow headers only after each connection is bound to the live owned child."""
+
+    def __init__(self, child: subprocess.Popen[bytes], port: int) -> None:
+        self.child = child
+        self.port = port
+        self.backend = httpcore.AnyIOBackend()
+
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,
+        local_address: str | None = None,
+        socket_options: Any = None,
+    ) -> Any:
+        if host != "127.0.0.1" or port != self.port or self.child.poll() is not None:
+            raise httpcore.ConnectError("Owned backend is unavailable")
+        stream = await self.backend.connect_tcp(host, port, timeout, local_address, socket_options)
+        try:
+            sock = stream.get_extra_info("socket")
+            if (
+                sock is None
+                or tcp_peer_pid(sock) != self.child.pid
+                or self.child.poll() is not None
+            ):
+                raise OSError("Connection is not owned by the backend")
+        except (OSError, ValueError, AttributeError):
+            await stream.aclose()
+            raise httpcore.ConnectError("Owned backend connection could not be verified") from None
+        return stream
+
+    async def connect_unix_socket(self, *args: Any, **kwargs: Any) -> Any:
+        raise httpcore.ConnectError("Only loopback TCP is supported")
+
+    async def sleep(self, seconds: float) -> None:
+        await self.backend.sleep(seconds)
+
+
+def owned_transport(child: subprocess.Popen[bytes], port: int) -> httpx.AsyncHTTPTransport:
+    transport = httpx.AsyncHTTPTransport(
+        trust_env=False, limits=httpx.Limits(max_keepalive_connections=0)
+    )
+    # HTTPX 0.28.1's transport owns an httpcore 1.x pool. Fail closed if it changes.
+    if not hasattr(transport._pool, "_network_backend"):
+        raise RuntimeError("Cannot verify backend connections")
+    transport._pool._network_backend = OwnedBackendNetwork(child, port)
+    return transport
 
 
 def sandbox_name(pid: int) -> str:
@@ -147,12 +263,15 @@ class BackendBridge:
                 if not line.endswith(b"\n") or len(line) > 4096:
                     raise ValueError("Invalid backend handshake")
                 endpoint = handshake(line, child.pid)
+                port = int(endpoint.rsplit(":", 1)[1])
+                transport = owned_transport(child, port)
                 self._client = httpx.AsyncClient(
                     base_url=endpoint,
-                    headers={"Authorization": f"Bearer {token}"},
+                    headers={"Authorization": f"Bearer {token}", "Accept-Encoding": "identity"},
                     timeout=30,
                     follow_redirects=False,
                     trust_env=False,
+                    transport=transport,
                 )
             except asyncio.CancelledError:
                 await self.close()
@@ -173,14 +292,24 @@ class BackendBridge:
         await self._connect()
         assert self._client is not None
         try:
-            response = await self._client.request(
+            async with self._client.stream(
                 method, path, json=body, params=params, timeout=timeout
-            )
+            ) as response:
+                if response.is_error or response.is_redirect:
+                    raise RuntimeError(f"FaceIdentify request failed (HTTP {response.status_code})")
+                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                    raise RuntimeError("Invalid FaceIdentify response encoding")
+                data = bytearray()
+                async for part in response.aiter_raw(chunk_size=64 * 1024):
+                    data.extend(part)
+                    if len(data) > 1024 * 1024:
+                        raise RuntimeError("FaceIdentify response is too large")
         except httpx.HTTPError:
             raise RuntimeError("FaceIdentify test backend is unavailable") from None
-        if response.is_error or response.is_redirect:
-            raise RuntimeError(f"FaceIdentify request failed (HTTP {response.status_code})")
-        return response.json()
+        try:
+            return json.loads(data)
+        except (ValueError, UnicodeDecodeError):
+            raise RuntimeError("Invalid FaceIdentify response") from None
 
     async def close(self) -> None:
         if self._client is not None:
@@ -254,7 +383,7 @@ async def model_status() -> dict[str, Any]:
     return {"installed": result.get("installed")}
 
 
-@server.tool(annotations=WRITE)
+@server.tool(annotations=DOWNLOAD)
 async def download_models(accept_research_terms: StrictBool) -> dict[str, Any]:
     """Download the supported noncommercial research models into the scratch session.
 
