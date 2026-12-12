@@ -30,6 +30,8 @@ unfinished work has been verified.
 ## 4. Review experience and accessibility
 
 - Begin UI changes with Penpot wireframes; simplify Review, bulk selection and conflict inbox.
+- Add meaningful progress feedback for optional model downloads and verification; investigate the
+  reported pending state and backend error before selecting an implementation.
 - Check keyboard access and accessibility, preserving correction and review workflows.
 - Recheck search and camera-search thumbnails against the current application.
 
