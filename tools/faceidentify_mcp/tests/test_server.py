@@ -195,6 +195,32 @@ async def test_mcp_tool_reports_safe_restart_guidance(monkeypatch: pytest.Monkey
     await bridge.close()
 
 
+@pytest.mark.asyncio
+async def test_stdio_client_receives_safe_restart_guidance() -> None:
+    module_dir = str(Path(server.__file__).parent)
+    script = f"""
+import sys
+sys.path.insert(0, {module_dir!r})
+import httpx
+import server
+def unavailable(request):
+    raise httpx.ConnectError('private backend detail', request=request)
+server.bridge._client = httpx.AsyncClient(
+    base_url='http://127.0.0.1:1234', transport=httpx.MockTransport(unavailable)
+)
+server.server.run(transport='stdio')
+"""
+    params = StdioServerParameters(command=sys.executable, args=["-c", script])
+    async with stdio_client(params) as (reader, writer):
+        async with ClientSession(reader, writer) as client:
+            await client.initialize()
+            result = await client.call_tool("readiness", {})
+            assert result.is_error
+            message = " ".join(item.text for item in result.content if item.type == "text")
+            assert "Restart the MCP client" in message
+            assert "private backend detail" not in message
+
+
 def test_generated_image_has_a_png_signature() -> None:
     assert server.synthetic_png().startswith(b"\x89PNG\r\n\x1a\n")
 
