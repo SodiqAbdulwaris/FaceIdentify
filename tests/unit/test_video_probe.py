@@ -244,12 +244,59 @@ def test_unverified_state_root_is_refused_before_installation(
         media_tools(Path("relative-state"), {})
 
 
-def test_invalid_generation_pointer_fails_closed(tmp_path: Path) -> None:
+def test_invalid_generation_pointer_fails_closed_when_repair_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     runtime = tmp_path / "runtime"
     runtime.mkdir()
-    (runtime / "ffmpeg-current").write_text("../other", encoding="ascii")
+    pointer = runtime / "ffmpeg-current"
+    pointer.write_text("../other", encoding="ascii")
+
+    def fail(_state: Path, *, replace: bool = False) -> Path:
+        assert replace
+        raise OSError("download failed")
+
+    monkeypatch.setattr(video, "_download_and_install_locked", fail)
     with pytest.raises(MediaToolsMissingError, match="Invalid FFmpeg generation pointer"):
         media_tools(tmp_path, {})
+    assert pointer.read_text(encoding="ascii") == "../other"
+
+
+def test_nonlocal_generation_pointer_is_not_repaired(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def nonlocal_pointer(_runtime: Path) -> None:
+        raise ValueError("FFmpeg generation pointer is not local")
+
+    def forbidden(_state: Path, *, replace: bool = False) -> Path:
+        pytest.fail("a nonlocal pointer must not trigger repair")
+
+    monkeypatch.setattr(video, "selected_generation", nonlocal_pointer)
+    monkeypatch.setattr(video, "_download_and_install_locked", forbidden)
+    with pytest.raises(MediaToolsMissingError, match="Invalid FFmpeg generation pointer"):
+        media_tools(tmp_path, {})
+
+
+@pytest.mark.skipif(os.name != "nt", reason="automatic installation is Windows-only")
+def test_invalid_generation_pointer_is_repaired_with_verified_generation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    pointer = runtime / "ffmpeg-current"
+    pointer.write_bytes(b"\xff")
+
+    def install(_state: Path, *, replace: bool = False) -> Path:
+        assert replace
+        assert pointer.read_bytes() == b"\xff"
+        return ffmpeg_generations.publish_generation(
+            runtime, installed_with_manifest(runtime / "stage")
+        )
+
+    monkeypatch.setattr(video, "_download_and_install_locked", install)
+    assert media_tools(tmp_path, {}).ffmpeg.parent == ffmpeg_generations.selected_generation(
+        runtime
+    )
 
 
 def test_system_tools_are_not_discovered_implicitly_and_missing_tools_can_be_installed(

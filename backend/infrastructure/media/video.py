@@ -25,7 +25,10 @@ from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
-from backend.infrastructure.media.ffmpeg_generations import selected_generation
+from backend.infrastructure.media.ffmpeg_generations import (
+    InvalidGenerationPointer,
+    selected_generation,
+)
 from backend.infrastructure.media.ffmpeg_install import (
     _download_and_install_locked,
     installation_lock,
@@ -188,6 +191,9 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
             last_error = MediaToolsMissingError(str(error))
     try:
         selected = selected_generation(runtime)
+    except InvalidGenerationPointer as error:
+        selected = None
+        last_error = MediaToolsMissingError(str(error))
     except (OSError, UnicodeError, ValueError) as error:
         raise MediaToolsMissingError("Invalid FFmpeg generation pointer") from error
     if selected is not None:
@@ -202,7 +208,12 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
         raise last_error
     try:
         with _install_lock, installation_lock(local_state_root):
-            selected = selected_generation(runtime)
+            try:
+                selected = selected_generation(runtime)
+                replace = selected is not None
+            except InvalidGenerationPointer:
+                selected = None
+                replace = True
             if selected is not None:
                 try:
                     verify_pinned_files(selected)
@@ -214,7 +225,7 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
                     )
                 except (OSError, ValueError):
                     pass
-            directory = _download_and_install_locked(local_state_root, replace=selected is not None)
+            directory = _download_and_install_locked(local_state_root, replace=replace)
             verify_pinned_files(directory)
     except (OSError, ValueError, zipfile.BadZipFile, MediaToolsMissingError) as error:
         message = f"{last_error}; FFmpeg installation failed: {error}"

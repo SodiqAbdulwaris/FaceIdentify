@@ -11,6 +11,10 @@ from backend.infrastructure.storage.local_path import local_target
 _GENERATION = re.compile(r"[0-9a-f]{32}\Z")
 
 
+class InvalidGenerationPointer(ValueError):
+    """The local pointer contents cannot name a generation."""
+
+
 def selected_generation(runtime: Path) -> Path | None:
     """Read the active generation name, refusing anything other than a generated identifier."""
     pointer_path = runtime / "ffmpeg-current"
@@ -21,12 +25,22 @@ def selected_generation(runtime: Path) -> Path | None:
             name = pointer.read(33).decode("ascii")
     except FileNotFoundError:
         return None
+    except UnicodeDecodeError as error:
+        raise InvalidGenerationPointer("Invalid FFmpeg generation pointer") from error
     if not _GENERATION.fullmatch(name):
-        raise ValueError("Invalid FFmpeg generation pointer")
+        raise InvalidGenerationPointer("Invalid FFmpeg generation pointer")
     generation = runtime / "ffmpeg-generations" / name
     if sys.platform == "win32" and local_target(generation) is None:
         raise ValueError("FFmpeg generation is not local")
     return generation
+
+
+def selected_for_replacement(runtime: Path) -> Path | None:
+    """Allow replacement of malformed pointer contents while retaining locality failures."""
+    try:
+        return selected_generation(runtime)
+    except InvalidGenerationPointer:
+        return None
 
 
 def publish_generation(runtime: Path, staging: Path) -> Path:

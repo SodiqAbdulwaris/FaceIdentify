@@ -95,6 +95,93 @@ def test_install_replacement_retains_the_selected_runtime(
     assert ffmpeg_generations.selected_generation(state / "runtime") == replacement
 
 
+def test_replacement_recovers_corrupt_pointer_only_after_verified_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = archive_with(
+        tmp_path, monkeypatch, ["bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/LICENSE.txt"]
+    )
+    state = tmp_path / "state"
+    runtime = state / "runtime"
+    runtime.mkdir(parents=True)
+    pointer = runtime / "ffmpeg-current"
+    pointer.write_bytes(b"\xff")
+    expected = ffmpeg_install.SHA256
+    monkeypatch.setattr(ffmpeg_install, "SHA256", "0" * 64)
+    with pytest.raises(ValueError, match="checksum"):
+        ffmpeg_install.install_archive(archive, state, replace=True)
+    assert pointer.read_bytes() == b"\xff"
+    monkeypatch.setattr(ffmpeg_install, "SHA256", expected)
+    installed = ffmpeg_install.install_archive(archive, state, replace=True)
+    assert ffmpeg_generations.selected_generation(runtime) == installed
+
+
+@pytest.mark.parametrize("failures", [1, 3])
+def test_staging_verification_sharing_violations_are_bounded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failures: int
+) -> None:
+    archive = archive_with(
+        tmp_path, monkeypatch, ["bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/LICENSE.txt"]
+    )
+    verify = ffmpeg_pins.verify_pinned_files
+    calls = 0
+
+    class SharingViolation(OSError):
+        winerror = 32
+
+    def verify_with_contention(path: Path) -> None:
+        nonlocal calls
+        calls += 1
+        if calls <= failures:
+            raise SharingViolation("verification sharing violation")
+        verify(path)
+
+    monkeypatch.setattr(ffmpeg_install, "verify_pinned_files", verify_with_contention)
+    monkeypatch.setattr(time, "sleep", lambda _delay: None)
+    if failures == 1:
+        assert ffmpeg_install.install_archive(archive, tmp_path / "state").is_dir()
+        assert calls == 2
+    else:
+        with pytest.raises(OSError, match="verification sharing violation"):
+            ffmpeg_install.install_archive(archive, tmp_path / "state")
+        assert calls == 3
+
+
+def test_duplicate_unselected_archive_paths_are_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = archive_with(tmp_path, monkeypatch, ["docs/readme.txt", "DOCS/README.TXT"])
+    with pytest.raises(ValueError, match="duplicate FFmpeg archive member"):
+        ffmpeg_install.install_archive(archive, tmp_path / "state")
+
+
+def test_manifest_preparation_sharing_violation_is_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = archive_with(
+        tmp_path, monkeypatch, ["bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/LICENSE.txt"]
+    )
+    read_bytes = Path.read_bytes
+    calls = 0
+
+    class SharingViolation(OSError):
+        winerror = 32
+
+    def blocked_once(path: Path) -> bytes:
+        nonlocal calls
+        if path.name == "ffmpeg.exe":
+            calls += 1
+            if calls == 1:
+                raise SharingViolation("manifest sharing violation")
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", blocked_once)
+    monkeypatch.setattr(time, "sleep", lambda _delay: None)
+    result = ffmpeg_install.install_archive(archive, tmp_path / "state")
+    assert (result / "SHA256SUMS").is_file()
+    assert calls == 2
+
+
 @pytest.mark.parametrize(
     ("names", "message"),
     [
