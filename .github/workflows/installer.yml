@@ -129,6 +129,33 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run python packaging/check_installed.py $env:FACEIDENTIFY_INSTALLED
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check bundled video tools with outbound traffic blocked
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'this check requires a disposable GitHub-hosted runner' }
+          $backend = (Resolve-Path -LiteralPath (Join-Path $env:FACEIDENTIFY_INSTALLED 'faceidentify-backend/faceidentify-backend.exe')).Path
+          $ffmpeg = (Resolve-Path -LiteralPath (Join-Path $env:FACEIDENTIFY_INSTALLED 'ffmpeg/ffmpeg.exe')).Path
+          $ffprobe = (Resolve-Path -LiteralPath (Join-Path $env:FACEIDENTIFY_INSTALLED 'ffmpeg/ffprobe.exe')).Path
+          $clip = Join-Path $env:RUNNER_TEMP 'faceidentify-offline-synthetic.mp4'
+          & $ffmpeg -v error -f lavfi -i 'testsrc=size=160x120:rate=10:duration=1' -pix_fmt yuv420p -c:v mpeg4 $clip
+          if ($LASTEXITCODE -ne 0) { throw 'could not create the synthetic video' }
+          if (@(Get-NetFirewallProfile | Where-Object { -not $_.Enabled }).Count -ne 0) { throw 'firewall profiles must be enabled for the offline check' }
+          $prefix = "faceidentify-offline-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $rules = @("$prefix-backend", "$prefix-ffmpeg", "$prefix-ffprobe")
+          try {
+            New-NetFirewallRule -Name $rules[0] -Direction Outbound -Action Block -Profile Any -Program $backend | Out-Null
+            New-NetFirewallRule -Name $rules[1] -Direction Outbound -Action Block -Profile Any -Program $ffmpeg | Out-Null
+            New-NetFirewallRule -Name $rules[2] -Direction Outbound -Action Block -Profile Any -Program $ffprobe | Out-Null
+            $probe = & $backend --probe-video $clip
+            if ($LASTEXITCODE -ne 0) { throw 'the bundled offline video probe failed' }
+            $facts = ($probe | Out-String | ConvertFrom-Json)
+            if ($facts.frames -lt 1) { throw 'the bundled offline video probe produced no frames' }
+            if ($facts.ffmpeg -ne (Resolve-Path -LiteralPath $ffmpeg).Path) { throw 'the video probe did not use the bundled FFmpeg' }
+          } finally {
+            foreach ($rule in $rules) {
+              if (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue) { Remove-NetFirewallRule -Name $rule }
+            }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
