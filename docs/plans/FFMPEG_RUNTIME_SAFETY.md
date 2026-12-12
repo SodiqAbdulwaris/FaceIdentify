@@ -190,5 +190,6 @@ fallback in scratch roots. This is not a scratch-profile NSIS lifecycle check or
 calibration. With the owner's scratch-only acceptance of the research terms, the staged backend
 also downloaded and verified the supported models. The isolated install, upgrade, uninstall and
 retention checks remain open. An isolated Windows-runner synthetic same-version update and uninstall-retention check exercises
-those paths; it is not a cross-version or real-GPU check.
+those paths; a follow-up will exercise two source revisions that share the same version. Neither
+is a semantic-version or real-GPU check.
 [Section 1 verification](../implementations/2026-12-12-ffmpeg-section1-verification.md).
