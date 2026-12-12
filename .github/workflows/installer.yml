@@ -78,6 +78,8 @@ jobs:
           if (-not (Test-Path (Join-Path $env:FACEIDENTIFY_INSTALLED 'faceidentify.exe'))) { throw 'the application is missing after update' }
           uv run python packaging/check_installer_retention.py verify $env:FACEIDENTIFY_RETENTION_LIBRARY $env:FACEIDENTIFY_RETENTION_STATE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run python packaging/check_installed.py $env:FACEIDENTIFY_INSTALLED
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

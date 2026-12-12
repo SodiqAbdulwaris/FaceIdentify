@@ -13,7 +13,9 @@ def prepare(library: Path, state: Path) -> None:
     state.mkdir(parents=True, exist_ok=True)
     with (state / "ci-installer-retention.txt").open("x", encoding="utf-8") as marker:
         marker.write(MARKER)
-    with closing(sqlite3.connect(library / "synthetic.db")) as db:
+    database = library / "database" / "library.db"
+    database.parent.mkdir()
+    with closing(sqlite3.connect(database)) as db:
         db.execute("CREATE TABLE retention (value TEXT NOT NULL)")
         db.execute("INSERT INTO retention VALUES (?)", (MARKER,))
         db.commit()
@@ -22,7 +24,7 @@ def prepare(library: Path, state: Path) -> None:
 def verify(library: Path, state: Path) -> None:
     if (state / "ci-installer-retention.txt").read_text(encoding="utf-8") != MARKER:
         raise ValueError("synthetic local state was changed")
-    database = library / "synthetic.db"
+    database = library / "database" / "library.db"
     if not database.is_file():
         raise FileNotFoundError("synthetic library database is missing")
     with closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True)) as db:
