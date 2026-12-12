@@ -9,6 +9,7 @@
 **Sandbox test MCP (2026-12-12):** A scratch-only backend adapter and local Sandboxie relay are
 under validation. A boxed extracted backend downloaded models and processed a generated image;
 the adapter does not attach to the desktop or verify UI. Installer and visual checks remain open.
+Later reconnects failed and need diagnosis before the MCP can be considered reliable.
 [Implementation record](../implementations/2026-12-12-sandbox-test-mcp.md).
 
 Model download progress is implemented: [implementation and verification](../implementations/2026-12-12-model-download-progress.md); installed-app verification remains open.

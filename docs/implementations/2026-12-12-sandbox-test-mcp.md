@@ -48,6 +48,11 @@ the absent pinned FFmpeg test setup. A rerun was started with a separately copie
 pinned generation; its result is tracked in [PR #315](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/315).
 Exact-head CI remains the authoritative CI result.
 
+After that successful run, the configured Codex MCP appeared in the tool list but two readiness
+calls returned a generic error. A later standalone reconnect also failed during the relay handshake.
+The cause is not yet established. Treat the integration as unreliable until those failures are
+diagnosed and fixed; the earlier success does not establish repeatability.
+
 ## Open issues / follow-ups
 
 The backend's box membership is checked after process creation. The box has default read-through;
