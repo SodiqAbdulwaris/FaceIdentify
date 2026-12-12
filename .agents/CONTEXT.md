@@ -2,8 +2,9 @@
 **Calibration diagnostic:** The restricted Windows audit requires a closed library, absolute local paths without links and no SQLite sidecars. Independent review and exact-head CI passed before merge; filesystem filters and hostile concurrent sidecar changes remain unproven. [Details](../docs/implementations/2026-12-09-calibration-readiness-tool.md).
 
 **Continuation order:** Section 1 remains in progress; report at its boundary before any handoff.
-An installed-profile recognition-mode request fails because CORS omits `PUT`; a focused fix is in
-review and requires independent review, exact-head CI and an installed-app retest.
+An installed-profile recognition-mode request failed because CORS omitted `PUT`; the owner reports
+a candidate fix saved Assisted. A success confirmation was added afterward; follow-up review,
+exact-head CI and an installed-app confirmation retest remain open.
 [Details](../docs/implementations/2026-12-12-recognition-mode-cors.md).
 [PR #299](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/299) merged after independent
 review and exact-head CI, including the 100% backend coverage gate. Bundled and app-local pinned
