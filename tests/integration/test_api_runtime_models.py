@@ -220,6 +220,51 @@ async def test_shutdown_waits_for_cancelled_local_import(
     assert api.backend.library is None
 
 
+async def test_cancelled_import_worker_propagates_cancellation(
+    api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def cancelled(*args: object, **kwargs: object) -> None:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(runtime_models, "install_models", cancelled)
+    response = await api.client.post(f"{MODELS}/install", json={"path": str(tmp_path)})
+    error(response, 500, "INTERNAL_ERROR")
+
+
+async def test_shutdown_cancels_download_waiting_for_local_import(
+    api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    waiting = asyncio.Event()
+
+    class ObservedLock(asyncio.Lock):
+        async def acquire(self) -> Literal[True]:
+            if self.locked():
+                waiting.set()
+            return await super().acquire()
+
+    def paused_import(*args: object, **kwargs: object) -> None:
+        entered.set()
+        assert release.wait(5)
+
+    monkeypatch.setattr(api.backend.model_downloads, "installation_lock", ObservedLock())
+    monkeypatch.setattr(runtime_models, "install_models", paused_import)
+    imported = asyncio.create_task(
+        api.client.post(f"{MODELS}/install", json={"path": str(tmp_path)})
+    )
+    assert await asyncio.to_thread(entered.wait, 5)
+    download = asyncio.create_task(
+        api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    )
+    await asyncio.wait_for(waiting.wait(), 5)
+    api.backend.model_downloads.stop()
+    error(await download, 400, "MODEL_DOWNLOAD_FAILED")
+    assert (await api.client.get(f"{MODELS}/download/progress")).json()["phase"] == "failed"
+    release.set()
+    assert (await imported).status_code == 201
+
+
 async def test_confirmed_download_verifies_and_installs_synthetic_models(
     api: Api, downloaded: Path, trusted: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -34,6 +34,9 @@ bytes arrive; the following stage includes model verification, publication and p
 ## Verification
 
 Focused synthetic API and frontend tests exercise transfer, failure, retry and presentation.
+The model API suite passed 44 tests before the last two cancellation tests were added; those two
+also passed separately. A focused coverage run exercised all branches of the two changed backend
+modules; its initial worker-cancellation assertion was corrected to match the observed HTTP 500.
 The full local backend run stopped at a missing-device camera test: it reported `AssertionError`
 instead of `CAMERA_DISCONNECTED` in this checkout without the pinned FFmpeg test setup. Full
 checks, follow-up review, CI and an installed application check remain pending.
