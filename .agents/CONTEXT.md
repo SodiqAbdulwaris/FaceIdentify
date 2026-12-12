@@ -8,7 +8,8 @@ FFmpeg generations, bounded recovery and Retry are on main; system-tool opt-in r
 The merged-main installer built locally, and its staged backend imported the supported models
 offline and produced face representations on DirectML and CPU without reported fallback, using
 scratch roots. This is not an installed-app lifecycle test or recognition calibration. Isolated
-installation, upgrade, uninstall and data-retention checks and optional model download remain open;
+installation, upgrade, uninstall and data-retention checks remain open; the staged optional model
+download passed after the owner accepted the research terms for a scratch-only test;
 see [verification](../docs/implementations/2026-12-12-ffmpeg-section1-verification.md) and
 [section sequence](../docs/plans/CONTINUATION_SECTIONS.md). The pre-rebase stash remains as a backup.
 The FFmpeg distribution licence and other release obligations remain open.
