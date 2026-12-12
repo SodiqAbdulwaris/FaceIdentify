@@ -63,7 +63,7 @@ jobs:
       - name: Prepare synthetic library and state
         shell: pwsh
         run: |
-          $library = Join-Path $env:RUNNER_TEMP 'faceidentify-retention-library'
+          $library = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'FaceIdentify'
           $state = Join-Path $env:LOCALAPPDATA 'FaceIdentify'
           uv run python packaging/check_installer_retention.py prepare $library $state
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -73,9 +73,13 @@ jobs:
         shell: pwsh
         run: |
           $installer = (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+          $restoredFile = Join-Path $env:FACEIDENTIFY_INSTALLED 'ffmpeg\LICENSE.txt'
+          if (-not (Test-Path -LiteralPath $restoredFile)) { throw 'the update fixture file is missing' }
+          Remove-Item -LiteralPath $restoredFile
           $process = Start-Process $installer -ArgumentList '/S', '/UPDATE', "/D=$env:FACEIDENTIFY_INSTALLED" -WindowStyle Hidden -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "the update exited with $($process.ExitCode)" }
           if (-not (Test-Path (Join-Path $env:FACEIDENTIFY_INSTALLED 'faceidentify.exe'))) { throw 'the application is missing after update' }
+          if (-not (Test-Path -LiteralPath $restoredFile)) { throw 'the update did not restore its bundled file' }
           uv run python packaging/check_installer_retention.py verify $env:FACEIDENTIFY_RETENTION_LIBRARY $env:FACEIDENTIFY_RETENTION_STATE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run python packaging/check_installed.py $env:FACEIDENTIFY_INSTALLED
