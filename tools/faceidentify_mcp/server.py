@@ -21,6 +21,7 @@ from uuid import UUID
 import httpcore
 import httpx
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field, StrictBool
 
@@ -305,7 +306,10 @@ class BackendBridge:
                     if len(data) > 1024 * 1024:
                         raise RuntimeError("FaceIdentify response is too large")
         except httpx.HTTPError:
-            raise RuntimeError("FaceIdentify test backend is unavailable") from None
+            raise ToolError(
+                "FaceIdentify test backend is unavailable. Restart the MCP client to start a new "
+                "scratch session; the previous session files are retained."
+            ) from None
         try:
             return json.loads(data)
         except (ValueError, UnicodeDecodeError):
