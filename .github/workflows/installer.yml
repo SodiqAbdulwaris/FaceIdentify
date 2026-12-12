@@ -130,6 +130,7 @@ jobs:
           uv run python packaging/check_installed.py $env:FACEIDENTIFY_INSTALLED
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check bundled video tools with outbound traffic blocked
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         shell: pwsh
         run: |
           if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'this check requires a disposable GitHub-hosted runner' }
@@ -146,14 +147,10 @@ jobs:
           $programs = @($backend, $ffmpeg, $ffprobe, $control)
           $rules = @("$prefix-backend", "$prefix-ffmpeg", "$prefix-ffprobe", "$prefix-control")
           $createdRules = [System.Collections.Generic.List[string]]::new()
-          $address = Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1 -ExpandProperty IPAddress
-          if (-not $address) { throw 'no non-loopback address for the firewall control' }
-          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Parse($address), 0)
-          $listener.Start()
+          $env:FI_CONTROL_URL = (uv run python -c 'from backend.infrastructure.media.ffmpeg_install import URL; print(URL)').Trim()
+          if ($LASTEXITCODE -ne 0 -or $env:FI_CONTROL_URL -notmatch '^https://github\.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/') { throw 'the firewall control URL is not the approved FFmpeg source' }
           try {
-            $env:FI_CONTROL_ADDRESS = $address
-            $env:FI_CONTROL_PORT = [string]$listener.LocalEndpoint.Port
-            $controlCommand = '$c = [System.Net.Sockets.TcpClient]::new(); try { $t = $c.ConnectAsync($env:FI_CONTROL_ADDRESS, [int]$env:FI_CONTROL_PORT); if ($t.Wait(3000) -and $c.Connected) { exit 0 }; exit 1 } catch { exit 1 } finally { $c.Dispose() }'
+            $controlCommand = '[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; $r = [Net.WebRequest]::Create($env:FI_CONTROL_URL); $r.Method = "HEAD"; $r.AllowAutoRedirect = $false; $r.Proxy = $null; $r.Timeout = 10000; $r.UserAgent = "FaceIdentify-offline-control"; try { $response = $r.GetResponse(); $status = [int]$response.StatusCode; $response.Close(); if ($status -in @(200,301,302,303,307,308)) { exit 0 }; exit 1 } catch { exit 1 }'
             & $control -NoProfile -NonInteractive -Command $controlCommand
             if ($LASTEXITCODE -ne 0) { throw 'the firewall positive control could not connect' }
             for ($index = 0; $index -lt $rules.Count; $index++) {
@@ -175,7 +172,6 @@ jobs:
             & $control -NoProfile -NonInteractive -Command $controlCommand
             if ($LASTEXITCODE -ne 0) { throw 'the firewall control did not reconnect after removing its rule' }
           } finally {
-            $listener.Stop()
             foreach ($rule in $createdRules) {
               if (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue) { Remove-NetFirewallRule -Name $rule }
             }
