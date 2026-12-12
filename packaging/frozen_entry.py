@@ -104,7 +104,7 @@ def probe_video(path: str) -> int:
     from backend.infrastructure.media.video import media_tools
     from backend.infrastructure.media.video import probe_video as read_facts
 
-    tools = media_tools(Path(sys.argv[0]).parent / "unused-state")  # (the shipped folder wins)
+    tools = media_tools(Path(sys.argv[0]).resolve().parent / "unused-state")  # shipped folder wins
     facts = read_facts(tools, Path(path))
     frames = list(sampled_frames(tools, Path(path), width=facts.width, height=facts.height))
     print(

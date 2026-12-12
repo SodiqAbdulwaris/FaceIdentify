@@ -623,6 +623,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runtime/ffmpeg/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Ffmpeg */
+        post: operations["retry_ffmpeg"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runtime/models": {
         parameters: {
             query?: never;
@@ -1216,6 +1233,11 @@ export interface components {
             /** Faces */
             faces: components["schemas"]["FaceAnswer"][];
             ranking: components["schemas"]["FaceRanking"];
+        };
+        /** FfmpegRetryResult */
+        FfmpegRetryResult: {
+            /** Available */
+            available: boolean;
         };
         /** Forget */
         Forget: {
@@ -3170,6 +3192,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OccurrenceSummary"];
+                };
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    retry_ffmpeg: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FfmpegRetryResult"];
                 };
             };
             /** @description The one error shape. */

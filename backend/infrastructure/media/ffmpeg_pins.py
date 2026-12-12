@@ -1,7 +1,13 @@
 """File hashes derived from the pinned FFmpeg archive, not its runtime manifest."""
 
 import hashlib
+import sys
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
+
+from backend.infrastructure.storage.local_handle import open_local_file
+from backend.infrastructure.storage.local_path import local_target
 
 # Regenerate only from the SHA256-pinned archive when deliberately updating that build.
 FILES = {
@@ -18,17 +24,39 @@ FILES = {
 }
 
 
+@contextmanager
+def hold_pinned_files(directory: Path) -> Iterator[None]:
+    """Hold verified files and their ancestors open until the caller finishes using them.
+
+    This does not validate extra directory entries, loader search paths, or the path used by
+    process creation. Those remain the caller's responsibility.
+    """
+    with ExitStack() as stack:
+        for name, expected in FILES.items():
+            stream, _ = stack.enter_context(open_local_file(directory / name))
+            digest = hashlib.sha256()
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+            if digest.hexdigest() != expected:
+                raise ValueError("FFmpeg package does not match pinned contents")
+        yield
+
+
 def verify_pinned_files(directory: Path) -> None:
     """Check the complete executable, library and notice set against independent pins.
 
     This checks contents only. Callers must separately guarantee local paths and protect
     verified files against replacement before execution.
     """
+    if sys.platform == "win32" and local_target(directory) is None:
+        raise ValueError("FFmpeg package directory is not local")
     files = {item.name: item for item in directory.iterdir() if item.name != "SHA256SUMS"}
     if set(files) != set(FILES):
         raise ValueError("FFmpeg package has an unexpected file set")
     for name, expected in FILES.items():
         path = files[name]
+        if sys.platform == "win32" and local_target(path) is None:
+            raise ValueError("FFmpeg package file is not local")
         if path.is_symlink() or not path.is_file():
             raise ValueError("FFmpeg package contains a non-regular file")
         with path.open("rb") as stream:

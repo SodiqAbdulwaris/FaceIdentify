@@ -25,13 +25,21 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from typing import IO
 
 import numpy as np
 from numpy.typing import NDArray
 
-from backend.infrastructure.media.video import NO_WINDOW, MediaTools
+from backend.infrastructure.media.video import (
+    NO_WINDOW,
+    MediaTools,
+    MediaToolsMissingError,
+    execution_options,
+    record_successful_use,
+    runtime_guard,
+)
 
 SAMPLE_FPS = 5.0  # detection rate (plan C2: `camera.sample_fps`)
 MAX_SIDE = 1920  # the largest side a frame is given at (as for videos)
@@ -87,17 +95,22 @@ def list_devices(
     """The video capture devices DirectShow offers now, in its order. ffmpeg lists them on its log
     and then fails to open the dummy input, which is expected."""
     try:
-        completed = subprocess.run(
-            [str(tools.ffmpeg), "-hide_banner", "-list_devices", "true", "-f", "dshow"]
-            + ["-i", "dummy"],
-            capture_output=True,
-            timeout=timeout,
-            check=False,
-            creationflags=NO_WINDOW,
-        )
+        with runtime_guard(tools):
+            completed = subprocess.run(
+                [str(tools.ffmpeg), "-hide_banner", "-list_devices", "true", "-f", "dshow"]
+                + ["-i", "dummy"],
+                capture_output=True,
+                timeout=timeout,
+                check=False,
+                creationflags=NO_WINDOW,
+                **execution_options(tools),
+            )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise CameraError(f"the capture devices could not be listed: {error}") from error
-    return parse_devices(completed.stderr.decode("utf-8", "replace"))
+    devices = parse_devices(completed.stderr.decode("utf-8", "replace"))
+    if devices:
+        record_successful_use(tools)
+    return devices
 
 
 def parse_devices(log: str) -> list[CaptureDevice]:
@@ -168,10 +181,13 @@ class FfmpegFrameSource:
         *,
         clock: Callable[[], float] = time.monotonic,
         max_pixels: int = MAX_SIDE * MAX_SIDE,
+        tools: MediaTools | None = None,
     ) -> None:
         """`max_pixels`: the most a frame may hold (the capture's `max_side` squared); a header
         claiming more is corrupt, and nothing is read for it."""
         self._command = list(command)
+        self._tools = tools
+        self._guard: AbstractContextManager[None] = nullcontext()
         self._clock = clock
         self._max_pixels = max_pixels
         self._stopping = threading.Lock()  # (one stop at a time: a second one waits, then returns)
@@ -194,16 +210,24 @@ class FfmpegFrameSource:
     def start(self) -> None:
         if self._process is not None:
             raise RuntimeError("the capture is already started")
+        guard = runtime_guard(self._tools) if self._tools is not None else nullcontext()
+        entered = False
         try:
+            guard.__enter__()
+            entered = True
             process = subprocess.Popen(
                 self._command,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 creationflags=NO_WINDOW,
+                **(execution_options(self._tools) if self._tools is not None else {}),
             )
-        except OSError as error:
+        except (OSError, MediaToolsMissingError) as error:
+            if entered:
+                guard.__exit__(None, None, None)
             raise CameraError(f"the capture tool could not be started: {error}") from error
+        self._guard = guard
         self._process = process
         assert process.stdout is not None
         assert process.stderr is not None
@@ -245,7 +269,10 @@ class FfmpegFrameSource:
             if self._stopped or self._process is None:
                 return
             self._stopped = True
-            self._stop(self._process)
+            try:
+                self._stop(self._process)
+            finally:
+                self._guard.__exit__(None, None, None)
 
     def _stop(self, process: subprocess.Popen[bytes]) -> None:
         if process.poll() is None:
@@ -279,6 +306,8 @@ class FfmpegFrameSource:
         try:
             while (pixels := _read_ppm(stream, self._max_pixels)) is not None:
                 sequence += 1
+                if sequence == 1 and self._tools is not None:
+                    record_successful_use(self._tools)
                 frame = LiveFrame(sequence, self._clock(), pixels)
                 with self._condition:
                     if self._frame is not None and self._frame.sequence > self._taken:

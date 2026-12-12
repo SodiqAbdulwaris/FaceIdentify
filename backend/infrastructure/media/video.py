@@ -1,8 +1,8 @@
 """Probe videos with system or verified app-local FFmpeg tools.
 
 Video uses `ffmpeg` and `ffprobe` subprocesses. The bundled or checksum-verified app-local build
-is used, or installed locally on demand. `FACEIDENTIFY_FFMPEG_DIR` remains an explicit development
-override; system discovery is disabled pending verified-local path handling.
+is used, or installed locally on demand. External tool overrides and system discovery are disabled
+pending verified-local path handling.
 
 A video is accepted only in an MP4 or QuickTime, Matroska or WebM, or AVI container, with a video
 stream that has a size and a duration. Its facts are what the Source records: the size as it is
@@ -18,16 +18,21 @@ import subprocess
 import sys
 import threading
 import zipfile
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
+from backend.infrastructure.media.ffmpeg_generations import selected_generation
 from backend.infrastructure.media.ffmpeg_install import (
     _download_and_install_locked,
     installation_lock,
 )
+from backend.infrastructure.media.ffmpeg_pins import hold_pinned_files, verify_pinned_files
+from backend.infrastructure.media.ffmpeg_recovery import reset_repair
+from backend.infrastructure.storage.local_path import local_target
 
 FFMPEG_DIR_ENV = "FACEIDENTIFY_FFMPEG_DIR"
 MANIFEST = "SHA256SUMS"  # `<sha-256>  <file name>` per line, written when the tools were installed
@@ -67,6 +72,71 @@ class MediaToolsMissingError(Exception):
 class MediaTools:
     ffmpeg: Path
     ffprobe: Path
+    state_root: Path | None = None
+    protected: bool = False
+
+
+@contextmanager
+def runtime_guard(tools: MediaTools) -> Iterator[None]:
+    """Hold pinned runtime files while a child uses them."""
+    if not tools.protected:
+        yield
+        return
+    stack = ExitStack()
+    try:
+        stack.enter_context(hold_pinned_files(tools.ffmpeg.parent))
+    except (OSError, ValueError) as error:
+        raise MediaToolsMissingError("FFmpeg runtime is unavailable or invalid") from error
+    with stack:
+        yield
+
+
+def execution_options(tools: MediaTools) -> dict[str, Any]:
+    """Use a local Windows system directory and avoid PATH/CWD-provided libraries."""
+    if not tools.protected:
+        return {}
+    system_root = os.environ.get("SystemRoot")
+    if not system_root:
+        raise MediaToolsMissingError("Windows system directory is unavailable")
+    system = local_target(Path(system_root) / "System32")
+    if system is None or not system.is_dir():
+        raise MediaToolsMissingError("Windows system directory is not local")
+    environment = dict(os.environ)
+    environment["PATH"] = str(system)
+    environment.pop("FFREPORT", None)
+    return {"cwd": str(system), "env": environment}
+
+
+def record_successful_use(tools: MediaTools) -> None:
+    """Clear the repair budget after a verified runtime successfully processes a request."""
+    if tools.state_root is None:
+        return
+    try:
+        with installation_lock(tools.state_root):
+            runtime = tools.state_root / "runtime"
+            if selected_generation(runtime) == tools.ffmpeg.parent:
+                reset_repair(runtime)
+    except (OSError, UnicodeError, ValueError):
+        # Retaining the budget is safer than turning successful media work into a failure.
+        return
+
+
+def check_tool_versions(tools: MediaTools) -> None:
+    """Verify both pinned executables can start before reporting an explicit retry as ready."""
+    try:
+        with runtime_guard(tools):
+            for executable in (tools.ffmpeg, tools.ffprobe):
+                subprocess.run(
+                    [str(executable), "-version"],
+                    capture_output=True,
+                    check=True,
+                    timeout=10,
+                    creationflags=NO_WINDOW,
+                    **execution_options(tools),
+                )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise MediaToolsMissingError("FFmpeg runtime cannot start") from error
+    record_successful_use(tools)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,53 +158,70 @@ def _bundled_directory() -> Path | None:
     that frozen backend (an installed application) and the folder is there."""
     if not getattr(sys, "frozen", False):
         return None
-    beside = Path(sys.executable).resolve().parent.parent / "ffmpeg"
-    return beside if beside.is_dir() else None
+    beside = Path(sys.executable).parent.parent / "ffmpeg"
+    local = local_target(beside) if os.name == "nt" else None
+    return local if local is not None and local.is_dir() else None
 
 
 def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None) -> MediaTools:
-    """Use an explicit override or a verified bundled or app-local runtime."""
+    """Use a pinned bundled or app-local runtime, installing one if necessary."""
     environment = os.environ if environ is None else environ
     given = environment.get(FFMPEG_DIR_ENV)
-    if given and (not Path(given).is_absolute() or given.startswith(("\\\\", "//"))):
-        raise MediaToolsMissingError("FFmpeg override must be an absolute, non-UNC path")
+    if given:
+        raise MediaToolsMissingError("FFmpeg tool overrides are not supported")
+    if os.name == "nt":
+        if not local_state_root.is_absolute():
+            raise MediaToolsMissingError("FFmpeg state root must be an absolute local path")
+        local_state = local_target(local_state_root)
+        if local_state is None:
+            raise MediaToolsMissingError("FFmpeg state root is not a verified local path")
+        local_state_root = local_state
     suffix = ".exe" if os.name == "nt" else ""
-    local = local_state_root / "runtime" / "ffmpeg"
-    directories = [Path(given)] if given else [d for d in (_bundled_directory(), local) if d]
+    runtime = local_state_root / "runtime"
     last_error = MediaToolsMissingError("FFmpeg is unavailable")
-    for directory in directories:
-        tools = MediaTools(directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}")
+    bundled = _bundled_directory()
+    if bundled is not None:
         try:
-            if not (tools.ffmpeg.is_file() and tools.ffprobe.is_file()):
-                raise MediaToolsMissingError(f"ffmpeg and ffprobe are not installed in {directory}")
-            _check_manifest(directory, required=not given)
-            return tools
-        except (MediaToolsMissingError, OSError, UnicodeError) as error:
+            verify_pinned_files(bundled)
+            return MediaTools(bundled / f"ffmpeg{suffix}", bundled / f"ffprobe{suffix}", None, True)
+        except (OSError, UnicodeError, ValueError) as error:
             last_error = MediaToolsMissingError(str(error))
-            if given:
-                raise last_error from error
+    try:
+        selected = selected_generation(runtime)
+    except (OSError, UnicodeError, ValueError) as error:
+        raise MediaToolsMissingError("Invalid FFmpeg generation pointer") from error
+    if selected is not None:
+        try:
+            verify_pinned_files(selected)
+            return MediaTools(
+                selected / f"ffmpeg{suffix}", selected / f"ffprobe{suffix}", local_state_root, True
+            )
+        except (MediaToolsMissingError, OSError, UnicodeError, ValueError) as error:
+            last_error = MediaToolsMissingError(str(error))
     if os.name != "nt":
         raise last_error
     try:
         with _install_lock, installation_lock(local_state_root):
-            backup = local.with_name("ffmpeg.previous")
-            if not local.exists() and backup.exists():
-                backup.rename(local)
-                _verified.discard(local)
-            tools = MediaTools(local / f"ffmpeg{suffix}", local / f"ffprobe{suffix}")
-            if tools.ffmpeg.is_file() and tools.ffprobe.is_file():
+            selected = selected_generation(runtime)
+            if selected is not None:
                 try:
-                    _check_manifest(local, required=True)
-                    return tools
-                except (MediaToolsMissingError, OSError, UnicodeError):
+                    verify_pinned_files(selected)
+                    return MediaTools(
+                        selected / f"ffmpeg{suffix}",
+                        selected / f"ffprobe{suffix}",
+                        local_state_root,
+                        True,
+                    )
+                except (OSError, ValueError):
                     pass
-            directory = _download_and_install_locked(local_state_root, replace=local.exists())
-            _verified.discard(directory)
-            _check_manifest(directory, required=True)
+            directory = _download_and_install_locked(local_state_root, replace=selected is not None)
+            verify_pinned_files(directory)
     except (OSError, ValueError, zipfile.BadZipFile, MediaToolsMissingError) as error:
         message = f"{last_error}; FFmpeg installation failed: {error}"
         raise MediaToolsMissingError(message) from error
-    return MediaTools(directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}")
+    return MediaTools(
+        directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}", local_state_root, True
+    )
 
 
 def _system_tools(path: str) -> MediaTools | None:
@@ -210,14 +297,16 @@ def _check_manifest(directory: Path, *, required: bool) -> None:
 def probe_video(tools: MediaTools, path: Path) -> VideoFacts:
     """Read a video's facts. Raises `UnsupportedVideoError` or `CorruptVideoError`."""
     try:
-        completed = subprocess.run(
-            [str(tools.ffprobe), "-v", "error", "-print_format", "json"]
-            + ["-show_format", "-show_streams", str(path)],
-            capture_output=True,
-            timeout=PROBE_TIMEOUT_SECONDS,
-            check=False,
-            creationflags=NO_WINDOW,
-        )
+        with runtime_guard(tools):
+            completed = subprocess.run(
+                [str(tools.ffprobe), "-v", "error", "-print_format", "json"]
+                + ["-show_format", "-show_streams", str(path)],
+                capture_output=True,
+                timeout=PROBE_TIMEOUT_SECONDS,
+                check=False,
+                creationflags=NO_WINDOW,
+                **execution_options(tools),
+            )
     except subprocess.TimeoutExpired as error:
         raise CorruptVideoError(f"{path.name} took too long to read") from error
     except OSError as error:  # the configured ffprobe cannot be started
@@ -225,9 +314,11 @@ def probe_video(tools: MediaTools, path: Path) -> VideoFacts:
     if completed.returncode != 0:
         raise CorruptVideoError(f"{path.name} could not be read")
     try:
-        return video_facts(json.loads(completed.stdout), path.suffix.lower())
+        facts = video_facts(json.loads(completed.stdout), path.suffix.lower())
     except (ValueError, TypeError, KeyError, AttributeError) as error:  # (output we cannot use)
         raise CorruptVideoError(f"{path.name} gave facts that cannot be read") from error
+    record_successful_use(tools)
+    return facts
 
 
 def video_facts(probe: Mapping[str, Any], suffix: str) -> VideoFacts:

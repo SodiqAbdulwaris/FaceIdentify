@@ -20,6 +20,8 @@ import pytest
 from fastapi import FastAPI
 from PIL import Image
 
+from backend.api import startup as startup_module
+from backend.api.routes import sources as source_routes
 from backend.api.startup import (
     Backend,
     LibrarySettings,
@@ -36,6 +38,7 @@ from backend.app.runtime.worker_config import PerceptionPlan, PlannedVariant
 from backend.infrastructure.db.unit_of_work import TransactionRetry
 from backend.infrastructure.media.camera import CaptureDevice
 from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
+from tests.fixtures.media import installed_tools
 from tests.fixtures.pipeline import NDIM, PlantedPerception, prepare_catalog, variant_from_json
 
 MAX_PIXELS = 10_000
@@ -76,7 +79,10 @@ def library_settings(tmp_path: Path, clock: FrozenClock, new_id: SeededUUIDs) ->
 
 
 @pytest.fixture
-async def api(tmp_path: Path, clock: FrozenClock, new_id: SeededUUIDs) -> AsyncIterator[Api]:
+async def api(
+    tmp_path: Path, clock: FrozenClock, new_id: SeededUUIDs, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[Api]:
+    monkeypatch.setattr(source_routes, "media_tools", lambda _root: installed_tools())
     secret = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=").decode("ascii")
     app = create_backend_app(
         secret,
@@ -112,6 +118,8 @@ async def processing_app(
 ) -> AsyncIterator[Api]:
     """One run of the application on the library under `tmp_path`. A test that restarts it passes
     the `catalog` the first run registered (`Api.catalog`) and a new `folder`."""
+    monkeypatch.setattr(source_routes, "media_tools", lambda _root: installed_tools())
+    monkeypatch.setattr(startup_module, "media_tools", lambda _root: installed_tools())
     settings = library_settings(tmp_path, clock, new_id)
     if catalog is None:
         with open_library(

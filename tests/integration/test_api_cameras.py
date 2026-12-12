@@ -40,7 +40,7 @@ from backend.infrastructure.media.camera import (
     CaptureDevice,
     LiveFrame,
 )
-from backend.infrastructure.media.video import FFMPEG_DIR_ENV
+from backend.infrastructure.media.video import MediaTools, MediaToolsMissingError
 from tests.fixtures.api import (
     MAX_BYTES,
     MAX_PIXELS,
@@ -321,7 +321,10 @@ async def test_devices_are_listed_from_the_pinned_tool(
     monkeypatch.setattr(
         camera_routes, "list_devices", lambda _tools: [CaptureDevice("Integrated Camera", "@p")]
     )
-    monkeypatch.setenv(FFMPEG_DIR_ENV, str(_tools(tmp_path)))
+    tools = _tools(tmp_path)
+    monkeypatch.setattr(
+        camera_routes, "media_tools", lambda _root: MediaTools(tools / "ffmpeg", tools / "ffprobe")
+    )
     listed = (await api.client.get("/api/v1/cameras/devices")).json()
     assert listed == [{"name": "Integrated Camera", "path": "@p"}]
 
@@ -330,8 +333,15 @@ async def test_devices_are_listed_from_the_pinned_tool(
 
     monkeypatch.setattr(camera_routes, "list_devices", broken)
     error(await api.client.get("/api/v1/cameras/devices"), 503, "CAMERA_DISCONNECTED")
-    monkeypatch.setenv(FFMPEG_DIR_ENV, str(tmp_path / "nothing-here"))
-    error(await api.client.get("/api/v1/cameras/devices"), 503, "MEDIA_TOOLS_UNAVAILABLE")
+
+    def unavailable(_root: Path) -> None:
+        raise MediaToolsMissingError("fixture unavailable")
+
+    monkeypatch.setattr(camera_routes, "media_tools", unavailable)
+    unavailable_body = error(
+        await api.client.get("/api/v1/cameras/devices"), 503, "MEDIA_TOOLS_UNAVAILABLE"
+    )
+    assert "security software" in unavailable_body["message"]
 
 
 def _tools(tmp_path: Path) -> Path:

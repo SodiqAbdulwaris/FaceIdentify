@@ -26,7 +26,14 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
-from backend.infrastructure.media.video import NO_WINDOW, CorruptVideoError, MediaTools
+from backend.infrastructure.media.video import (
+    NO_WINDOW,
+    CorruptVideoError,
+    MediaTools,
+    execution_options,
+    record_successful_use,
+    runtime_guard,
+)
 
 SAMPLE_RATE = 2  # frames per second given to detection (D4); the caller may choose another
 FRAME_TIMEOUT_SECONDS = 120  # the longest wait for one frame's time before the video is given up
@@ -42,6 +49,28 @@ class Frame:
 
 
 def sampled_frames(
+    tools: MediaTools,
+    path: Path,
+    *,
+    width: int,
+    height: int,
+    rate: float = SAMPLE_RATE,
+    after_slot: int = -1,
+    max_side: int | None = None,
+) -> Generator[Frame]:
+    with runtime_guard(tools):
+        yield from _sampled_frames(
+            tools,
+            path,
+            width=width,
+            height=height,
+            rate=rate,
+            after_slot=after_slot,
+            max_side=max_side,
+        )
+
+
+def _sampled_frames(
     tools: MediaTools,
     path: Path,
     *,
@@ -81,6 +110,7 @@ def sampled_frames(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         creationflags=NO_WINDOW,
+        **execution_options(tools),
     )
     assert process.stdout is not None
     assert process.stderr is not None
@@ -104,6 +134,8 @@ def sampled_frames(
         if process.wait() != 0:
             detail = b" ".join(tail).decode("utf-8", "replace")
             raise CorruptVideoError(f"{path.name} could not be decoded: {detail}")
+        if last > after_slot:
+            record_successful_use(tools)
     finally:
         if process.poll() is None:
             process.kill()

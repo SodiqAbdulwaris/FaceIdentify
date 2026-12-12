@@ -15,6 +15,29 @@ const media = { path: /\/api\/v1\/sources\/[^/]+\/media/, respond: 'bytes' }
 beforeEach(() => chooseImages.mockReset())
 
 describe('the library', () => {
+  it('offers explicit retry after video import reports missing media tools', async () => {
+    chooseImages.mockResolvedValue(['C:\\clips\\video.mp4'])
+    const { calls } = renderApp('/library', [
+      { path: SOURCES, respond: page([]) },
+      {
+        method: 'POST',
+        path: `${SOURCES}/import`,
+        respond: () => failure(503, 'MEDIA_TOOLS_UNAVAILABLE', 'Video support is unavailable.'),
+      },
+      { method: 'POST', path: '/api/v1/runtime/ffmpeg/retry', respond: { available: true } },
+    ])
+    await userEvent.click(await screen.findByRole('button', { name: 'Import images' }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Retry video and camera support' }),
+    )
+    expect(
+      await screen.findByText('Video and camera support is ready. Try importing again.'),
+    ).toBeInTheDocument()
+    expect(
+      calls.some((call) => call.path === '/api/v1/runtime/ffmpeg/retry' && call.method === 'POST'),
+    ).toBe(true)
+  })
+
   it('lets go of an image address when the screen goes away', async () => {
     const { unmount } = renderApp('/library', [{ path: SOURCES, respond: page([source()]) }, media])
     await screen.findByRole('img', { name: 'beach.png' })

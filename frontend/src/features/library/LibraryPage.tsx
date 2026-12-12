@@ -2,9 +2,11 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { useState } from 'react'
 import { useLocation } from 'react-router'
 import { keys } from '@/api/keys'
+import { ApiError } from '@/api/client'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { chooseImages } from '@/native/backend'
+import { FfmpegRetry } from '../FfmpegRetry'
 import { SourceCard } from './SourceCard'
 import { errorMessage, importSummary, type ImportOutcome } from './messages'
 
@@ -14,6 +16,7 @@ export function LibraryPage() {
   // A screen that sent us here (a deleted image's page) may have something to tell.
   const arrived = (useLocation().state as { notice?: string | null } | null)?.notice ?? null
   const [notice, setNotice] = useState<string | null>(arrived)
+  const [ffmpegUnavailable, setFfmpegUnavailable] = useState(false)
   const [view, setView] = useState<'library' | 'bin'>('library')
   const bin = view === 'bin'
 
@@ -34,6 +37,9 @@ export function LibraryPage() {
           await endpoints.importSource({ path, storage_mode: 'MANAGED' })
           outcome.imported += 1
         } catch (error) {
+          if (error instanceof ApiError && error.code === 'MEDIA_TOOLS_UNAVAILABLE') {
+            setFfmpegUnavailable(true)
+          }
           outcome.failed.push({ path, message: errorMessage(error) })
         }
       }
@@ -89,6 +95,14 @@ export function LibraryPage() {
         >
           {notice}
         </p>
+      ) : null}
+      {ffmpegUnavailable ? (
+        <FfmpegRetry
+          onReady={() => {
+            setFfmpegUnavailable(false)
+            setNotice('Video and camera support is ready. Try importing again.')
+          }}
+        />
       ) : null}
 
       {sources.isPending ? <p className="text-muted-foreground">Loading your library…</p> : null}
