@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-12: Reopen recognition setup](2026-12-12-reopen-setup.md)
+
 - [2026-12-09: Recognition outcome reporting tool](2026-12-09-recognition-report-tool.md)
 
 - [2026-12-10: Search preview investigation](2026-12-10-search-preview-investigation.md)

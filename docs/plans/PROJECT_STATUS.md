@@ -1,6 +1,6 @@
 # Project status
 
-**Installed setup:** A recognition-mode CORS fix is in review; an installed-profile retest remains open. [Details](../implementations/2026-12-12-recognition-mode-cors.md).
+**Installed setup:** The recognition-mode CORS fix and save confirmation are merged; Setup is accessible from main navigation. The confirmation and navigation still need installed-shell verification. [Details](../implementations/2026-12-12-recognition-mode-cors.md), [navigation](../implementations/2026-12-12-reopen-setup.md).
 
 **Recognition reporting:** A local diagnostic counts outcomes separately; calibration remains unvalidated. [Details](../implementations/2026-12-09-recognition-report-tool.md).
 

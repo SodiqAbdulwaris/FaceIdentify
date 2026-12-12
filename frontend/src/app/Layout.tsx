@@ -36,6 +36,9 @@ export function Layout() {
           <NavLink to="/cameras" className={link}>
             Cameras
           </NavLink>
+          <NavLink to="/setup" className={link}>
+            Setup
+          </NavLink>
         </nav>
         <CameraOn />
         <span

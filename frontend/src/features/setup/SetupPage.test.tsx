@@ -55,6 +55,24 @@ beforeEach(() => {
 })
 
 describe('first-run setup', () => {
+  it('can be reopened from the main navigation after setup is complete', async () => {
+    const user = userEvent.setup()
+    renderApp('/library', [
+      {
+        path: '/api/v1/sources',
+        respond: { items: [], page: { next_cursor: null, has_more: false } },
+      },
+      { path: MODELS, respond: models(true) },
+      { path: MODE, respond: modeState('ASSISTED') },
+      { path: '/readiness', respond: readiness() },
+    ])
+
+    await user.click(screen.getByRole('link', { name: 'Setup' }))
+
+    expect(await screen.findByRole('heading', { name: 'Set up recognition' })).toBeInTheDocument()
+    expect(await screen.findByText('Current choice: Assisted.')).toBeInTheDocument()
+  })
+
   it('shows where the library is kept and saves another folder for the next start', async () => {
     const user = userEvent.setup()
     chooseLibrary.mockResolvedValueOnce('D:\\Pictures\\FaceIdentify')
