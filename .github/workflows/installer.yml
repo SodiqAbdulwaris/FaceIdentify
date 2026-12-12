@@ -156,7 +156,7 @@ jobs:
             & $control -NoProfile -NonInteractive -Command $controlCommand
             if ($LASTEXITCODE -ne 0) { throw 'the firewall positive control could not connect' }
             for ($index = 0; $index -lt $rules.Count; $index++) {
-              New-NetFirewallRule -Name $rules[$index] -Direction Outbound -Action Block -Profile Any -Program $programs[$index] | Out-Null
+              New-NetFirewallRule -Name $rules[$index] -DisplayName $rules[$index] -Direction Outbound -Action Block -Profile Any -Program $programs[$index] | Out-Null
               $effective = Get-NetFirewallRule -Name $rules[$index] -PolicyStore ActiveStore
               $filter = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $effective
               if ($effective.Enabled -ne 'True' -or $effective.Action -ne 'Block' -or $effective.Direction -ne 'Outbound' -or $filter.Program -ine $programs[$index]) { throw 'a program block is absent from the effective firewall policy' }
