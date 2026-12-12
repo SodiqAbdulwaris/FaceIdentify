@@ -5,6 +5,7 @@ import ctypes
 import json
 import logging
 import os
+import re
 import secrets
 import struct
 import subprocess
@@ -162,16 +163,19 @@ class BackendBridge:
 
     async def request(
         self,
-        method: Literal["GET", "POST"],
+        method: Literal["GET", "POST", "PUT"],
         path: str,
         *,
         body: dict[str, Any] | None = None,
+        params: dict[str, str] | None = None,
         timeout: float = 30,
     ) -> Any:
         await self._connect()
         assert self._client is not None
         try:
-            response = await self._client.request(method, path, json=body, timeout=timeout)
+            response = await self._client.request(
+                method, path, json=body, params=params, timeout=timeout
+            )
         except httpx.HTTPError:
             raise RuntimeError("FaceIdentify test backend is unavailable") from None
         if response.is_error or response.is_redirect:
@@ -216,13 +220,16 @@ def synthetic_png() -> bytes:
 
 
 bridge = BackendBridge()
+shown_assisted: dict[str, Any] | None = None
 
 
 @asynccontextmanager
 async def lifespan(_server: MCPServer[Any]):
+    global shown_assisted
     try:
         yield {}
     finally:
+        shown_assisted = None
         await bridge.close()
 
 
@@ -288,6 +295,74 @@ async def model_download_progress() -> dict[str, Any]:
     return {"phase": phase, "received_bytes": received, "total_bytes": total}
 
 
+def assisted_option(state: Any) -> dict[str, Any]:
+    """Accept only the known abstain-only policy and a bounded version string."""
+    if not isinstance(state, dict) or not isinstance(state.get("options"), list):
+        raise RuntimeError("Invalid recognition mode response")
+    options = [
+        item
+        for item in state["options"]
+        if isinstance(item, dict) and item.get("mode") == "ASSISTED"
+    ]
+    if len(options) != 1 or not isinstance(options[0].get("policy"), dict):
+        raise RuntimeError("Invalid Assisted recognition policy")
+    policy = options[0]["policy"]
+    fixed = {
+        "schema_version": 1,
+        "min_detection_score": 0.5,
+        "new_identity_ceiling": -1.0,
+        "match_threshold": 2.0,
+        "margin": 2.0,
+    }
+    version = policy.get("version")
+    if (
+        set(policy) != set(fixed) | {"version"}
+        or any(
+            type(policy[key]) not in (int, float) or policy[key] != value
+            for key, value in fixed.items()
+        )
+        or type(policy["schema_version"]) is not int
+        or not isinstance(version, str)
+        or re.fullmatch(r"[A-Za-z0-9._-]{1,128}", version) is None
+    ):
+        raise RuntimeError("Invalid Assisted recognition policy")
+    return {**fixed, "version": version}
+
+
+@server.tool(annotations=READ_ONLY)
+async def assisted_policy() -> dict[str, Any]:
+    """Show the scratch backend's Assisted abstain-only policy before choosing it."""
+    global shown_assisted
+    shown_assisted = None
+    state = await bridge.request("GET", "/api/v1/runtime/recognition-mode")
+    policy = assisted_option(state)
+    mode = state.get("mode")
+    if mode not in ("NONE", "ASSISTED", "AUTOMATIC", "CUSTOM"):
+        raise RuntimeError("Invalid recognition mode response")
+    shown_assisted = policy
+    return {"mode": mode, "assisted_policy": dict(policy)}
+
+
+@server.tool(annotations=WRITE)
+async def choose_assisted(
+    shown_version: str = Field(min_length=1, max_length=128),
+) -> dict[str, str]:
+    """Choose the Assisted policy previously shown in this scratch session."""
+    if shown_assisted is None or shown_assisted["version"] != shown_version:
+        raise ValueError("Show the Assisted policy before choosing its version")
+    state = await bridge.request("GET", "/api/v1/runtime/recognition-mode")
+    if assisted_option(state) != shown_assisted or state.get("mode") not in ("NONE", "ASSISTED"):
+        raise RuntimeError("Recognition policy changed or is not available for scratch setup")
+    result = await bridge.request(
+        "PUT",
+        "/api/v1/runtime/recognition-mode",
+        body={"mode": "ASSISTED", "shown_version": shown_version},
+    )
+    if result.get("mode") != "ASSISTED" or assisted_option(result) != shown_assisted:
+        raise RuntimeError("Assisted recognition setup did not complete")
+    return {"mode": "ASSISTED"}
+
+
 @server.tool(annotations=WRITE)
 async def import_synthetic_image() -> dict[str, Any]:
     """Import an image generated in the scratch session, without accessing user media."""
@@ -309,15 +384,31 @@ async def process_source(source_id: UUID) -> dict[str, Any]:
 @server.tool(annotations=READ_ONLY)
 async def list_sources(cursor: str | None = Field(default=None, max_length=512)) -> dict[str, Any]:
     """List scratch source IDs and states without names or paths."""
-    # No cursor is needed while the harness creates no imports.
-    if cursor is not None:
-        raise ValueError("Pagination is not supported by this scratch harness")
-    result = await bridge.request("GET", "/api/v1/sources")
+    if cursor is not None and re.fullmatch(r"[A-Za-z0-9_-]{1,512}", cursor) is None:
+        raise ValueError("Invalid source cursor")
+    result = await bridge.request(
+        "GET", "/api/v1/sources", params={"cursor": cursor} if cursor is not None else None
+    )
+    page = result.get("page")
+    if not isinstance(page, dict) or type(page.get("has_more")) is not bool:
+        raise RuntimeError("Invalid source page")
+    next_cursor = page.get("next_cursor")
+    if (
+        page["has_more"]
+        and (
+            not isinstance(next_cursor, str)
+            or re.fullmatch(r"[A-Za-z0-9_-]{1,512}", next_cursor) is None
+        )
+        or not page["has_more"]
+        and next_cursor is not None
+    ):
+        raise RuntimeError("Invalid source page")
     return {
         "items": [
             {key: item.get(key) for key in ("id", "type", "availability", "processing_status")}
             for item in result.get("items", [])
-        ]
+        ],
+        "page": {"next_cursor": next_cursor, "has_more": page["has_more"]},
     }
 
 
