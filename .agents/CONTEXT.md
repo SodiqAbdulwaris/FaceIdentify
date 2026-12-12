@@ -13,6 +13,8 @@ progress; they cannot attach to the running desktop or inspect its UI. Review fo
 material issues after fixes; the extracted backend downloaded models and processed a generated
 image in a fresh boxed scratch session. Installer and visual checks remain open. See
 [`2026-12-12-sandbox-test-mcp.md`](../docs/implementations/2026-12-12-sandbox-test-mcp.md).
+Later Codex readiness calls and a standalone relay reconnect failed; diagnose repeatability before
+relying on the registered MCP.
 
 **2026-12-12 model progress:** the owner approved a transient model-download
 progress endpoint. The implementation and its verification are recorded in
