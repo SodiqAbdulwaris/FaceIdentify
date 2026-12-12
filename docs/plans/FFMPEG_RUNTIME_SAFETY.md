@@ -187,5 +187,6 @@ not an independent signature. See [the implementation record](../implementations
 The merged-main installer rebuilt locally. Its staged backend accepted the existing supported models
 through offline import and produced face representations on DirectML and CPU without reported
 fallback in scratch roots. This is not a scratch-profile NSIS lifecycle check or recognition
-calibration; optional model download and isolated upgrade, uninstall and retention checks remain
-open. [Section 1 verification](../implementations/2026-12-12-ffmpeg-section1-verification.md).
+calibration. With the owner's scratch-only acceptance of the research terms, the staged backend
+also downloaded and verified the supported models. The isolated install, upgrade, uninstall and
+retention checks remain open. [Section 1 verification](../implementations/2026-12-12-ffmpeg-section1-verification.md).
