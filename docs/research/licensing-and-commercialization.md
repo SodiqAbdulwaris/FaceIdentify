@@ -82,6 +82,14 @@ of that training data must be checked before anyone relies on it.
 | `av` (PyAV) 19.0.2 Windows wheel, **evaluated and rejected** (2026-11-09) | wheel metadata `BSD-3-Clause` for PyAV's own code; **bundles `libx264` and `libx265`** (section 4.1) | evaluated only, in a scratch environment outside the repository, never a dependency | fails D2 (no GPL components); section 4.1 |
 | FFmpeg 9.0.2 LGPL shared build for Windows (BtbN `ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-shared-9.0.zip` of the month-end release `autobuild-2026-10-31-12-59`, re-pinned 2026-11-10 from the `-48-gd4070a14ce` build first read; `ffmpeg.exe` and `ffprobe.exe` run as subprocesses) | LGPL-3.0-or-later (its `LICENSE.txt`; `--enable-version3`, no `--enable-gpl`, no `--enable-nonfree`), read 2026-11-09 and again for the re-pinned build 2026-11-10 | **used by M6 video** (step 3: import and probe; confirmed 2026-11-10, section 4.1); M7 cameras planned; a review of the libraries linked in it is still owed (section 4.1) | the third-party libraries linked inside it are not individually read; section 4.1 |
 
+> **Decision 2026-12-11:** The owner approved correcting the generated FFmpeg notice after the
+> previous generator labelled this pinned build `LGPL-2.1-or-later`. The verified cached archive's
+> `LICENSE.txt` contains LGPL version 3, its `ffmpeg -version` reports `--enable-version3` without
+> `--enable-gpl` or `--enable-nonfree`, and `ffmpeg -L` states version 3 or later. The generator
+> identifies this build as `LGPL-3.0-or-later`. The [FFmpeg licence guide](https://github.com/FFmpeg/FFmpeg/blob/master/LICENSE.md)
+> explains the version option. Linked-library and distribution obligations still need their own
+> review before sharing an installer; this correction does not establish release compliance.
+
 > **Decision 2026-10-15:** (owner; `.agents/CONTEXT.md` Known conflicts 32) `onnxruntime-windowsml` 1.30.0 is the shipped Windows build and a dependency (rows above); `onnxruntime-directml` stays evaluated only. The `DirectML.dll` terms were read (row above); CUDA is developer-only and never shipped, so the NVIDIA libraries are not part of a release (blocker 4).
 
 ### 4.1 Video: PyAV and FFmpeg (D2, read 2026-11-09)
