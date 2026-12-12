@@ -15,7 +15,8 @@ offline import, optional model download, and face representation checks on Direc
 scratch roots. A manual hosted-runner synthetic bundled-video probe passed with active outbound
 program rules and an equivalent positive/block/positive control; PR #308 merged after independent
 review and exact-head CI. The installed test-profile setup later reported models installed after an earlier pending download
-and backend error; the owner reported the error persisted and Assisted did not work. Its cause remains unexplained. Download progress is a requested follow-up. The owner accepted the research terms for scratch-only model tests;
+and backend error; the owner reported Assisted did not work. A local preflight confirmed that CORS
+omits `PUT`; a fix and installed-app retest are pending. Download progress is a requested follow-up. The owner accepted the research terms for scratch-only model tests;
 see [verification](../docs/implementations/2026-12-12-ffmpeg-section1-verification.md) and
 [section sequence](../docs/plans/CONTINUATION_SECTIONS.md). The pre-rebase stash remains as a backup.
 The FFmpeg distribution licence and other release obligations remain open.
