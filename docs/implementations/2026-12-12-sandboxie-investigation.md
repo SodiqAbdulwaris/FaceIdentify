@@ -1,7 +1,7 @@
 # Sandboxie isolated payload investigation
 
 - **Date:** 2026-12-12
-- **Status:** partial; installer and visible shell still need verification.
+- **Status:** partial; installer lifecycle and the latest build still need verification.
 
 ## What was checked
 
@@ -21,8 +21,10 @@ Its backend imported the supported models from an existing local directory into 
 library, completed synthetic-image processing, and generated face representations from locally
 available test images using DirectML on an NVIDIA RTX 4070 Laptop GPU and forced CPU, both without
 reported fallback. The extracted desktop shell and backend processes started in the box; the shell
-was responsive and the backend returned an authentication challenge on loopback. Visible shell
-rendering, the installer workflow, and later merged UI changes were not established by this check.
+was responsive and the backend returned an authentication challenge on loopback. Initially no app
+window appeared; after directing WebView2 data to a separate boxed scratch directory while retaining
+the default app-data block, the owner-authorized computer-use check observed the library page render
+with live updates. The installer workflow and later merged UI changes were not established by this check.
 
 No photographs, model weights, biometric results, indexes or databases were sent or committed.
 The check is functional inference evidence, not calibration or recognition accuracy evidence.
