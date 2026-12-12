@@ -7,8 +7,8 @@ verification remains open, and recognition remains uncalibrated.
 
 **Continuation order:** Section 1 remains in progress; report at its boundary before any handoff.
 An installed-profile recognition-mode request failed because CORS omitted `PUT`; the owner reports
-a candidate fix saved Assisted. A success confirmation was added afterward; follow-up review,
-exact-head CI and an installed-app confirmation retest remain open.
+a candidate fix saved Assisted. The fix and subsequent confirmation passed independent review and
+exact-head CI and merged as PR #311. The installed-app confirmation retest remains open.
 [Details](../docs/implementations/2026-12-12-recognition-mode-cors.md).
 [PR #299](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/299) merged after independent
 review and exact-head CI, including the 100% backend coverage gate. Bundled and app-local pinned

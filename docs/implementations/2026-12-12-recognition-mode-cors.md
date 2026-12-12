@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Milestone:** section 1 installed-app verification; API contract 5.9
-- **Status:** in review; installed-app retest pending.
+- **Status:** merged as PR #311 after independent review and exact-head CI; installed-app confirmation retest pending.
 
 ## What changed and why
 
@@ -24,5 +24,5 @@ recognition-mode tests passed (19 tests), and Ruff lint and format checks passed
 Python files. The test also checks that an unapproved origin is refused and the actual `PUT` still
 requires the launch token. The owner reported that Assisted saved successfully with a rebuilt candidate installer in the
 isolated profile. The confirmation message was added afterward and its setup tests passed (14 tests),
-as did frontend typecheck and lint. Independent follow-up review, exact-head CI and an installed
-retest of the confirmation remain required. Recognition remains uncalibrated.
+as did frontend typecheck and lint. Follow-up review and exact-head CI passed before merge. An installed
+retest of the confirmation remains required. Recognition remains uncalibrated.
