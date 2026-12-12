@@ -189,4 +189,6 @@ through offline import and produced face representations on DirectML and CPU wit
 fallback in scratch roots. This is not a scratch-profile NSIS lifecycle check or recognition
 calibration. With the owner's scratch-only acceptance of the research terms, the staged backend
 also downloaded and verified the supported models. The isolated install, upgrade, uninstall and
-retention checks remain open. [Section 1 verification](../implementations/2026-12-12-ffmpeg-section1-verification.md).
+retention checks remain open. A proposed isolated Windows-runner synthetic same-version update and
+uninstall-retention check requires review and CI; it is not a cross-version or real-GPU check.
+[Section 1 verification](../implementations/2026-12-12-ffmpeg-section1-verification.md).
