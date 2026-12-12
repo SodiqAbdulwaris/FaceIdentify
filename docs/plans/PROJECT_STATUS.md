@@ -1,5 +1,7 @@
 # Project status
 
+**Installed setup:** A recognition-mode CORS fix is in review; an installed-profile retest remains open. [Details](../implementations/2026-12-12-recognition-mode-cors.md).
+
 **Recognition reporting:** A local diagnostic counts outcomes separately; calibration remains unvalidated. [Details](../implementations/2026-12-09-recognition-report-tool.md).
 
 **Search face tiles:** Picture and camera searches support opt-in in-memory crops; synthetic tests passed and the owner confirmed both display correctly. [Details](../implementations/2026-12-10-search-preview-investigation.md).
