@@ -139,19 +139,40 @@ jobs:
           $clip = Join-Path $env:RUNNER_TEMP 'faceidentify-offline-synthetic.mp4'
           & $ffmpeg -v error -f lavfi -i 'testsrc=size=160x120:rate=10:duration=1' -pix_fmt yuv420p -c:v mpeg4 $clip
           if ($LASTEXITCODE -ne 0) { throw 'could not create the synthetic video' }
-          if (@(Get-NetFirewallProfile | Where-Object { -not $_.Enabled }).Count -ne 0) { throw 'firewall profiles must be enabled for the offline check' }
+          $profiles = @(Get-NetFirewallProfile -PolicyStore ActiveStore)
+          if ($profiles.Count -ne 3 -or @($profiles | Where-Object { $_.Enabled -ne 'True' -or $_.AllowLocalFirewallRules -ne 'True' -or $_.DisabledInterfaceAliases }).Count -ne 0) { throw 'effective firewall profiles must enable and apply local rules on all interfaces' }
           $prefix = "faceidentify-offline-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          $rules = @("$prefix-backend", "$prefix-ffmpeg", "$prefix-ffprobe")
+          $control = (Resolve-Path -LiteralPath (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe')).Path
+          $programs = @($backend, $ffmpeg, $ffprobe, $control)
+          $rules = @("$prefix-backend", "$prefix-ffmpeg", "$prefix-ffprobe", "$prefix-control")
+          $address = Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1 -ExpandProperty IPAddress
+          if (-not $address) { throw 'no non-loopback address for the firewall control' }
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Parse($address), 0)
+          $listener.Start()
           try {
-            New-NetFirewallRule -Name $rules[0] -Direction Outbound -Action Block -Profile Any -Program $backend | Out-Null
-            New-NetFirewallRule -Name $rules[1] -Direction Outbound -Action Block -Profile Any -Program $ffmpeg | Out-Null
-            New-NetFirewallRule -Name $rules[2] -Direction Outbound -Action Block -Profile Any -Program $ffprobe | Out-Null
+            $env:FI_CONTROL_ADDRESS = $address
+            $env:FI_CONTROL_PORT = [string]$listener.LocalEndpoint.Port
+            $controlCommand = '$c = [System.Net.Sockets.TcpClient]::new(); try { $t = $c.ConnectAsync($env:FI_CONTROL_ADDRESS, [int]$env:FI_CONTROL_PORT); if ($t.Wait(3000) -and $c.Connected) { exit 0 }; exit 1 } catch { exit 1 } finally { $c.Dispose() }'
+            & $control -NoProfile -NonInteractive -Command $controlCommand
+            if ($LASTEXITCODE -ne 0) { throw 'the firewall positive control could not connect' }
+            for ($index = 0; $index -lt $rules.Count; $index++) {
+              New-NetFirewallRule -Name $rules[$index] -Direction Outbound -Action Block -Profile Any -Program $programs[$index] | Out-Null
+              $effective = Get-NetFirewallRule -Name $rules[$index] -PolicyStore ActiveStore
+              $filter = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $effective
+              if ($effective.Enabled -ne 'True' -or $effective.Action -ne 'Block' -or $effective.Direction -ne 'Outbound' -or $filter.Program -ine $programs[$index]) { throw 'a program block is absent from the effective firewall policy' }
+            }
+            & $control -NoProfile -NonInteractive -Command $controlCommand
+            if ($LASTEXITCODE -eq 0) { throw 'the firewall negative control was not blocked' }
             $probe = & $backend --probe-video $clip
             if ($LASTEXITCODE -ne 0) { throw 'the bundled offline video probe failed' }
             $facts = ($probe | Out-String | ConvertFrom-Json)
             if ($facts.frames -lt 1) { throw 'the bundled offline video probe produced no frames' }
             if ($facts.ffmpeg -ne (Resolve-Path -LiteralPath $ffmpeg).Path) { throw 'the video probe did not use the bundled FFmpeg' }
+            Remove-NetFirewallRule -Name $rules[3]
+            & $control -NoProfile -NonInteractive -Command $controlCommand
+            if ($LASTEXITCODE -ne 0) { throw 'the firewall control did not reconnect after removing its rule' }
           } finally {
+            $listener.Stop()
             foreach ($rule in $rules) {
               if (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue) { Remove-NetFirewallRule -Name $rule }
             }
