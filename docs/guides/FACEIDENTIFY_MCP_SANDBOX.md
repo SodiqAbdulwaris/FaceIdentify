@@ -24,7 +24,8 @@ it starts, so this is not a pre-execution isolation guarantee. Do not use this a
 Sessions are retained, not automatically deleted.
 
 The tools read readiness and model status, download the supported models after explicit acceptance
-of their noncommercial research terms, report download progress, import a generated image, and
+of their noncommercial research terms, report download progress, show and select the Assisted
+recognition policy after explicit confirmation, import a generated image, and
 queue or inspect scratch processing. They do not expose arbitrary photo paths, face confirmation,
 folder scanning, automatic backfill, or desktop UI control. A cloud-connected client may transmit
 anything it receives; use only a client and data consistent with the owner's privacy instructions.

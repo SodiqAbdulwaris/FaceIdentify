@@ -162,6 +162,8 @@ async def test_stdio_lists_only_supported_scratch_tools() -> None:
                 "model_status",
                 "download_models",
                 "model_download_progress",
+                "assisted_policy",
+                "choose_assisted",
                 "import_synthetic_image",
                 "process_source",
                 "list_sources",
@@ -266,6 +268,125 @@ async def test_progress_can_be_read_during_download(monkeypatch: pytest.MonkeyPa
     finally:
         finish.set()
     assert await task == {"installed": True}
+    await bridge.close()
+
+
+def assisted_state(mode: str = "NONE", version: str = "test-version") -> dict:
+    return {
+        "mode": mode,
+        "options": [
+            {
+                "mode": "ASSISTED",
+                "description": "PRIVATE",
+                "policy": {
+                    "schema_version": 1,
+                    "version": version,
+                    "min_detection_score": 0.5,
+                    "new_identity_ceiling": -1.0,
+                    "match_threshold": 2.0,
+                    "margin": 2.0,
+                },
+            }
+        ],
+    }
+
+
+@pytest.mark.asyncio
+async def test_assisted_setup_shows_policy_and_uses_its_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = []
+
+    async def reply(request: httpx.Request) -> httpx.Response:
+        calls.append((request.method, request.url.path))
+        if request.method == "PUT":
+            assert json.loads(request.content) == {"mode": "ASSISTED", "shown_version": "v1"}
+            return httpx.Response(200, json=assisted_state("ASSISTED", "v1"))
+        return httpx.Response(200, json=assisted_state(version="v1"))
+
+    bridge = server.BackendBridge()
+    bridge._client = httpx.AsyncClient(
+        base_url="http://127.0.0.1:1234", transport=httpx.MockTransport(reply)
+    )
+    monkeypatch.setattr(server, "bridge", bridge)
+    monkeypatch.setattr(server, "shown_assisted", None)
+    with pytest.raises(ValueError, match="Show the Assisted policy"):
+        await server.choose_assisted("v1")
+    shown = await server.assisted_policy()
+    assert shown["mode"] == "NONE"
+    assert shown["assisted_policy"]["version"] == "v1"
+    assert "PRIVATE" not in json.dumps(shown)
+    with pytest.raises(ValueError, match="Show the Assisted policy"):
+        await server.choose_assisted("wrong")
+    assert await server.choose_assisted("v1") == {"mode": "ASSISTED"}
+    assert calls == [
+        ("GET", "/api/v1/runtime/recognition-mode"),
+        ("GET", "/api/v1/runtime/recognition-mode"),
+        ("PUT", "/api/v1/runtime/recognition-mode"),
+    ]
+    await bridge.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["version", "mode", "policy"])
+async def test_assisted_setup_refuses_changed_or_custom_policy(
+    change: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeBridge:
+        async def request(self, method: str, path: str, **kwargs: object) -> dict:
+            assert method == "GET"
+            state = assisted_state(
+                "CUSTOM" if change == "mode" else "NONE", "changed" if change == "version" else "v1"
+            )
+            if change == "policy":
+                state["options"][0]["policy"]["match_threshold"] = 0.45
+            return state
+
+    monkeypatch.setattr(server, "bridge", FakeBridge())
+    monkeypatch.setattr(
+        server, "shown_assisted", server.assisted_option(assisted_state(version="v1"))
+    )
+    with pytest.raises(RuntimeError):
+        await server.choose_assisted("v1")
+
+
+@pytest.mark.asyncio
+async def test_list_sources_preserves_bounded_page_cursor(monkeypatch: pytest.MonkeyPatch) -> None:
+    requests = []
+
+    async def reply(request: httpx.Request) -> httpx.Response:
+        requests.append(request.url.params.get("cursor"))
+        if len(requests) == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "items": [{"id": "id1", "display_name": "PRIVATE"}],
+                    "page": {"has_more": True, "next_cursor": "abc_123-xy"},
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "items": [{"id": "id2", "display_name": "PRIVATE"}],
+                "page": {"has_more": False, "next_cursor": None},
+            },
+        )
+
+    bridge = server.BackendBridge()
+    bridge._client = httpx.AsyncClient(
+        base_url="http://127.0.0.1:1234", transport=httpx.MockTransport(reply)
+    )
+    monkeypatch.setattr(server, "bridge", bridge)
+    first = await server.list_sources(None)
+    assert first["page"] == {"has_more": True, "next_cursor": "abc_123-xy"}
+    second = await server.list_sources(first["page"]["next_cursor"])
+    assert second["page"] == {"has_more": False, "next_cursor": None}
+    assert [item["id"] for item in first["items"] + second["items"]] == ["id1", "id2"]
+    assert "PRIVATE" not in json.dumps([first, second])
+    assert requests == [None, "abc_123-xy"]
+    with pytest.raises(ValueError, match="Invalid source cursor"):
+        await server.list_sources("bad/?cursor")
     await bridge.close()
 
 
