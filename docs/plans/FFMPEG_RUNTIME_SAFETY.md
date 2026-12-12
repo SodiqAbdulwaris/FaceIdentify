@@ -177,28 +177,16 @@ task with a cross-process lifetime protocol; do not remove active generations or
 3. Update the implementation record and status, report progress and risks, and let the owner decide
    whether to hand off at the section boundary. #299c remains a separately scheduled follow-up.
 
-## Current status — 2026-12-11
+## Current status — 2026-12-12
 
-PR #299 is draft. The locally rebased branch has uncommitted generation, resolver, downloader,
-packaging and test changes; the pre-rebase stash is retained. Synthetic tests and a scratch check of
-the cached pinned archive support parts of the implementation, but do not establish safe loader
-behavior, complete extraction protections, a working installer or independent review. The published
-PR head is older than the local branch and its backend coverage check failed. No outstanding
-acceptance criterion becomes complete by revising this plan.
+PR #299 merged to main at `1416f32f` after independent review and a fresh follow-up on the
+review fixes. All exact-head checks passed, including the full Windows backend 100% coverage gate
+and the synthetic scratch installer job. The narrowed threat model excludes a hostile same-user
+process; system-tool opt-in remains deferred. The publisher checksum corroborates the archive pin,
+not an independent signature. See [the implementation record](../implementations/2026-12-10-system-ffmpeg.md).
 
-The generation publisher is committed locally; resolver and installer integration remains
-uncommitted. The uncommitted installer now has a 3,600-second network deadline and partial streamed ZIP bounds.
-The ten selected pinned files total 155,528,675 bytes; the largest is 91,810,816 bytes. The current
-limits are 128 MiB per selected file and 224 MiB total. Focused installer/generation/pin branch
-coverage is 100%; that is not the full backend coverage gate. Bounded repair and staging retries,
-safe local resolution and loader use, full archive threat tests and packaging remain open. Initial
-Windows state-root locality checks are tested. The uncommitted resolver now rejects external
-overrides and no longer selects legacy manifest-based runtime paths; full review is still needed.
-
-Uncommitted integration now claims the persistent two-attempt budget on download and resets it on
-successful use of the current generation; an owner-approved retry endpoint and button are under test.
-Guarded loader integration and the retry flow remain under verification, so do not claim completed
-app recovery.
-
-On 2026-12-12, the build publisher's release checksum file was checked and matches the recorded
-archive pin. It is publisher corroboration, not an independent signature.
+The merged-main installer rebuilt locally. Its staged backend accepted the existing supported models
+through offline import and produced face representations on DirectML and CPU without reported
+fallback in scratch roots. This is not a scratch-profile NSIS lifecycle check or recognition
+calibration; optional model download and isolated upgrade, uninstall and retention checks remain
+open. [Section 1 verification](../implementations/2026-12-12-ffmpeg-section1-verification.md).

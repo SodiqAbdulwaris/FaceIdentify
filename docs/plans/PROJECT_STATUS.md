@@ -7,7 +7,7 @@
 **Calibration readiness:** A local audit counts usable explicit corrections without certifying calibration. [Details](../implementations/2026-12-09-calibration-readiness-tool.md).
 
 **Pairwise diagnostics:** A local pair report is diagnostic only and cannot validate calibration. [Details](../implementations/2026-12-09-pairwise-diagnostic.md).
-**FFmpeg:** Bundled and managed runtime fallback is under development; safe replacement and packaging remain unresolved. Explicit system selection is deferred. Camera lag remains deferred. [Details](../implementations/2026-12-10-system-ffmpeg.md); [safety plan](FFMPEG_RUNTIME_SAFETY.md).
+**FFmpeg:** Bundled and pinned app-local generations with bounded repair are on main after independent review and exact-head CI. Explicit system selection is deferred. Merged-build real-model checks passed on DirectML and CPU in scratch roots; isolated installer lifecycle checks remain open. Camera lag remains deferred. [Details](../implementations/2026-12-10-system-ffmpeg.md); [safety plan](FFMPEG_RUNTIME_SAFETY.md).
 
 **Camera faces:** A branch adds camera-face placement and crop display, with review fixes for sighting time and deletion. [Details](../implementations/2026-12-07-camera-faces-branch-audit.md).
 
