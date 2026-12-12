@@ -59,7 +59,8 @@ their own models and policy are installed; this is separate from a closed transp
 transport failure was not reproduced or explained. Review also found that a stopped backend leaves
 the existing session unavailable. The error now directs the operator to restart the MCP client;
 requests are not replayed and the previous scratch files remain. A new client creates a new session.
-The updated synthetic suite passed 29 tests. Its first run failed because an existing peer-owner
+The updated synthetic suite passed 30 tests, including a real stdio client receiving the sanitized
+restart guidance. Its first run failed because an existing peer-owner
 test expected the previous exception type; that assertion was updated to the new safe tool error,
 while retaining the check that a foreign peer receives no token.
 
