@@ -113,7 +113,11 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "the update exited with $($process.ExitCode)" }
           if (-not (Test-Path (Join-Path $env:FACEIDENTIFY_INSTALLED 'faceidentify.exe'))) { throw 'the application is missing after update' }
           if (-not (Test-Path -LiteralPath $restoredFile)) { throw 'the update did not restore its bundled file' }
-          $candidateExe = 'desktop/src-tauri/target/release/faceidentify.exe'
+          $payloadDirectory = Join-Path $env:RUNNER_TEMP 'faceidentify-candidate-shell'
+          $sevenZip = Join-Path $env:ProgramFiles '7-Zip/7z.exe'
+          & $sevenZip e $installer 'faceidentify.exe' "-o$payloadDirectory" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'could not inspect the candidate installer payload' }
+          $candidateExe = Join-Path $payloadDirectory 'faceidentify.exe'
           $installedExe = Join-Path $env:FACEIDENTIFY_INSTALLED 'faceidentify.exe'
           if ((Get-FileHash -LiteralPath $candidateExe).Hash -ne (Get-FileHash -LiteralPath $installedExe).Hash) { throw 'the installed executable does not match the candidate build' }
           $candidateBackend = 'build/dist/faceidentify-backend/faceidentify-backend.exe'

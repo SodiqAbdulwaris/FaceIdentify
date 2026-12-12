@@ -463,3 +463,7 @@ listing on the first real installer build, before any release.
 ## Setup download client (2026-12-11)
 
 HTTPX 0.28.1 is promoted from the development group into runtime dependencies to provide cancellable, bounded HTTPS downloads. Its installed package metadata declares BSD-3-Clause. Normal recognition and local model import remain offline; the packaged third-party notices inventory must include its runtime dependencies.
+
+## Installer CI archive inspection (2026-12-12)
+
+The Windows runner uses its preinstalled [7-Zip](https://www.7-zip.org/) command-line tool to inspect a generated NSIS installer during the synthetic revision-upgrade test. It is a CI tool, not bundled with FaceIdentify. The publisher describes most code as GNU LGPL, with some BSD 3-clause parts and an unRAR restriction; review the actual tool licence and distribution obligations if it is ever redistributed.
