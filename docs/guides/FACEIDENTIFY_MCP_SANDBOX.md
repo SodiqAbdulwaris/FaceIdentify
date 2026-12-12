@@ -1,0 +1,36 @@
+# Sandbox test MCP
+
+This testing-only MCP starts its own packaged backend in a named Sandboxie box. It does not
+attach to an existing desktop, control its window, or verify the visual interface. Every connection
+creates a new scratch library and state; it never opens the running desktop's library. Keep its
+results and all model files local. Sandboxie may permit host read-through: this tool does not
+establish comprehensive filesystem isolation.
+
+Install the separate MCP environment with `uv sync --project tools/faceidentify_mcp`. Configure a
+local stdio client to run that environment's Python with `tools/faceidentify_mcp/relay.py` as its
+argument, using absolute paths. Set these environment variables in the client configuration:
+
+- `FACEIDENTIFY_SANDBOXIE_START`: absolute path to Sandboxie's `Start.exe`.
+- `FACEIDENTIFY_MCP_SANDBOX`: the box name.
+- `FACEIDENTIFY_MCP_BACKEND`: absolute path to `faceidentify-backend.exe` as seen **inside** the box.
+- `FACEIDENTIFY_MCP_SCRATCH_PARENT`: an existing, dedicated local scratch directory as seen inside
+  the box, separate from any running app's library and state.
+
+The relay binds an exclusive loopback listener and authenticates its boxed peer. It forwards local
+stdio; its secret is per launch and is not placed on the command line. This provides local process
+isolation, not protection against a malicious process running as the same Windows user. The server
+checks box membership before creating a scratch session; the backend child's box is checked after
+it starts, so this is not a pre-execution isolation guarantee. Do not use this as a security boundary.
+Sessions are retained, not automatically deleted.
+
+The tools read readiness and model status, download the supported models after explicit acceptance
+of their noncommercial research terms, report download progress, import a generated image, and
+queue or inspect scratch processing. They do not expose arbitrary photo paths, face confirmation,
+folder scanning, automatic backfill, or desktop UI control. A cloud-connected client may transmit
+anything it receives; use only a client and data consistent with the owner's privacy instructions.
+
+Run the synthetic checks with `uv run --project tools/faceidentify_mcp pytest
+tools/faceidentify_mcp/tests -q`. Sandboxie launcher stdio is not inherited directly: the relay is
+necessary. The synthetic relay handshake and disconnect were checked locally; packaged-backend
+launch, actual model download, inference and the visual progress screen remain unverified until
+recorded otherwise in the implementation entry.
