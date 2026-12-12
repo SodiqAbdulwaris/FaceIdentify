@@ -12,6 +12,9 @@ verification remains open, and recognition remains uncalibrated.
 **Calibration diagnostic:** The restricted Windows audit requires a closed library, absolute local paths without links and no SQLite sidecars. Independent review and exact-head CI passed before merge; filesystem filters and hostile concurrent sidecar changes remain unproven. [Details](../docs/implementations/2026-12-09-calibration-readiness-tool.md).
 
 **Continuation order:** Section 1 remains in progress; report at its boundary before any handoff.
+A Sandboxie experiment passed scoped synthetic isolation checks and generated face representations
+on DirectML and CPU with the extracted packaged backend. The sandboxed installer exited with code 2;
+visible shell and installer lifecycle remain unverified. [Details](../docs/implementations/2026-12-12-sandboxie-investigation.md).
 An installed-profile recognition-mode request failed because CORS omitted `PUT`; the owner reports
 a candidate fix saved Assisted. The fix and subsequent confirmation passed independent review and
 exact-head CI and merged as PR #311. The installed-app confirmation retest remains open.
