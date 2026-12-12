@@ -158,6 +158,43 @@ async def test_errors_do_not_disclose_backend_messages() -> None:
     await bridge.close()
 
 
+@pytest.mark.asyncio
+async def test_failed_mutation_is_not_replayed_or_switched_to_a_new_session() -> None:
+    calls = []
+
+    def unavailable(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        raise httpx.ConnectError("private backend detail", request=request)
+
+    bridge = server.BackendBridge()
+    client = httpx.AsyncClient(
+        base_url="http://127.0.0.1:1234", transport=httpx.MockTransport(unavailable)
+    )
+    bridge._client = client
+    with pytest.raises(server.ToolError, match="Restart the MCP client") as error:
+        await bridge.request("POST", "/api/v1/sources/example/process")
+    assert "private backend detail" not in str(error.value)
+    assert len(calls) == 1
+    assert bridge._client is client
+    await bridge.close()
+
+
+@pytest.mark.asyncio
+async def test_mcp_tool_reports_safe_restart_guidance(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unavailable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("private backend detail", request=request)
+
+    bridge = server.BackendBridge()
+    bridge._client = httpx.AsyncClient(
+        base_url="http://127.0.0.1:1234", transport=httpx.MockTransport(unavailable)
+    )
+    monkeypatch.setattr(server, "bridge", bridge)
+    with pytest.raises(server.ToolError, match="Restart the MCP client") as error:
+        await server.server.call_tool("readiness", {})
+    assert "private backend detail" not in str(error.value)
+    await bridge.close()
+
+
 def test_generated_image_has_a_png_signature() -> None:
     assert server.synthetic_png().startswith(b"\x89PNG\r\n\x1a\n")
 
@@ -326,7 +363,7 @@ async def test_tcp_owner_verified_on_each_connection_and_foreign_peer_gets_no_to
         assert b"Bearer SYNTHETIC" in received[0]
         # Simulate the same port being rebound by a different process.
         monkeypatch.setattr(server, "tcp_peer_pid", lambda _socket: child.pid + 1)
-        with pytest.raises(RuntimeError, match="unavailable"):
+        with pytest.raises(server.ToolError, match="unavailable"):
             await bridge.request("GET", "/readiness")
         await asyncio.wait_for(done.wait(), timeout=2)
         assert received[1] == b""

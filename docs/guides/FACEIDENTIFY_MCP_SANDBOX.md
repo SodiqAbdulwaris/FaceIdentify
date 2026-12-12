@@ -23,6 +23,10 @@ checks box membership before creating a scratch session; the backend child's box
 it starts, so this is not a pre-execution isolation guarantee. Do not use this as a security boundary.
 Sessions are retained, not automatically deleted.
 
+If the owned backend exits or the connection fails, the MCP does not replay the request or switch
+libraries. Restart the MCP client to begin a new scratch session; the previous session files remain
+in place. Restarting does not recover an in-flight request or reuse the prior session's models.
+
 Before sending the backend capability on each new connection, the adapter verifies the peer's
 Windows TCP owner against its still-live child. This uses the pinned HTTPX/httpcore pool integration;
 if verification is unavailable, it fails closed. A local test in `FaceIdentifyTest` exercised

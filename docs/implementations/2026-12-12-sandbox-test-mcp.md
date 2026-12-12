@@ -53,6 +53,16 @@ calls returned a generic error. A later standalone reconnect also failed during 
 The cause is not yet established. Treat the integration as unreliable until those failures are
 diagnosed and fixed; the earlier success does not establish repeatability.
 
+On 2026-12-13, a fresh Codex session made six successful readiness calls and an independent local
+client made twelve calls over one connection. Empty scratch roots normally report `DEGRADED` until
+their own models and policy are installed; this is separate from a closed transport. The previous
+transport failure was not reproduced or explained. Review also found that a stopped backend leaves
+the existing session unavailable. The error now directs the operator to restart the MCP client;
+requests are not replayed and the previous scratch files remain. A new client creates a new session.
+The updated synthetic suite passed 29 tests. Its first run failed because an existing peer-owner
+test expected the previous exception type; that assertion was updated to the new safe tool error,
+while retaining the check that a foreign peer receives no token.
+
 ## Open issues / follow-ups
 
 The backend's box membership is checked after process creation. The box has default read-through;
