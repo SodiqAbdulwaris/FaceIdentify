@@ -233,6 +233,36 @@
         "title": "DownloadModelsRequest",
         "type": "object"
       },
+      "DownloadProgress": {
+        "properties": {
+          "phase": {
+            "enum": [
+              "idle",
+              "downloading",
+              "verifying_installing",
+              "completed",
+              "failed"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "received_bytes": {
+            "title": "Received Bytes",
+            "type": "integer"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "phase",
+          "received_bytes",
+          "total_bytes"
+        ],
+        "title": "DownloadProgress",
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -4568,6 +4598,37 @@
           }
         },
         "summary": "Download",
+        "tags": [
+          "runtime"
+        ]
+      }
+    },
+    "/api/v1/runtime/models/download/progress": {
+      "get": {
+        "operationId": "download_progress",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadProgress"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Download Progress",
         "tags": [
           "runtime"
         ]

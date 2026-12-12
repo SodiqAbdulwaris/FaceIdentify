@@ -472,6 +472,13 @@ download, integrity and installation failures use a non-sensitive error and do n
 existing package. Redirects must remain HTTPS. No photographs, embeddings or library contents
 are sent in the request. A separate open model import is not implied by this contract.
 
+> **Decision 2026-12-12 (owner):** `GET /api/v1/runtime/models/download/progress` reports
+> transient, authenticated download status: `phase` is `idle`, `downloading`,
+> `verifying_installing`, `completed` or `failed`; `received_bytes` counts archive bytes received,
+> and `total_bytes` is the pinned archive size. Verification and installation are indeterminate.
+> Status resets on backend restart; it contains no paths or raw error details. The existing POST,
+> consent, security limits and installation contract remain unchanged. A retry starts a new status.
+
 ```http
 GET  /api/v1/runtime/models
 POST /api/v1/runtime/models/install

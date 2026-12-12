@@ -7,7 +7,7 @@ import io
 import json
 import threading
 import zipfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -93,6 +93,46 @@ async def test_download_requires_confirmation_before_network(
     monkeypatch.setattr(model_download, "_client", forbidden)
     for body in ({}, {"accept_research_terms": False}, {"accept_research_terms": 1}):
         assert (await api.client.post(f"{MODELS}/download", json=body)).status_code == 422
+
+
+async def test_download_progress_tracks_transfer_failure_and_retry(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    progress_url = f"{MODELS}/download/progress"
+    assert (await api.client.get(progress_url)).json()["phase"] == "idle"
+    received = asyncio.Event()
+    release = asyncio.Event()
+
+    class PausedBody(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            yield b"a" * 65536
+            received.set()
+            await release.wait()
+
+    monkeypatch.setattr(model_download, "SIZE", 100000)
+    fake_download(monkeypatch, lambda _: httpx.Response(200, stream=PausedBody()))
+    request = asyncio.create_task(
+        api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    )
+    await asyncio.wait_for(received.wait(), 5)
+    assert (await api.client.get(progress_url)).json() == {
+        "phase": "downloading",
+        "received_bytes": 65536,
+        "total_bytes": 100000,
+    }
+    release.set()
+    error(await request, 400, "MODEL_DOWNLOAD_FAILED")
+    assert (await api.client.get(progress_url)).json()["phase"] == "failed"
+
+    received.clear()
+    release.clear()
+    retry = asyncio.create_task(
+        api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    )
+    await asyncio.wait_for(received.wait(), 5)
+    assert (await api.client.get(progress_url)).json()["received_bytes"] == 65536
+    release.set()
+    error(await retry, 400, "MODEL_DOWNLOAD_FAILED")
 
 
 async def test_confirmed_download_verifies_and_installs_synthetic_models(
@@ -245,7 +285,7 @@ async def test_shutdown_drains_installation_even_after_client_disconnect(
     closing = asyncio.Event()
     prepared: list[bool] = []
 
-    async def fetch(path: Path) -> None:
+    async def fetch(path: Path, progress: Callable[[int], None]) -> None:
         path.write_bytes(b"synthetic")
 
     def install(*args: object, **kwargs: object) -> Any:
@@ -258,6 +298,7 @@ async def test_shutdown_drains_installation_even_after_client_disconnect(
     store: Any = SimpleNamespace(root=tmp_path / "runtime" / "packages")
     request = asyncio.create_task(manager.start(store, lambda: prepared.append(True)))
     assert await asyncio.to_thread(entered.wait, 5)
+    assert manager.phase == "verifying_installing"
     request.cancel()
     with pytest.raises(asyncio.CancelledError):
         await request
@@ -273,6 +314,7 @@ async def test_shutdown_drains_installation_even_after_client_disconnect(
     release.set()
     await asyncio.wait_for(closed, 5)
     assert prepared == [True]
+    assert str(manager.phase) == "completed"
 
 
 async def test_backend_keeps_library_open_until_model_install_finishes(
@@ -282,7 +324,7 @@ async def test_backend_keeps_library_open_until_model_install_finishes(
     release = threading.Event()
     stopping = asyncio.Event()
 
-    async def fetch(path: Path) -> None:
+    async def fetch(path: Path, progress: Callable[[int], None]) -> None:
         path.write_bytes(b"synthetic")
 
     def install(*args: object, **kwargs: object) -> Any:

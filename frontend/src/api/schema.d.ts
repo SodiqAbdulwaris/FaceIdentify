@@ -674,6 +674,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/runtime/models/download/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Progress */
+        get: operations["download_progress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/runtime/models/install": {
         parameters: {
             query?: never;
@@ -1174,6 +1191,18 @@ export interface components {
              * @constant
              */
             accept_research_terms: true;
+        };
+        /** DownloadProgress */
+        DownloadProgress: {
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "idle" | "downloading" | "verifying_installing" | "completed" | "failed";
+            /** Received Bytes */
+            received_bytes: number;
+            /** Total Bytes */
+            total_bytes: number;
         };
         /** ErrorBody */
         ErrorBody: {
@@ -3283,6 +3312,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelsState"];
+                };
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    download_progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadProgress"];
                 };
             };
             /** @description The one error shape. */

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { keys } from '@/api/keys'
 import type { ModeOption } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
@@ -78,6 +78,12 @@ function ModelsStep() {
   const { endpoints } = useBackend()
   const queryClient = useQueryClient()
   const models = useQuery({ queryKey: keys.models, queryFn: endpoints.models })
+  const progress = useQuery({
+    queryKey: ['model-download-progress'],
+    queryFn: endpoints.modelDownloadProgress,
+    refetchInterval: 2000,
+    retry: false,
+  })
   const [path, setPath] = useState('')
   const [accepted, setAccepted] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
@@ -95,6 +101,14 @@ function ModelsStep() {
       await queryClient.invalidateQueries({ queryKey: keys.readiness })
     },
   })
+  const phase = progress.data?.phase
+  const downloading = phase === 'downloading' || phase === 'verifying_installing'
+  useEffect(() => {
+    if (phase === 'completed') {
+      void queryClient.invalidateQueries({ queryKey: keys.models })
+      void queryClient.invalidateQueries({ queryKey: keys.readiness })
+    }
+  }, [phase, queryClient])
 
   async function choose(kind: 'zip' | 'folder') {
     setDialogError(null)
@@ -153,12 +167,35 @@ function ModelsStep() {
           </label>
           <div>
             <Button
-              disabled={!accepted || download.isPending || install.isPending}
+              disabled={!accepted || download.isPending || downloading || install.isPending}
               onClick={() => download.mutate()}
             >
-              {download.isPending ? 'Downloading and verifying…' : 'Download models'}
+              {download.isPending || downloading ? 'Downloading models…' : 'Download models'}
             </Button>
           </div>
+          {phase === 'downloading' && progress.data ? (
+            <div>
+              <label htmlFor="model-download-progress">Downloading model archive</label>
+              <progress
+                id="model-download-progress"
+                value={progress.data.received_bytes}
+                max={progress.data.total_bytes}
+              />
+              <p>
+                {megabytes(progress.data.received_bytes)} of {megabytes(progress.data.total_bytes)}{' '}
+                downloaded
+              </p>
+            </div>
+          ) : null}
+          {phase === 'verifying_installing' ? (
+            <p role="status">Verifying and installing models…</p>
+          ) : null}
+          {phase === 'failed' && !download.isError ? (
+            <p role="alert">The model download did not finish. You can try again.</p>
+          ) : null}
+          {progress.isError && download.isPending ? (
+            <p role="status">Progress is unavailable; the download may still be running.</p>
+          ) : null}
           {download.isError ? <p role="alert">{errorMessage(download.error)}</p> : null}
           <label className="flex flex-col gap-1">
             <span>The downloaded zip, or the folder you unpacked it into</span>
@@ -180,7 +217,9 @@ function ModelsStep() {
               </>
             ) : null}
             <Button
-              disabled={path.trim() === '' || install.isPending || download.isPending}
+              disabled={
+                path.trim() === '' || install.isPending || download.isPending || downloading
+              }
               onClick={() => install.mutate()}
             >
               {install.isPending ? 'Installing…' : 'Install the models'}

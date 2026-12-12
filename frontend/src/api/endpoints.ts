@@ -3,6 +3,7 @@
 import type { ApiClient } from './client'
 import type {
   DeletionPending,
+  DownloadProgress,
   ForgetPending,
   IdentitySummary,
   ImportRequest,
@@ -34,6 +35,7 @@ export const endpoints = (api: ApiClient) => ({
   installModels: (path: string) => api.post<ModelsState>(`${V1}/runtime/models/install`, { path }),
   downloadModels: () =>
     api.post<ModelsState>(`${V1}/runtime/models/download`, { accept_research_terms: true }),
+  modelDownloadProgress: () => api.get<DownloadProgress>(`${V1}/runtime/models/download/progress`),
   retryFfmpeg: () => api.post<{ available: boolean }>(`${V1}/runtime/ffmpeg/retry`),
   recognitionMode: () => api.get<ModeState>(`${V1}/runtime/recognition-mode`),
   chooseRecognitionMode: (mode: string, shownVersion: string) =>

@@ -17,7 +17,7 @@ from backend.api.dependencies import Library, get_backend
 from backend.api.errors import ApiError
 from backend.api.library_profile import LibraryProfile
 from backend.api.startup import Backend
-from backend.app.runtime import model_install
+from backend.app.runtime import model_download, model_install
 from backend.app.runtime.model_download import ModelDownloadError
 from backend.app.runtime.model_install import ModelSourceError, install_models
 from backend.app.runtime.package_store import PackageExistsError, PackageInstallError
@@ -61,6 +61,12 @@ class DownloadModelsRequest(BaseModel):
         return value
 
 
+class DownloadProgress(BaseModel):
+    phase: Literal["idle", "downloading", "verifying_installing", "completed", "failed"]
+    received_bytes: int
+    total_bytes: int
+
+
 def _state(library: Library) -> ModelsState:
     return ModelsState(
         package_key=model_install.PACKAGE_KEY,
@@ -101,6 +107,16 @@ async def download(
             400, "MODEL_DOWNLOAD_FAILED", "The models could not be downloaded and verified."
         ) from None
     return _state(library)
+
+
+@router.get("/download/progress")
+async def download_progress(backend: Annotated[Backend, Depends(get_backend)]) -> DownloadProgress:
+    progress = backend.model_downloads
+    return DownloadProgress(
+        phase=progress.phase,
+        received_bytes=progress.received_bytes,
+        total_bytes=model_download.SIZE,
+    )
 
 
 @router.post("/install", status_code=201)

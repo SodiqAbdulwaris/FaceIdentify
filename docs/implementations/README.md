@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-12: Model download progress](2026-12-12-model-download-progress.md)
+
 - [2026-12-12: Reopen recognition setup](2026-12-12-reopen-setup.md)
 
 - [2026-12-09: Recognition outcome reporting tool](2026-12-09-recognition-report-tool.md)
