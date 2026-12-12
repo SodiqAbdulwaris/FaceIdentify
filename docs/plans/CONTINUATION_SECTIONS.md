@@ -30,9 +30,9 @@ unfinished work has been verified.
 ## 4. Review experience and accessibility
 
 - Begin UI changes with Penpot wireframes; simplify Review, bulk selection and conflict inbox.
-- Model download progress is in progress: byte counts and a separate verification/install stage
-  are described in [the implementation entry](../implementations/2026-12-12-model-download-progress.md).
-  Independent review, CI and installed-app verification remain open.
+- Model download progress provides byte counts and a separate verification/install stage
+  ([entry](../implementations/2026-12-12-model-download-progress.md)). CI is tracked on the PR;
+  installed-app verification remains open.
 - Check keyboard access and accessibility, preserving correction and review workflows.
 - Recheck search and camera-search thumbnails against the current application.
 

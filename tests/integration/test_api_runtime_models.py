@@ -220,7 +220,7 @@ async def test_shutdown_waits_for_cancelled_local_import(
     assert api.backend.library is None
 
 
-async def test_cancelled_import_worker_propagates_cancellation(
+async def test_cancelled_import_worker_returns_internal_error(
     api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def cancelled(*args: object, **kwargs: object) -> None:
