@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-12: Sandbox test MCP](2026-12-12-sandbox-test-mcp.md)
+
 - [2026-12-12: Model download progress](2026-12-12-model-download-progress.md)
 
 - [2026-12-12: Reopen recognition setup](2026-12-12-reopen-setup.md)
