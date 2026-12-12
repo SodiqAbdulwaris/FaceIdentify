@@ -9,9 +9,10 @@
 Added a separate scratch-only MCP and a local stdio relay for a named Sandboxie box. The relay
 authenticates a loopback peer and verifies the connecting process's box; the MCP creates fresh
 library and state directories and starts its own packaged backend. It exposes model status and
-explicitly confirmed research-model download and progress, generated-image import, processing
-and limited status queries. It cannot attach to the existing desktop or inspect the UI. The older
-uncommitted MCP in the folder-photos worktree and its data remain untouched.
+explicitly confirmed research-model download and progress, Assisted recognition setup,
+generated-image import, processing, paged sources and limited status queries. It cannot attach to
+the existing desktop or inspect the UI. The older uncommitted MCP in the folder-photos worktree and
+its data remain untouched.
 
 ## Why and decisions
 
@@ -23,7 +24,7 @@ contract are made; the standalone backend is a test harness.
 
 ## Verification
 
-`uv run --project tools/faceidentify_mcp pytest tools/faceidentify_mcp/tests -q`: 18 passed.
+`uv run --project tools/faceidentify_mcp pytest tools/faceidentify_mcp/tests -q`: 23 passed.
 Ruff format and lint checks for the MCP passed. A synthetic process in FaceIdentifyTest exchanged
 loopback messages, completed an MCP handshake and listed tools; a separate test observed the boxed
 relay and MCP exit after their host relay was terminated. No packaged backend or private data was
