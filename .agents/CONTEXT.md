@@ -1,5 +1,8 @@
 # Agent context
 
+**2026-12-12 packaged model setup:** A direct packaged-backend real download and local import passed in fresh scratch roots; installed-shell progress, accessibility, error/retry and clean installer lifecycle remain open. [Details](../docs/implementations/2026-12-12-packaged-model-setup-verification.md).
+
+
 **2026-12-12 model progress:** the owner approved a transient model-download
 progress endpoint. The implementation and its verification are recorded in
 [the entry](../docs/implementations/2026-12-12-model-download-progress.md); independent review

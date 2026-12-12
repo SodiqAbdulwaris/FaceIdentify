@@ -1,5 +1,8 @@
 # Project status
 
+**Model setup verification:** Real download and local import passed through the packaged backend in separate scratch roots; installed-shell and clean installer lifecycle remain open. [Details](../implementations/2026-12-12-packaged-model-setup-verification.md).
+
+
 Model download progress is implemented: [implementation and verification](../implementations/2026-12-12-model-download-progress.md); installed-app verification remains open.
 
 **Sandboxie investigation:** Latest extracted packaged backend real-model inference passed on DirectML and CPU; its shell rendered and Setup confirmation passed in a dedicated sandbox. The installer remains unverified. [Details](../implementations/2026-12-12-sandboxie-investigation.md).
