@@ -61,6 +61,15 @@ jobs:
       - run: uv run ruff check .
       - run: uv run mypy
 
+  sandbox-mcp-tests:
+    name: Sandbox MCP synthetic tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --project tools/faceidentify_mcp --locked
+      - run: uv run --project tools/faceidentify_mcp pytest tools/faceidentify_mcp/tests -q
+
   backend-tests:
     name: Backend fast tests (CI-002, CI-003, CI-005)
     # The product is Windows-only; SQLite file locking and native USearch wheels differ there.
