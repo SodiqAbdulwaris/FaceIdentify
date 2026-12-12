@@ -10,8 +10,8 @@ offline and produced face representations on DirectML and CPU without reported f
 scratch roots. This is not recognition calibration. An isolated Windows-runner synthetic update
 and retention test passed between two source revisions with the same version number; exact-head
 review and CI remain merge gates. Real-library lifecycle and version-number upgrade checks, plus
-installed-app real-model/GPU verification, remain open. A synthetic bundled-video probe with
-outbound firewall rules is in review for the hosted Windows runner. The staged optional model
+installed-app real-model/GPU verification, remain open. A manual hosted-runner synthetic bundled-video probe passed with active outbound program rules
+and an equivalent positive/block/positive control; exact-head review and CI remain merge gates. The staged optional model
 download passed after the owner accepted the research terms for a scratch-only test;
 see [verification](../docs/implementations/2026-12-12-ffmpeg-section1-verification.md) and
 [section sequence](../docs/plans/CONTINUATION_SECTIONS.md). The pre-rebase stash remains as a backup.
