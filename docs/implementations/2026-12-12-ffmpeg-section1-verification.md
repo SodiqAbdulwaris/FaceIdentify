@@ -84,8 +84,8 @@ separate backend-reachability error below the recognition setting. The owner lat
 the download had not completed. A later locally inspected screenshot of the test profile reported that the face models are installed. Another screenshot showed an empty `Documents/FaceIdentify/models` folder; that is not the default runtime package location and does not establish the download temporary state.
 A later setup screenshot showed the test library inside the S.A Documents profile. The owner reported
 the backend-reachability error persisted and Assisted did not work; the backend rejects the mode
-request preflight because `PUT` is absent from the CORS method list. A separate LibraryLockedError
-cleared after the owner closed the other instance and reopened the app. The CORS fix and installed
+request preflight because `PUT` is absent from the CORS method list. The owner reported a separate LibraryLockedError
+cleared after closing the other instance and reopening the app. The CORS fix and installed
 retest remain pending. The owner requested
 visible download progress as later work; see the continuation sections. The
 screenshot and all model files remain local.
