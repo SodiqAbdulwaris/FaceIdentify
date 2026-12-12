@@ -1,18 +1,17 @@
 # Agent context
-**Calibration diagnostic:** The restricted Windows audit requires a closed library, absolute local paths without links and no SQLite sidecars. Independent review found no material code issue in this scope; filesystem filters and hostile concurrent sidecar changes remain unproven. Exact-head CI and final review are required. [Details](../docs/implementations/2026-12-09-calibration-readiness-tool.md).
+**Calibration diagnostic:** The restricted Windows audit requires a closed library, absolute local paths without links and no SQLite sidecars. Independent review and exact-head CI passed before merge; filesystem filters and hostile concurrent sidecar changes remain unproven. [Details](../docs/implementations/2026-12-09-calibration-readiness-tool.md).
 
 **Continuation order:** Section 1 remains in progress; report at its boundary before any handoff.
-See [the section sequence](../docs/plans/CONTINUATION_SECTIONS.md) and
-[FFmpeg safety plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md). PR #299 remains draft: the
-local implementation now resolves bundled or pinned app-local generations, retains verified files
-through execution, controls the loader environment, bounds repairs and offers the owner-approved
-Retry action. System-tool opt-in remains deferred. The cached archive and publisher checksum agree;
-the FFmpeg notice was corrected with owner approval. Linked-library distribution obligations remain
-open. Real Windows synthetic capture survived publication in another process and a planted DLL test
-passed; these do not establish protection against a hostile same-user process. The local installer build and staged synthetic smoke check succeeded. Independent review found
-recovery and archive issues; fixes are in progress and need fresh review and exact-head CI. Full
-coverage and installed-app verification remain required. The named pre-rebase stash is
-retained as a backup. [Implementation record](../docs/implementations/2026-12-10-system-ffmpeg.md).
+[PR #299](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/299) merged after independent
+review and exact-head CI, including the 100% backend coverage gate. Bundled and app-local pinned
+FFmpeg generations, bounded recovery and Retry are on main; system-tool opt-in remains deferred.
+The merged-main installer built locally, and its staged backend imported the supported models
+offline and produced face representations on DirectML and CPU without reported fallback, using
+scratch roots. This is not an installed-app lifecycle test or recognition calibration. Isolated
+installation, upgrade, uninstall and data-retention checks and optional model download remain open;
+see [verification](../docs/implementations/2026-12-12-ffmpeg-section1-verification.md) and
+[section sequence](../docs/plans/CONTINUATION_SECTIONS.md). The pre-rebase stash remains as a backup.
+The FFmpeg distribution licence and other release obligations remain open.
 
 **Recognition reporting:** A local diagnostic separates search and attachment outcomes; it cannot establish calibration. [Details](../docs/implementations/2026-12-09-recognition-report-tool.md).
 

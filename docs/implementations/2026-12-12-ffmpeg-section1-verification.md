@@ -1,0 +1,27 @@
+# FFmpeg and installer verification after PR #299
+
+- **Date:** 2026-12-12
+- **Status:** section 1 in progress; no handoff yet.
+- **Merged source:** `1416f32f65ed9aa0d83966561540f94fb80d278a`.
+
+PR #299 merged after an independent read-only review, fixes for malformed pointers, staging
+sharing violations and duplicate ZIP entries, and an independent follow-up review with no material
+findings. All exact-head CI checks passed, including Windows backend tests with 100% branch coverage
+and the synthetic installer job. System-tool opt-in remains deferred.
+
+A release NSIS installer built from merged main locally. Its SHA-256 is
+`35d073ca51d1ba8fcd0425aa9c6c8f0580f09ad1460ca24df0ffeb33d79ff191`.
+The preceding reviewed-source staged check passed synthetic image processing and video frame
+decoding. This does not establish real-model behavior in an installed shell.
+
+The merged build's staged frozen backend used a new scratch library and local state. The supported
+models were imported through the production offline-install endpoint. Real-model processing of a
+synthetic image completed on DirectML and CPU, and processing locally available test images produced
+face representations on each provider without reported fallback. Images, weights, biometric results
+and scratch database remain local. This is a functional inference check, not an accuracy or
+calibration measurement; recognition remains uncalibrated.
+
+The isolated-profile NSIS install, upgrade, uninstall and data-retention checks remain open. The
+optional download requires explicit acceptance of the non-commercial research terms and remains
+open. The FFmpeg linked-library licence and release distribution review also remain open. The
+pre-rebase backup stash and worktrees with ignored files are retained.
