@@ -75,3 +75,13 @@ not NSIS installation, the desktop shell, recognition accuracy, or a version-num
 PR #308 subsequently merged after independent review and all exact-head checks; its separate
 [manual installer run](https://github.com/SodiqAbdulwaris/FaceIdentify/actions/runs/48966982759)
 passed the same scoped synthetic video and data-retention checks on the final head.
+
+## Installed-profile setup observation
+
+The owner installed and opened the application in two Windows accounts, including the separate
+S.A test profile. A locally inspected setup screenshot showed the model download pending and a
+separate backend-reachability error below the recognition setting. The owner later reported that
+the download had not completed and that the default download temporary folder was empty. The
+actual library and state paths and the outcome remain to be checked; no cause has been established.
+The owner requested visible download progress as later work; see the continuation sections. The
+screenshot and all model files remain local.
