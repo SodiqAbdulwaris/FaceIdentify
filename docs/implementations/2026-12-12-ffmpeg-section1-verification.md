@@ -81,7 +81,7 @@ passed the same scoped synthetic video and data-retention checks on the final he
 The owner installed and opened the application in two Windows accounts, including the separate
 S.A test profile. A locally inspected setup screenshot showed the model download pending and a
 separate backend-reachability error below the recognition setting. The owner later reported that
-the download had not completed and that the default download temporary folder was empty. A later locally inspected screenshot of the test profile reported that the face models are installed.
+the download had not completed. A later locally inspected screenshot of the test profile reported that the face models are installed. Another screenshot showed an empty `Documents/FaceIdentify/models` folder; that is not the runtime package location and does not establish the download temporary state.
 The user described the library as under Documents, but the precise library and state paths remain
 to be checked. No cause has been established for the earlier backend error. The owner requested
 visible download progress as later work; see the continuation sections. The
