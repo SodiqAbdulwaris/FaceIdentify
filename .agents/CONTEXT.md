@@ -14,9 +14,8 @@ and installed-app real-model/GPU verification remain open. The extracted NSIS ba
 offline import, optional model download, and face representation checks on DirectML and CPU in
 scratch roots. A manual hosted-runner synthetic bundled-video probe passed with active outbound
 program rules and an equivalent positive/block/positive control; PR #308 merged after independent
-review and exact-head CI. The owner reports an installed test-profile model download remained
-pending with a backend error; its cause and final outcome are unverified. Download progress is a
-requested follow-up. The owner accepted the research terms for scratch-only model tests;
+review and exact-head CI. The installed test-profile setup later reported models installed after an earlier pending download
+and backend error; that error remains unexplained. Download progress is a requested follow-up. The owner accepted the research terms for scratch-only model tests;
 see [verification](../docs/implementations/2026-12-12-ffmpeg-section1-verification.md) and
 [section sequence](../docs/plans/CONTINUATION_SECTIONS.md). The pre-rebase stash remains as a backup.
 The FFmpeg distribution licence and other release obligations remain open.
