@@ -44,8 +44,9 @@ visual screen, actual installer, recognition accuracy or comprehensive sandbox i
 media, model files, biometric results or databases were sent to the PR.
 
 The first local full backend run had 4,030 passes, 76 failures and 30 errors; visible errors involved
-the absent pinned FFmpeg test setup. A rerun using a separately copied and hash-verified pinned
-generation is in progress. Exact-head CI remains the authoritative CI result.
+the absent pinned FFmpeg test setup. A rerun was started with a separately copied and hash-verified
+pinned generation; its result is tracked in [PR #315](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/315).
+Exact-head CI remains the authoritative CI result.
 
 ## Open issues / follow-ups
 
