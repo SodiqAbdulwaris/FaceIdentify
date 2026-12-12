@@ -197,6 +197,9 @@ describe('first-run setup', () => {
       mode: 'AUTOMATIC',
       shown_version: 'buffalo-l-verified-match-v1',
     })
+    expect(await screen.findByText('Recognition mode saved: Automatic.')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /Assisted/ }))
+    expect(screen.queryByText('Recognition mode saved: Automatic.')).not.toBeInTheDocument()
   })
 
   it('names the current choice, and reports a policy the owner made without offering to change it', async () => {
@@ -224,6 +227,7 @@ describe('first-run setup', () => {
     await user.click(await screen.findByRole('button', { name: 'Use Assisted recognition' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('did not write')
+    expect(screen.queryByText(/Recognition mode saved/)).not.toBeInTheDocument()
   })
 
   it('reports what the backend found, with the card line filling in after the first picture', async () => {
