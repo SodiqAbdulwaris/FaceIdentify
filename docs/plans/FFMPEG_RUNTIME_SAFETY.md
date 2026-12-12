@@ -40,13 +40,11 @@ its own network requests.
 
 First address the published head's backend coverage failure: identify its uncovered behavior, retain
 the 100% gate and add meaningful coverage or verify that the revised implementation replaces that
-behavior. The old result does not establish coverage for the current uncommitted code; run the full
-gate on the final candidate before merge.
+behavior. The old result did not establish coverage for the revised code; the final candidate passed the
+full gate before merge.
 
-Keep the pre-rebase stash, staged, unstaged and untracked work, and dirty worktrees. The local rebase
-onto main has not been pushed; recheck live main and PR heads before pushing. Sort the in-progress
-work into the delivery units without discarding it. Record any new applicable spec conflict and
-follow the repository's conflict rules.
+The pre-rebase stash remains as a backup, and dirty worktrees must be preserved. The rebased branch
+was pushed, reviewed and merged. Record any new applicable spec conflict and follow the repository's conflict rules.
 
 ### 2. Core generations, integrity and recovery
 
@@ -125,7 +123,8 @@ and tests together. Never derive trusted pins from the adjacent runtime manifest
 **#299a merge gate:** adapt the manual installer, CI and Tauri resource mapping to the selected
 generation without replacing a shared live directory. Test generated configuration and failure
 cleanup, then run applicable existing installer build and CI checks, including any scratch-install
-checks they require. The current generated map has synthetic tests only. **#299b:** independently
+checks they require. The generated map passed its tests and the installer CI scratch check.
+**#299b:** independently
 verify the merged installer's bundled runtime offline in a scratch installation, together with the
 real-model and lifecycle tests; do not use that later work to omit existing #299a checks.
 
