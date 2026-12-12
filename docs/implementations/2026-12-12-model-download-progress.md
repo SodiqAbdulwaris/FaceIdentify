@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Milestone / tracker IDs:** M8 setup
-- **Status:** In progress; review and CI pending.
+- **Status:** Implemented; installed-app verification remains open.
 
 ## What changed and why
 
@@ -16,7 +16,7 @@ remain in place.
 An independent review found premature success after publication and a race between local import
 and download installation. The screen keeps the operation status visible during preparation and
 on failure; a shared lock serializes the full download and local import, including preparation. The
-revised code needs follow-up review and fresh CI.
+revised code received follow-up review.
 The follow-up also found that a failed download could mask a later successful local import;
 successful import now clears that failure after preparation, including when setup is reopened.
 Another follow-up identified transfer/import ordering and temporary-directory cleanup errors;
@@ -39,7 +39,8 @@ also passed separately. A focused coverage run exercised all branches of the two
 modules; its initial worker-cancellation assertion was corrected to match the observed HTTP 500.
 The full local backend run stopped at a missing-device camera test: it reported `AssertionError`
 instead of `CAMERA_DISCONNECTED` in this checkout without the pinned FFmpeg test setup. Full
-checks, follow-up review, CI and an installed application check remain pending.
+checks and an installed application check remain pending. CI results and the final independent
+review are recorded on the PR; green exact-head CI is required before merge.
 
 ## Open issues / follow-ups
 
