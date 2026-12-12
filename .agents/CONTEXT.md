@@ -8,11 +8,13 @@ FFmpeg generations, bounded recovery and Retry are on main; system-tool opt-in r
 The merged-main installer built locally, and its staged backend imported the supported models
 offline and produced face representations on DirectML and CPU without reported fallback, using
 scratch roots. This is not recognition calibration. An isolated Windows-runner synthetic update
-and retention test passed between two source revisions with the same version number; exact-head
-review and CI remain merge gates. Real-library lifecycle and version-number upgrade checks, plus
-installed-app real-model/GPU verification, remain open. A manual hosted-runner synthetic bundled-video probe passed with active outbound program rules
-and an equivalent positive/block/positive control; exact-head review and CI remain merge gates. The staged optional model
-download passed after the owner accepted the research terms for a scratch-only test;
+and retention test passed between two source revisions with the same version number; PR #307
+merged after independent review and exact-head CI. Real-library lifecycle, version-number upgrades,
+and installed-app real-model/GPU verification remain open. The extracted NSIS backend passed local
+offline import, optional model download, and face representation checks on DirectML and CPU in
+scratch roots. A manual hosted-runner synthetic bundled-video probe passed with active outbound
+program rules and an equivalent positive/block/positive control; PR #308 merged after independent
+review and exact-head CI. The owner accepted the research terms for scratch-only model tests;
 see [verification](../docs/implementations/2026-12-12-ffmpeg-section1-verification.md) and
 [section sequence](../docs/plans/CONTINUATION_SECTIONS.md). The pre-rebase stash remains as a backup.
 The FFmpeg distribution licence and other release obligations remain open.

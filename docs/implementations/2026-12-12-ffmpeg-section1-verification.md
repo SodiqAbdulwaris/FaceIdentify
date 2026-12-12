@@ -59,3 +59,19 @@ The follow-up reviewer noted that a pre-existing firewall rule with a generated 
 The next hosted-runner attempt created the rules, but its negative control still connected to the runner's own non-loopback address; the test failed closed and did not establish offline behavior. The proposed control now makes only a HEAD request to the already-approved public FFmpeg source before, during and after the equivalent program block. It runs only on manual workflow dispatch, not per-commit CI, and sends no private data. A local positive HEAD control passed; firewall enforcement and the bundled probe still require independent review and a manual Windows-runner result.
 
 An earlier candidate passed the active-policy checks on a [manual hosted Windows runner](https://github.com/SodiqAbdulwaris/FaceIdentify/actions/runs/48965379917), approved-source HEAD positive/block/positive control, and installed bundled-video probe with the named application rules active. It decoded synthetic frames using the bundled FFmpeg and retained the synthetic data after uninstall. This demonstrates the scoped operation did not require a successful outbound connection under those rules; it does not prove zero attempted connections, directly test every named executable's network behavior, or cover unlisted children. The manual result and all exact-head PR checks remain merge gates.
+
+## Extracted installer payload and local real-model check
+
+The locally built NSIS installer identified above was extracted into a new scratch directory. The
+extracted frozen backend imported the supported models through the offline-install endpoint into a
+new scratch library, completed synthetic image processing, and produced face representations from
+local test images on DirectML (RTX 4070) and CPU without reported fallback. The installer hash
+matched the recorded build; product source files were unchanged between that build and current main,
+though later verification tooling changed. Images, models, scratch databases and results stayed
+local. In a second scratch library, the extracted backend also downloaded and verified the supported
+models after the owner accepted their research terms. This exercises the packaged backend payload,
+not NSIS installation, the desktop shell, recognition accuracy, or a version-number upgrade.
+
+PR #308 subsequently merged after independent review and all exact-head checks; its separate
+[manual installer run](https://github.com/SodiqAbdulwaris/FaceIdentify/actions/runs/48966982759)
+passed the same scoped synthetic video and data-retention checks on the final head.
