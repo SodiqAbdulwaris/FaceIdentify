@@ -52,13 +52,31 @@ jobs:
         run: |
           $installer = (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
           $target = Join-Path $env:RUNNER_TEMP 'faceidentify-installed'
-          $process = Start-Process $installer -ArgumentList '/S', "/D=$target" -Wait -PassThru
+          $process = Start-Process $installer -ArgumentList '/S', "/D=$target" -WindowStyle Hidden -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "the installer exited with $($process.ExitCode)" }
           "FACEIDENTIFY_INSTALLED=$target" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Check the installed build
         shell: pwsh
         run: |
           uv run python packaging/check_installed.py $env:FACEIDENTIFY_INSTALLED | Tee-Object -FilePath installed-check.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare synthetic library and state
+        shell: pwsh
+        run: |
+          $library = Join-Path $env:RUNNER_TEMP 'faceidentify-retention-library'
+          $state = Join-Path $env:LOCALAPPDATA 'FaceIdentify'
+          uv run python packaging/check_installer_retention.py prepare $library $state
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "FACEIDENTIFY_RETENTION_LIBRARY=$library" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "FACEIDENTIFY_RETENTION_STATE=$state" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Reinstall using the in-place update path
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+          $process = Start-Process $installer -ArgumentList '/S', '/UPDATE', "/D=$env:FACEIDENTIFY_INSTALLED" -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "the update exited with $($process.ExitCode)" }
+          if (-not (Test-Path (Join-Path $env:FACEIDENTIFY_INSTALLED 'faceidentify.exe'))) { throw 'the application is missing after update' }
+          uv run python packaging/check_installer_retention.py verify $env:FACEIDENTIFY_RETENTION_LIBRARY $env:FACEIDENTIFY_RETENTION_STATE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -72,6 +90,14 @@ jobs:
         run: |
           $uninstaller = Join-Path $env:FACEIDENTIFY_INSTALLED 'uninstall.exe'
           if (Test-Path $uninstaller) {
-            $process = Start-Process $uninstaller -ArgumentList '/S', "_?=$env:FACEIDENTIFY_INSTALLED" -Wait -PassThru
+            $process = Start-Process $uninstaller -ArgumentList '/S', "_?=$env:FACEIDENTIFY_INSTALLED" -WindowStyle Hidden -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "the uninstaller exited with $($process.ExitCode)" }
+            if (Test-Path (Join-Path $env:FACEIDENTIFY_INSTALLED 'faceidentify.exe')) { throw 'the application remains after uninstall' }
+          } else {
+            throw 'the uninstaller is missing'
           }
+      - name: Check synthetic data after uninstall
+        shell: pwsh
+        run: |
+          uv run python packaging/check_installer_retention.py verify $env:FACEIDENTIFY_RETENTION_LIBRARY $env:FACEIDENTIFY_RETENTION_STATE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
