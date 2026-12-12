@@ -9,8 +9,9 @@ through execution, controls the loader environment, bounds repairs and offers th
 Retry action. System-tool opt-in remains deferred. The cached archive and publisher checksum agree;
 the FFmpeg notice was corrected with owner approval. Linked-library distribution obligations remain
 open. Real Windows synthetic capture survived publication in another process and a planted DLL test
-passed; these do not establish protection against a hostile same-user process. The local installer build succeeded; full coverage, installed-app verification, independent review
-and exact-head CI remain required. The named pre-rebase stash is
+passed; these do not establish protection against a hostile same-user process. The local installer build and staged synthetic smoke check succeeded. Independent review found
+recovery and archive issues; fixes are in progress and need fresh review and exact-head CI. Full
+coverage and installed-app verification remain required. The named pre-rebase stash is
 retained as a backup. [Implementation record](../docs/implementations/2026-12-10-system-ffmpeg.md).
 
 **Recognition reporting:** A local diagnostic separates search and attachment outcomes; it cannot establish calibration. [Details](../docs/implementations/2026-12-09-recognition-report-tool.md).

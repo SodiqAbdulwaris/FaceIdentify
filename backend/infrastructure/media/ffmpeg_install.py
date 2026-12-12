@@ -17,7 +17,11 @@ import anyio
 import httpx
 
 from backend.infrastructure.media import ffmpeg_pins
-from backend.infrastructure.media.ffmpeg_generations import publish_generation, selected_generation
+from backend.infrastructure.media.ffmpeg_generations import (
+    publish_generation,
+    selected_for_replacement,
+    selected_generation,
+)
 from backend.infrastructure.media.ffmpeg_pins import verify_pinned_files
 from backend.infrastructure.media.ffmpeg_recovery import claim_repair
 from backend.infrastructure.storage.library_lock import LibraryLock, LibraryLockedError
@@ -152,7 +156,7 @@ def _install_archive_once(archive_path: Path, state: Path, *, replace: bool = Fa
         raise ValueError("FFmpeg archive checksum does not match the pinned build")
     runtime = state / "runtime"
     runtime.mkdir(parents=True, exist_ok=True)
-    selected = selected_generation(runtime)
+    selected = selected_for_replacement(runtime) if replace else selected_generation(runtime)
     if selected is not None and not replace:
         raise FileExistsError(f"FFmpeg is already installed in {selected}")
     with tempfile.TemporaryDirectory(prefix="ffmpeg.", dir=runtime) as temp:
@@ -160,24 +164,25 @@ def _install_archive_once(archive_path: Path, state: Path, *, replace: bool = Fa
         staging.mkdir()
         try:
             _extract_archive(archive_path, staging)
+            if any(not (staging / name).is_file() for name in KEEP):
+                raise ValueError("FFmpeg archive is missing required files")
+            verify_pinned_files(staging)
+            sums = "".join(
+                f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n"
+                for file in sorted(staging.iterdir())
+            )
+            (staging / MANIFEST).write_text(sums, encoding="utf-8")
         except OSError as error:
             if getattr(error, "winerror", None) in (32, 33):
                 raise _StagingSharingViolation(error) from error
             raise
-        if any(not (staging / name).is_file() for name in KEEP):
-            raise ValueError("FFmpeg archive is missing required files")
-        verify_pinned_files(staging)
-        sums = "".join(
-            f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n"
-            for file in sorted(staging.iterdir())
-        )
-        (staging / MANIFEST).write_text(sums, encoding="utf-8")
         return publish_generation(runtime, staging)
 
 
 def _extract_archive(archive_path: Path, staging: Path) -> None:
     with zipfile.ZipFile(archive_path) as archive:
         seen: set[str] = set()
+        seen_paths: set[str] = set()
         extracted = 0
         for member in archive.infolist():
             path = PurePosixPath(member.filename)
@@ -187,6 +192,10 @@ def _extract_archive(archive_path: Path, staging: Path) -> None:
                 or any(part in (".", "..") or ":" in part for part in path.parts)
             ):
                 raise ValueError("unsafe FFmpeg archive path")
+            normalized = str(path).casefold()
+            if normalized in seen_paths:
+                raise ValueError(f"duplicate FFmpeg archive member: {path}")
+            seen_paths.add(normalized)
             kind = stat.S_IFMT(member.external_attr >> 16) if member.create_system == 3 else 0
             if kind not in (0, stat.S_IFREG, stat.S_IFDIR):
                 raise ValueError("unsafe FFmpeg archive member type")
@@ -218,7 +227,8 @@ def download_and_install(state: Path, *, replace: bool = False) -> Path:
 
 def _download_and_install_locked(state: Path, *, replace: bool = False) -> Path:
     """Caller holds installation_lock while checking and installing the runtime."""
-    target = selected_generation(state / "runtime")
+    runtime = state / "runtime"
+    target = selected_for_replacement(runtime) if replace else selected_generation(runtime)
     if target is not None and not replace:
         return target
     claim_repair(state / "runtime")
