@@ -1,5 +1,8 @@
 # Implementation log
 
+- [2026-12-12: Packaged backend model setup verification](2026-12-12-packaged-model-setup-verification.md)
+
+
 - [2026-12-12: Model download progress](2026-12-12-model-download-progress.md)
 
 - [2026-12-12: Reopen recognition setup](2026-12-12-reopen-setup.md)
