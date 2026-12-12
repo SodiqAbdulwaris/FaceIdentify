@@ -7,8 +7,9 @@
 **Model setup verification:** Real download and local import passed through the packaged backend in separate scratch roots; the extracted shell reopened Setup and confirmed the existing Assisted mode. Installed-shell and clean installer lifecycle remain open. [Details](../implementations/2026-12-12-packaged-model-setup-verification.md).
 
 **Sandbox test MCP (2026-12-12):** A scratch-only backend adapter and local Sandboxie relay are
-under validation. They do not attach to the desktop or verify UI; review and packaged-backend
-checks remain open. [Implementation record](../implementations/2026-12-12-sandbox-test-mcp.md).
+under validation. A boxed extracted backend downloaded models and processed a generated image;
+the adapter does not attach to the desktop or verify UI. Installer and visual checks remain open.
+[Implementation record](../implementations/2026-12-12-sandbox-test-mcp.md).
 
 Model download progress is implemented: [implementation and verification](../implementations/2026-12-12-model-download-progress.md); installed-app verification remains open.
 

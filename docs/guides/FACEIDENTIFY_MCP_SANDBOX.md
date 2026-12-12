@@ -25,8 +25,8 @@ Sessions are retained, not automatically deleted.
 
 Before sending the backend capability on each new connection, the adapter verifies the peer's
 Windows TCP owner against its still-live child. This uses the pinned HTTPX/httpcore pool integration;
-if verification is unavailable, it fails closed. Whether this query works inside the selected box
-must be established by a local test.
+if verification is unavailable, it fails closed. A local test in `FaceIdentifyTest` exercised
+the lookup with the extracted packaged backend; that does not establish portability to other boxes.
 
 The tools read readiness and model status, download the supported models after explicit acceptance
 of their noncommercial research terms, report download progress, show and select the Assisted
@@ -37,6 +37,6 @@ anything it receives; use only a client and data consistent with the owner's pri
 
 Run the synthetic checks with `uv run --project tools/faceidentify_mcp pytest
 tools/faceidentify_mcp/tests -q`. Sandboxie launcher stdio is not inherited directly: the relay is
-necessary. The synthetic relay handshake and disconnect were checked locally; packaged-backend
-launch, actual model download, inference and the visual progress screen remain unverified until
-recorded otherwise in the implementation entry.
+necessary. In `FaceIdentifyTest`, the extracted backend downloaded and installed the supported
+models, reported progress, and completed processing of a generated image in a fresh scratch session.
+The actual installer and visual progress screen remain unverified; see the implementation entry.

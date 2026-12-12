@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-12
 - **Milestone / tracker IDs:** local testing support
-- **Status:** partial; independent review and packaged-backend validation pending
+- **Status:** partial; extracted-backend checks passed, installer and desktop UI remain unverified
 
 ## What changed
 
@@ -31,13 +31,25 @@ relay and MCP exit after their host relay was terminated. No packaged backend or
 used in those probes. The Windows CI workflow also runs the MCP's separate synthetic suite.
 Read-only subagent reviews found missing Assisted setup, incomplete pagination, an unverified
 reconnecting backend peer and an incorrect network-effects annotation; fixes were added, with
-follow-up review pending. A separate read-only Codex CLI review could not inspect the diff because
-its Windows sandbox could not start shell processes. Actual packaged-backend checks remain pending.
+follow-up review finding no additional material issues. A separate read-only Codex CLI review could
+not inspect the diff because its Windows sandbox could not start shell processes.
+
+On 2026-12-12 the relay started the previously recorded latest extracted payload inside
+`FaceIdentifyTest` using newly created scratch roots. A model download reached 288,621,354 bytes,
+reported `verifying_installing` and `completed`, and the model-status tool reported installed. An
+explicit Assisted choice and generated-image import succeeded; its processing run reached
+`COMPLETED`. After disconnect no MCP-owned backend remained, while the previously running host and
+boxed desktop backends were still running. This confirms the tested backend and API path, not a
+visual screen, actual installer, recognition accuracy or comprehensive sandbox isolation. No private
+media, model files, biometric results or databases were sent to the PR.
+
+The first local full backend run had 4,030 passes, 76 failures and 30 errors; visible errors involved
+the absent pinned FFmpeg test setup. A rerun using a separately copied and hash-verified pinned
+generation is in progress. Exact-head CI remains the authoritative CI result.
 
 ## Open issues / follow-ups
 
 The backend's box membership is checked after process creation. The box has default read-through;
 neither this tool nor the probes establish comprehensive isolation. The relay is not a defense
-against a malicious same-user process. Validate startup, shutdown, model download and processing
-with isolated scratch data after independent review. The current desktop cannot be controlled by
-this MCP; model-progress visuals and installer lifecycle remain unverified.
+against a malicious same-user process. The current desktop cannot be controlled by this MCP;
+model-progress visuals and installer lifecycle remain unverified.
