@@ -10,7 +10,7 @@ Recorded independent real-model setup checks of the packaged backend in separate
 
 ## Decisions
 
-The owner accepted the InsightFace pretrained models' non-commercial research terms for scratch testing. The running host and sandbox applications and their libraries were not stopped or modified. No VM was created.
+The owner accepted the InsightFace pretrained models' non-commercial research terms for scratch testing. During the backend checks, the running host and sandbox applications and their libraries were not stopped or modified. No VM was created.
 
 ## Verification
 
@@ -20,6 +20,8 @@ In another fresh scratch library and state, an invalid local import returned 400
 
 A first attempt to run the executable from the sandbox storage was redirected by Sandboxie and did not retain the expected stdout handshake. Two backend processes created by that attempt were identified by PID and their distinct scratch arguments and terminated individually via Sandboxie's process API; the existing host and sandbox app processes were not terminated.
 
+On 2026-12-13, after the owner brought the recovered sandbox shell to the foreground, Setup opened from the navigation and displayed the scratch library, models installed, and current mode Assisted. Its policy-details disclosure showed the Assisted policy; selecting Automatic changed the preview and action label while the current saved mode remained Assisted. Assisted was reselected and saved; the shell displayed “Recognition mode saved: Assisted.” Navigating to Library and back to Setup still showed Assisted. The controls and saved confirmation appeared in the accessibility tree, but no screen reader or keyboard-only navigation was tested. The desktop scratch policy was saved again; no live library was touched.
+
 ## Open issues / follow-ups
 
-These checks exercised the packaged backend directly, not the desktop screen, installer, or a fully isolated Windows machine. Visual progress, screen-reader accessibility, download error and retry in the installed shell, and clean install, upgrade and uninstall remain unverified. The previous sandbox inference results are documented separately. Windows Sandbox was not found as an available executable, and querying its optional-feature state required elevation; no clean Windows environment was established. Scratch model data remains local.
+The download and local-import checks exercised the packaged backend directly. The separate shell check used an extracted payload, not an installed application or a fully isolated Windows machine. Visual progress, screen-reader accessibility, download error and retry in the installed shell, and clean install, upgrade and uninstall remain unverified. The previous sandbox inference results are documented separately. Windows Sandbox was not found as an available executable, and querying its optional-feature state required elevation; no clean Windows environment was established. Scratch model data remains local.

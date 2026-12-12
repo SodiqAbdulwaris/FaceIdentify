@@ -1,6 +1,6 @@
 # Project status
 
-**Model setup verification:** Real download and local import passed through the packaged backend in separate scratch roots; installed-shell and clean installer lifecycle remain open. [Details](../implementations/2026-12-12-packaged-model-setup-verification.md).
+**Model setup verification:** Real download and local import passed through the packaged backend in separate scratch roots; the extracted shell reopened Setup and confirmed the existing Assisted mode. Installed-shell and clean installer lifecycle remain open. [Details](../implementations/2026-12-12-packaged-model-setup-verification.md).
 
 
 Model download progress is implemented: [implementation and verification](../implementations/2026-12-12-model-download-progress.md); installed-app verification remains open.
