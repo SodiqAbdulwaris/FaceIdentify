@@ -47,33 +47,33 @@ jobs:
         with:
           path: build/ffmpeg-download
           key: ffmpeg-e907b01fa4783913151237e37df2a10fa97d99a1598a021bf59d4ae62ffed4c0
+      - name: Check out earlier installer revision
+        uses: actions/checkout@v4
+        with:
+          ref: 5a4c84b2ebcd274c90bd63b770d2b78e9e719166
+          path: baseline-installer
       - name: Build earlier installer revision
         shell: pwsh
+        working-directory: baseline-installer
         run: |
-          $head = (git rev-parse HEAD).Trim()
-          $baseline = '5a4c84b2ebcd274c90bd63b770d2b78e9e719166'
-          if ($head -eq $baseline) { throw 'candidate and earlier revision must differ' }
-          git switch --detach $baseline
-          if ($LASTEXITCODE -ne 0) { throw 'could not check out the earlier revision' }
-          try {
-            uv sync --locked --group build
-            if ($LASTEXITCODE -ne 0) { throw 'earlier Python dependencies failed' }
-            npm ci
-            if ($LASTEXITCODE -ne 0) { throw 'earlier frontend dependencies failed' }
-            npm run tauri build
-            if ($LASTEXITCODE -ne 0) { throw 'earlier installer build failed' }
-            $baselineInstaller = (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
-            $savedInstaller = Join-Path $env:RUNNER_TEMP 'faceidentify-earlier-setup.exe'
-            Copy-Item -LiteralPath $baselineInstaller -Destination $savedInstaller
-            "FACEIDENTIFY_BASELINE_INSTALLER=$savedInstaller" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          } finally {
-            git switch --detach $head
-            if ($LASTEXITCODE -ne 0) { throw 'could not restore the candidate revision' }
+          $cachedArchive = Join-Path $env:GITHUB_WORKSPACE 'build/ffmpeg-download/ffmpeg.zip'
+          if (Test-Path -LiteralPath $cachedArchive) {
+            New-Item -ItemType Directory -Path 'build/ffmpeg-download' -Force | Out-Null
+            Copy-Item -LiteralPath $cachedArchive -Destination 'build/ffmpeg-download/ffmpeg.zip'
           }
           uv sync --locked --group build
-          if ($LASTEXITCODE -ne 0) { throw 'candidate Python dependencies failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'earlier Python dependencies failed' }
           npm ci
-          if ($LASTEXITCODE -ne 0) { throw 'candidate frontend dependencies failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'earlier frontend dependencies failed' }
+          npm run tauri build
+          if ($LASTEXITCODE -ne 0) { throw 'earlier installer build failed' }
+          $baselineInstaller = (Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+          $savedInstaller = Join-Path $env:RUNNER_TEMP 'faceidentify-earlier-setup.exe'
+          Copy-Item -LiteralPath $baselineInstaller -Destination $savedInstaller
+          $baselineBackend = 'build/dist/faceidentify-backend/faceidentify-backend.exe'
+          $baselineHash = (Get-FileHash -LiteralPath $baselineBackend).Hash
+          "FACEIDENTIFY_BASELINE_INSTALLER=$savedInstaller" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "FACEIDENTIFY_BASELINE_BACKEND_HASH=$baselineHash" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Build the installer
         run: npm run tauri build
       - name: Install the earlier revision into a scratch folder
@@ -82,6 +82,8 @@ jobs:
           $target = Join-Path $env:RUNNER_TEMP 'faceidentify-installed'
           $process = Start-Process $env:FACEIDENTIFY_BASELINE_INSTALLER -ArgumentList '/S', "/D=$target" -WindowStyle Hidden -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "the installer exited with $($process.ExitCode)" }
+          $installedBackend = Join-Path $target 'faceidentify-backend/faceidentify-backend.exe'
+          if ((Get-FileHash -LiteralPath $installedBackend).Hash -ne $env:FACEIDENTIFY_BASELINE_BACKEND_HASH) { throw 'the installed baseline backend does not match the earlier build' }
           "FACEIDENTIFY_INSTALLED=$target" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Check the installed build
         shell: pwsh
@@ -111,6 +113,11 @@ jobs:
           $candidateExe = 'desktop/src-tauri/target/release/faceidentify.exe'
           $installedExe = Join-Path $env:FACEIDENTIFY_INSTALLED 'faceidentify.exe'
           if ((Get-FileHash -LiteralPath $candidateExe).Hash -ne (Get-FileHash -LiteralPath $installedExe).Hash) { throw 'the installed executable does not match the candidate build' }
+          $candidateBackend = 'build/dist/faceidentify-backend/faceidentify-backend.exe'
+          $candidateHash = (Get-FileHash -LiteralPath $candidateBackend).Hash
+          $installedBackend = Join-Path $env:FACEIDENTIFY_INSTALLED 'faceidentify-backend/faceidentify-backend.exe'
+          if ($candidateHash -eq $env:FACEIDENTIFY_BASELINE_BACKEND_HASH) { throw 'the two backend builds are indistinguishable' }
+          if ((Get-FileHash -LiteralPath $installedBackend).Hash -ne $candidateHash) { throw 'the installed backend does not match the candidate build' }
           uv run python packaging/check_installer_retention.py verify $env:FACEIDENTIFY_RETENTION_LIBRARY $env:FACEIDENTIFY_RETENTION_STATE
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           uv run python packaging/check_installed.py $env:FACEIDENTIFY_INSTALLED
