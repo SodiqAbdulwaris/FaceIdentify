@@ -225,6 +225,26 @@ describe('first-run setup', () => {
     expect(await screen.findByText('Current choice: Assisted.')).toBeInTheDocument()
   })
 
+  it('selects the saved Automatic mode when reopened and lets the user change it', async () => {
+    const user = userEvent.setup()
+    const { calls } = setup(
+      [{ method: 'PUT', path: MODE, respond: modeState('ASSISTED') }],
+      true,
+      'AUTOMATIC',
+    )
+
+    expect(await screen.findByText('Current choice: Automatic.')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Automatic/ })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Use Automatic recognition' })).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: /Assisted/ }))
+    await user.click(screen.getByRole('button', { name: 'Use Assisted recognition' }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true))
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({
+      mode: 'ASSISTED',
+      shown_version: 'buffalo-l-abstain-only-v1',
+    })
+  })
+
   it('leaves an owner-made policy alone', async () => {
     setup([], true, 'CUSTOM')
 
