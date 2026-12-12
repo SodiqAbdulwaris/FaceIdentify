@@ -1,0 +1,31 @@
+# Model download progress
+
+- **Date:** 2026-12-12
+- **Milestone / tracker IDs:** M8 setup
+- **Status:** In progress; review and CI pending.
+
+## What changed and why
+
+The setup screen observes a transient authenticated status endpoint while the existing download
+request runs. It shows archive bytes received against the pinned size and an indeterminate
+verification and installation stage. The operation remains owned by the backend when the page
+is left, so reopening setup can show the current stage. Failure permits retry, and no paths or
+raw exception details are exposed by progress. Existing download, validation and shutdown rules
+remain in place.
+
+## Decisions
+
+On 2026-12-12 the owner approved the progress endpoint and its transient lifecycle. Progress is
+not a checkpoint and resets when the backend restarts. Hashing of the archive happens while the
+bytes arrive; the following stage includes model verification, publication and preparation.
+
+## Verification
+
+Focused synthetic API and frontend tests exercise transfer, failure, retry and presentation.
+Full checks, independent review, CI and an installed application check remain pending.
+
+## Open issues / follow-ups
+
+Progress polling cannot guarantee visibility while the backend is unreachable; an interrupted
+process can leave temporary files as documented in the installation guide. Installed application
+and screen-reader checks have not been performed.

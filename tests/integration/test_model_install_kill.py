@@ -61,7 +61,7 @@ async def test_killed_reference_model_install_recovers_on_backend_start(
             "    digest = hashlib.sha256(data).hexdigest()",
             "    return dataclasses.replace(known, size_bytes=len(data), sha256=digest)",
             "model_install.KNOWN_FILES = tuple(known_file(k) for k in model_install.KNOWN_FILES)",
-            "async def fetch(target):",
+            "async def fetch(target, progress):",
             "    if stop_at == 'download':",
             "        target.write_bytes(Path(archive).read_bytes()[:32])",
             "        gate('download')",

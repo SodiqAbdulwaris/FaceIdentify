@@ -130,6 +130,36 @@ describe('first-run setup', () => {
     )
   })
 
+  it('shows a resumed download and disables competing setup actions', async () => {
+    setup([
+      {
+        path: `${MODELS}/download/progress`,
+        respond: { phase: 'downloading', received_bytes: 12000000, total_bytes: 288621354 },
+      },
+    ])
+
+    const bar = await screen.findByRole('progressbar', { name: 'Downloading model archive' })
+    expect(bar).toHaveAttribute('value', '12000000')
+    expect(screen.getByText('12.0 MB of 288.6 MB downloaded')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Downloading models…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Install the models' })).toBeDisabled()
+  })
+
+  it('reports verification without an invented percentage', async () => {
+    setup([
+      {
+        path: `${MODELS}/download/progress`,
+        respond: {
+          phase: 'verifying_installing',
+          received_bytes: 288621354,
+          total_bytes: 288621354,
+        },
+      },
+    ])
+    expect(await screen.findByText('Verifying and installing models…')).toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).toBeNull()
+  })
+
   it('installs the models from the path the user typed and then shows them as installed', async () => {
     const user = userEvent.setup()
     let installed = false

@@ -1,5 +1,7 @@
 # Project status
 
+Model download progress is in progress: [implementation and verification](../implementations/2026-12-12-model-download-progress.md); independent review, CI and installed-app checks are pending.
+
 **Installed setup:** The recognition-mode CORS fix and save confirmation are merged; Setup is accessible from main navigation. The confirmation and navigation still need installed-shell verification. [Details](../implementations/2026-12-12-recognition-mode-cors.md), [navigation](../implementations/2026-12-12-reopen-setup.md).
 
 **Recognition reporting:** A local diagnostic counts outcomes separately; calibration remains unvalidated. [Details](../implementations/2026-12-09-recognition-report-tool.md).

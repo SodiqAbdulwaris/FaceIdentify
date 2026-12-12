@@ -81,6 +81,10 @@ function stubBackend(handlers: Handler[]) {
     { path: /\/unresolved-faces$/, respond: { items: [] } }, // a source screen asks for these
     { path: /\/reprocess-reviews$/, respond: { items: [] } }, // and for these
     { path: '/api/v1/cameras', respond: [] }, // the layout asks whether a camera is on
+    {
+      path: '/api/v1/runtime/models/download/progress',
+      respond: { phase: 'idle', received_bytes: 0, total_bytes: 288621354 },
+    },
     ...handlers,
   ].reverse() // the test's own handlers win over the default
   vi.stubGlobal('WebSocket', QuietSocket)

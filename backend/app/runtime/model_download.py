@@ -5,6 +5,7 @@ import hashlib
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urljoin, urlsplit
 
 import anyio
@@ -50,7 +51,7 @@ def _client() -> httpx.AsyncClient:
     )
 
 
-async def _fetch(archive: Path) -> None:
+async def _fetch(archive: Path, progress: Callable[[int], None]) -> None:
     digest = hashlib.sha256()
     count = 0
     url = URL
@@ -77,6 +78,7 @@ async def _fetch(archive: Path) -> None:
                                     )
                                 digest.update(chunk)
                                 output.write(chunk)
+                                progress(count)
                         break
                 else:
                     raise ModelDownloadError("The model source redirected too many times.")
@@ -93,6 +95,10 @@ class ModelDownloads:
         self._task: asyncio.Task[InstalledPackage] | None = None
         self._installing = False
         self._stopping = False
+        self.phase: Literal[
+            "idle", "downloading", "verifying_installing", "completed", "failed"
+        ] = "idle"
+        self.received_bytes = 0
 
     async def start(
         self, store: RuntimePackageStore, after_install: Callable[[], None]
@@ -100,6 +106,8 @@ class ModelDownloads:
         if self._stopping or (self._task is not None and not self._task.done()):
             raise ModelDownloadError("A model download is unavailable or already in progress.")
         self._installing = False
+        self.phase = "downloading"
+        self.received_bytes = 0
         task = asyncio.create_task(self._run(store, after_install))
         self._task = task
         task.add_done_callback(self._consume_result)
@@ -110,10 +118,10 @@ class ModelDownloads:
                 raise ModelDownloadError("The model download was stopped.") from None
             raise
 
-    @staticmethod
-    def _consume_result(task: asyncio.Task[InstalledPackage]) -> None:
-        if not task.cancelled():
-            task.exception()
+    def _consume_result(self, task: asyncio.Task[InstalledPackage]) -> None:
+        error = None if task.cancelled() else task.exception()
+        if task is self._task:
+            self.phase = "failed" if task.cancelled() or error is not None else "completed"
 
     async def _run(
         self, store: RuntimePackageStore, after_install: Callable[[], None]
@@ -122,8 +130,9 @@ class ModelDownloads:
         temp_root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="model-download-", dir=temp_root) as scratch:
             archive = Path(scratch) / "models.zip"
-            await _fetch(archive)
+            await _fetch(archive, self._update_progress)
             self._installing = True
+            self.phase = "verifying_installing"
 
             def install() -> InstalledPackage:
                 result = install_models(archive, store, allow_fixture=False)
@@ -131,6 +140,9 @@ class ModelDownloads:
                 return result
 
             return await asyncio.to_thread(install)
+
+    def _update_progress(self, count: int) -> None:
+        self.received_bytes = count
 
     def stop(self) -> None:
         self._stopping = True

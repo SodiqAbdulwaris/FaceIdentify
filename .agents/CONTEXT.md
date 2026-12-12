@@ -1,5 +1,10 @@
 # Agent context
 
+**2026-12-12 model progress (in progress):** the owner approved a transient model-download
+progress endpoint. The implementation and its verification are recorded in
+[the entry](../docs/implementations/2026-12-12-model-download-progress.md); review, CI and
+installed-app checks remain open.
+
 **2026-12-12 setup revisit:** Main navigation now links to recognition setup after first run; see
 [the implementation entry](../docs/implementations/2026-12-12-reopen-setup.md). Installed-shell
 verification remains open, and recognition remains uncalibrated.
