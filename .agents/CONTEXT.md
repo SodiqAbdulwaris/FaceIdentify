@@ -1,5 +1,10 @@
 # Agent context
 
+**2026-12-12 sandbox MCP:** A scratch-only backend adapter and Sandboxie loopback relay are in
+progress; they cannot attach to the running desktop or inspect its UI. Synthetic tests passed,
+but independent review and packaged-backend validation are pending. See
+[`2026-12-12-sandbox-test-mcp.md`](../docs/implementations/2026-12-12-sandbox-test-mcp.md).
+
 **2026-12-12 model progress:** the owner approved a transient model-download
 progress endpoint. The implementation and its verification are recorded in
 [the entry](../docs/implementations/2026-12-12-model-download-progress.md); independent review
