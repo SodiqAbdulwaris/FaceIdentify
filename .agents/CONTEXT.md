@@ -1,5 +1,7 @@
 # Agent context
 
+**2026-12-13 first-run scratch shell:** The extracted shell displayed increasing download progress across a Setup revisit and reported installation; a separate scratch state reported successful local import. Error/retry, offline disconnection and screen-reader testing remain open. [Details](../docs/implementations/2026-12-13-first-run-setup-check.md).
+
 **2026-12-13 scratch shell:** Setup reopened, previewed both recognition modes, and confirmed saving the existing Assisted choice; the extracted shell still needs download, import, error/retry and screen-reader checks. [Details](../docs/implementations/2026-12-12-packaged-model-setup-verification.md).
 
 **2026-12-12 packaged model setup:** A direct packaged-backend real download and local import passed in fresh scratch roots; installed-shell progress, accessibility, error/retry and clean installer lifecycle remain open. [Details](../docs/implementations/2026-12-12-packaged-model-setup-verification.md).
