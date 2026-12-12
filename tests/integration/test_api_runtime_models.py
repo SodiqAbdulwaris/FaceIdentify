@@ -5,6 +5,7 @@ import dataclasses
 import hashlib
 import io
 import json
+import tempfile
 import threading
 import zipfile
 from collections.abc import AsyncIterator, Callable
@@ -150,6 +151,73 @@ async def test_local_import_clears_previous_download_failure(
         await api.client.post(f"{MODELS}/install", json={"path": str(downloaded)})
     ).status_code == 201
     assert (await api.client.get(f"{MODELS}/download/progress")).json()["phase"] == "idle"
+
+
+async def test_cancelled_import_clears_failure_after_install_finishes(
+    api: Api, downloaded: Path, trusted: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_download(monkeypatch, lambda _: httpx.Response(500))
+    error(
+        await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True}),
+        400,
+        "MODEL_DOWNLOAD_FAILED",
+    )
+    entered = threading.Event()
+    release = threading.Event()
+    original_install = model_install.install_models
+
+    def paused_install(*args: Any, **kwargs: Any) -> Any:
+        entered.set()
+        assert release.wait(5)
+        return original_install(*args, **kwargs)
+
+    monkeypatch.setattr(runtime_models, "install_models", paused_install)
+    request = asyncio.create_task(
+        api.client.post(f"{MODELS}/install", json={"path": str(downloaded)})
+    )
+    assert await asyncio.to_thread(entered.wait, 5)
+    request.cancel()
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+    assert (await api.client.get(MODELS)).json()["installed"] is True
+    assert (await api.client.get(f"{MODELS}/download/progress")).json()["phase"] == "idle"
+
+
+async def test_shutdown_waits_for_cancelled_local_import(
+    api: Api, downloaded: Path, trusted: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    stopping = asyncio.Event()
+    original_install = model_install.install_models
+    original_stop = api.backend.model_downloads.stop
+
+    def paused_install(*args: Any, **kwargs: Any) -> Any:
+        entered.set()
+        assert release.wait(5)
+        return original_install(*args, **kwargs)
+
+    def stop() -> None:
+        original_stop()
+        stopping.set()
+
+    monkeypatch.setattr(runtime_models, "install_models", paused_install)
+    monkeypatch.setattr(api.backend.model_downloads, "stop", stop)
+    request = asyncio.create_task(
+        api.client.post(f"{MODELS}/install", json={"path": str(downloaded)})
+    )
+    assert await asyncio.to_thread(entered.wait, 5)
+    request.cancel()
+    shutdown = asyncio.create_task(api.backend._shutdown())
+    await asyncio.wait_for(stopping.wait(), 5)
+    assert api.backend.library is not None
+    assert not shutdown.done()
+    release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await request
+    await asyncio.wait_for(shutdown, 5)
+    assert api.backend.library is None
 
 
 async def test_confirmed_download_verifies_and_installs_synthetic_models(
@@ -473,7 +541,7 @@ async def test_cleanup_failure_is_not_reported_as_completed(
     async def fetch(path: Path, progress: Callable[[int], None]) -> None:
         path.write_bytes(b"synthetic")
 
-    monkeypatch.setattr(getattr(model_download, "tempfile"), "TemporaryDirectory", BrokenCleanup)
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", BrokenCleanup)
     monkeypatch.setattr(model_download, "_fetch", fetch)
     monkeypatch.setattr(model_download, "install_models", lambda *args, **kwargs: object())
     error(
