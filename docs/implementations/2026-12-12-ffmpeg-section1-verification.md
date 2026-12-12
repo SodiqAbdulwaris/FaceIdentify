@@ -25,3 +25,5 @@ The isolated-profile NSIS install, upgrade, uninstall and data-retention checks 
 optional download requires explicit acceptance of the non-commercial research terms and remains
 open. The FFmpeg linked-library licence and release distribution review also remain open. The
 pre-rebase backup stash and worktrees with ignored files are retained.
+
+One local staged generation, including its manifest, measured 155,529,489 bytes (about 148 MiB). Five generations existed in the build scratch state after repeated builds; they were retained. At measurement, the system drive reported 16,370,692,096 bytes free. Annual retained growth is approximately 155,529,489 bytes multiplied by the number of new generations per year. An update rate is not established; repeated test builds do not measure the production rate. No reclamation or quota is claimed.
