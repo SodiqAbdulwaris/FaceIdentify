@@ -23,13 +23,17 @@ secure the loader path. Retained-path synthetic tests are not a real FFmpeg exec
 branch was rebased locally onto main and the named pre-rebase stash remains as a backup; the
 rebased branch has not been pushed.
 
-The `ffmpeg_recovery.py` repair-budget primitive is tested separately, but is not integrated with
-the resolver, successful child execution or a user-facing explicit retry; the two-attempt limit is
-not yet enforced in the running app.
+The uncommitted recovery integration claims the persistent two-attempt budget on download and resets
+it after successful use of the current generation. The owner approved a Retry button, endpoint and
+spec update; these are in progress. Unsafe override/legacy paths and loader hardening still block the
+PR, so the recovery flow is not ready for release.
 Uncommitted installer changes bound sharing-violation retries to extraction (two retries); targeted
 tests pass. Full runtime integration, exact-head CI and independent review remain open.
 The generation pointer reader now has tested local-path checks; app-state, pin verification and
 retry API/UI changes remain in progress and must not be presented as a completed secure resolver.
+**Resolved 2026-12-11:** The owner approved correcting the notices generator's FFmpeg identifier
+to `LGPL-3.0-or-later`, matching the pinned build's `-L`, configuration and licence text. Linked
+library and distribution obligations remain open; see the [licence record](../docs/research/licensing-and-commercialization.md#41-video-pyav-and-ffmpeg-d2-read-2026-11-09).
 
 **FFmpeg safety in progress:** The branch is not ready to merge. A pinned-file checker is prepared but not integrated; runtime publication, verified-local system paths and a hard download deadline remain open. [Plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md).
 **FFmpeg hardening in progress:** Redirect and installer locking changes are partial. Safe system-path selection and runtime-use versus replacement remain unresolved; do not merge. [Details](../docs/implementations/2026-12-10-system-ffmpeg.md).

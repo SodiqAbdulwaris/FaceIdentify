@@ -266,7 +266,7 @@ def bundled_components(ffmpeg: Path | None = None) -> list[Component]:
     ]
     if ffmpeg is not None:
         build = Component(
-            "bundled", "FFmpeg (shared libraries, LGPL build)", "9.0", "LGPL-2.1-or-later"
+            "bundled", "FFmpeg (shared libraries, LGPL build)", "9.0", "LGPL-3.0-or-later"
         )
         licence = ffmpeg / "LICENSE.txt"
         if licence.is_file():

@@ -85,6 +85,7 @@ def test_ffmpeg_is_listed_with_its_licence_text_and_refused_without_one(tmp_path
     (tmp_path / "LICENSE.txt").write_text("GNU LESSER GENERAL PUBLIC LICENSE", encoding="utf-8")
     shipped = notices.bundled_components(tmp_path)[-1]
     assert shipped.name.startswith("FFmpeg")
+    assert shipped.licence == "LGPL-3.0-or-later"
     assert shipped.texts == {"LICENSE.txt": "GNU LESSER GENERAL PUBLIC LICENSE"}
     assert shipped.problems == []
     assert shipped.needs_review  # the LGPL: the owner reviewed it (D2), the build still says so
