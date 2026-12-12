@@ -1,4 +1,8 @@
 # Agent context
+
+**2026-12-12 setup revisit:** Main navigation now links to recognition setup after first run; see
+[the implementation entry](../docs/implementations/2026-12-12-reopen-setup.md). Installed-shell
+verification remains open, and recognition remains uncalibrated.
 **Calibration diagnostic:** The restricted Windows audit requires a closed library, absolute local paths without links and no SQLite sidecars. Independent review and exact-head CI passed before merge; filesystem filters and hostile concurrent sidecar changes remain unproven. [Details](../docs/implementations/2026-12-09-calibration-readiness-tool.md).
 
 **Continuation order:** Section 1 remains in progress; report at its boundary before any handoff.
