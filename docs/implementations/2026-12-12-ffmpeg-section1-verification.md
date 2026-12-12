@@ -82,7 +82,10 @@ The owner installed and opened the application in two Windows accounts, includin
 S.A test profile. A locally inspected setup screenshot showed the model download pending and a
 separate backend-reachability error below the recognition setting. The owner later reported that
 the download had not completed. A later locally inspected screenshot of the test profile reported that the face models are installed. Another screenshot showed an empty `Documents/FaceIdentify/models` folder; that is not the default runtime package location and does not establish the download temporary state.
-The user described the library as under Documents, but the precise library and state paths remain
-to be checked. The owner later reported the backend-reachability error still appeared and Assisted did not work; no cause has been established. The owner requested
+A later setup screenshot showed the test library inside the S.A Documents profile. The owner reported
+the backend-reachability error persisted and Assisted did not work; the backend rejects the mode
+request preflight because `PUT` is absent from the CORS method list. A separate LibraryLockedError
+cleared after the owner closed the other instance and reopened the app. The CORS fix and installed
+retest remain pending. The owner requested
 visible download progress as later work; see the continuation sections. The
 screenshot and all model files remain local.
