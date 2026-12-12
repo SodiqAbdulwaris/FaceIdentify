@@ -198,7 +198,7 @@ function ModeStep() {
   const { endpoints } = useBackend()
   const queryClient = useQueryClient()
   const mode = useQuery({ queryKey: keys.recognitionMode, queryFn: endpoints.recognitionMode })
-  const [picked, setPicked] = useState<ModeOption['mode']>('ASSISTED')
+  const [picked, setPicked] = useState<ModeOption['mode'] | null>(null)
   const save = useMutation({
     mutationFn: (option: ModeOption) =>
       endpoints.chooseRecognitionMode(option.mode, String(option.policy.version)),
@@ -210,7 +210,8 @@ function ModeStep() {
 
   if (mode.data === undefined) return <section aria-label="Recognition mode">Loading…</section>
   const { options } = mode.data
-  const chosen = options.find((option) => option.mode === picked) ?? options[0]
+  const selected = picked ?? (mode.data.mode === 'AUTOMATIC' ? 'AUTOMATIC' : 'ASSISTED')
+  const chosen = options.find((option) => option.mode === selected) ?? options[0]
   return (
     <section aria-labelledby="mode-heading" className="flex flex-col gap-3">
       <h2 id="mode-heading" className="text-lg font-medium">
@@ -235,7 +236,7 @@ function ModeStep() {
                 <input
                   type="radio"
                   name="mode"
-                  checked={picked === option.mode}
+                  checked={selected === option.mode}
                   disabled={save.isPending}
                   onChange={() => {
                     save.reset()
