@@ -6,6 +6,7 @@
 
 - [2026-12-12: Packaged backend model setup verification](2026-12-12-packaged-model-setup-verification.md)
 
+- [2026-12-12: Sandbox test MCP](2026-12-12-sandbox-test-mcp.md)
 
 - [2026-12-12: Model download progress](2026-12-12-model-download-progress.md)
 

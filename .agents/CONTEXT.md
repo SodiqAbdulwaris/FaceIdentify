@@ -8,6 +8,10 @@
 
 **2026-12-12 packaged model setup:** A direct packaged-backend real download and local import passed in fresh scratch roots; installed-shell progress, accessibility, error/retry and clean installer lifecycle remain open. [Details](../docs/implementations/2026-12-12-packaged-model-setup-verification.md).
 
+**2026-12-12 sandbox MCP:** A scratch-only backend adapter and Sandboxie loopback relay are in
+progress; they cannot attach to the running desktop or inspect its UI. Synthetic tests passed,
+but independent review and packaged-backend validation are pending. See
+[`2026-12-12-sandbox-test-mcp.md`](../docs/implementations/2026-12-12-sandbox-test-mcp.md).
 
 **2026-12-12 model progress:** the owner approved a transient model-download
 progress endpoint. The implementation and its verification are recorded in
