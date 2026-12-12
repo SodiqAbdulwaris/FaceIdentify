@@ -39,6 +39,34 @@ async def test_a_preflight_from_an_allowed_origin_is_answered_without_a_token() 
     assert "access-control-allow-credentials" not in response.headers
 
 
+async def test_recognition_mode_put_preflight_allows_only_named_origins() -> None:
+    web = client(ALLOWED)
+    headers = {
+        "Access-Control-Request-Method": "PUT",
+        "Access-Control-Request-Headers": "authorization,content-type",
+    }
+    allowed = await web.options(
+        "/api/v1/runtime/recognition-mode",
+        headers={"Origin": "http://tauri.localhost", **headers},
+    )
+    denied = await web.options(
+        "/api/v1/runtime/recognition-mode",
+        headers={"Origin": "http://evil.example", **headers},
+    )
+    unauthenticated = await web.put(
+        "/api/v1/runtime/recognition-mode",
+        headers={"Origin": "http://tauri.localhost"},
+        json={"mode": "ASSISTED", "shown_version": "example"},
+    )
+
+    assert allowed.status_code == 200
+    assert allowed.headers["access-control-allow-origin"] == "http://tauri.localhost"
+    assert "PUT" in allowed.headers["access-control-allow-methods"]
+    assert denied.status_code == 400
+    assert "access-control-allow-origin" not in denied.headers
+    assert unauthenticated.status_code == 401
+
+
 async def test_a_real_request_still_needs_the_token_and_is_readable_only_by_an_allowed_origin() -> (
     None
 ):
