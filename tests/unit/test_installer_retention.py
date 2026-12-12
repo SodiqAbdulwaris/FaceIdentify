@@ -31,7 +31,7 @@ def test_retention_fixture_checks_library_and_state(tmp_path: Path) -> None:
 def test_retention_fixture_detects_changed_or_missing_database(tmp_path: Path) -> None:
     library, state = tmp_path / "library", tmp_path / "state"
     retention.prepare(library, state)
-    database = library / "synthetic.db"
+    database = library / "database" / "library.db"
     with closing(sqlite3.connect(database)) as db:
         db.execute("UPDATE retention SET value = 'changed'")
         db.commit()
