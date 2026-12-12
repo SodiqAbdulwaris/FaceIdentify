@@ -127,18 +127,19 @@ def install(
 ) -> ModelsState:
     settings = backend.processing
     development = settings is not None and settings.profile is LibraryProfile.DEVELOPMENT
-    try:
-        install_models(Path(body.path), library.packages, allow_fixture=development)
-    except ModelSourceError as error:
-        raise ApiError(400, "MODEL_SOURCE_INVALID", str(error)) from None
-    except PackageExistsError:
-        raise ApiError(
-            409, "MODELS_ALREADY_INSTALLED", "Different face models are already installed."
-        ) from None
-    except PackageInstallError:
-        raise ApiError(
-            400, "MODEL_SOURCE_INVALID", "The models could not be installed from that source."
-        ) from None
-    if settings is not None and settings.prepare is not None:
-        backend.capabilities.update(settings.prepare(library) or {})
+    with backend.model_downloads.installation_lock:
+        try:
+            install_models(Path(body.path), library.packages, allow_fixture=development)
+        except ModelSourceError as error:
+            raise ApiError(400, "MODEL_SOURCE_INVALID", str(error)) from None
+        except PackageExistsError:
+            raise ApiError(
+                409, "MODELS_ALREADY_INSTALLED", "Different face models are already installed."
+            ) from None
+        except PackageInstallError:
+            raise ApiError(
+                400, "MODEL_SOURCE_INVALID", "The models could not be installed from that source."
+            ) from None
+        if settings is not None and settings.prepare is not None:
+            backend.capabilities.update(settings.prepare(library) or {})
     return _state(library)

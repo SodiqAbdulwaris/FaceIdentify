@@ -104,7 +104,7 @@ function ModelsStep() {
   const phase = progress.data?.phase
   const downloading = phase === 'downloading' || phase === 'verifying_installing'
   useEffect(() => {
-    if (phase === 'completed') {
+    if (phase === 'completed' || phase === 'failed') {
       void queryClient.invalidateQueries({ queryKey: keys.models })
       void queryClient.invalidateQueries({ queryKey: keys.readiness })
     }
@@ -143,7 +143,34 @@ function ModelsStep() {
           </li>
         ))}
       </ul>
-      {state.installed ? (
+      {phase === 'downloading' && progress.data ? (
+        <div>
+          <label htmlFor="model-download-progress">Downloading model archive</label>
+          <progress
+            id="model-download-progress"
+            value={progress.data.received_bytes}
+            max={progress.data.total_bytes}
+          />
+          <p>
+            {megabytes(progress.data.received_bytes)} of {megabytes(progress.data.total_bytes)}{' '}
+            downloaded
+          </p>
+        </div>
+      ) : null}
+      {phase === 'verifying_installing' ? (
+        <p role="status">Verifying and installing models…</p>
+      ) : null}
+      {phase === 'failed' && !download.isError ? (
+        <p role="alert">The model download did not finish. You can try again.</p>
+      ) : null}
+      {progress.isError && download.isPending ? (
+        <p role="status">Progress is unavailable; the download may still be running.</p>
+      ) : null}
+      {download.isError ? <p role="alert">{errorMessage(download.error)}</p> : null}
+      {state.installed &&
+      (downloading || download.isPending || progress.isPending) ? null : state.installed &&
+        phase !== 'failed' &&
+        !download.isError ? (
         <p role="status" className="font-medium">
           The face models are installed.
         </p>
@@ -173,30 +200,6 @@ function ModelsStep() {
               {download.isPending || downloading ? 'Downloading models…' : 'Download models'}
             </Button>
           </div>
-          {phase === 'downloading' && progress.data ? (
-            <div>
-              <label htmlFor="model-download-progress">Downloading model archive</label>
-              <progress
-                id="model-download-progress"
-                value={progress.data.received_bytes}
-                max={progress.data.total_bytes}
-              />
-              <p>
-                {megabytes(progress.data.received_bytes)} of {megabytes(progress.data.total_bytes)}{' '}
-                downloaded
-              </p>
-            </div>
-          ) : null}
-          {phase === 'verifying_installing' ? (
-            <p role="status">Verifying and installing models…</p>
-          ) : null}
-          {phase === 'failed' && !download.isError ? (
-            <p role="alert">The model download did not finish. You can try again.</p>
-          ) : null}
-          {progress.isError && download.isPending ? (
-            <p role="status">Progress is unavailable; the download may still be running.</p>
-          ) : null}
-          {download.isError ? <p role="alert">{errorMessage(download.error)}</p> : null}
           <label className="flex flex-col gap-1">
             <span>The downloaded zip, or the folder you unpacked it into</span>
             <input
