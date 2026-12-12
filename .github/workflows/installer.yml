@@ -75,6 +75,9 @@ jobs:
           "FACEIDENTIFY_BASELINE_INSTALLER=$savedInstaller" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "FACEIDENTIFY_BASELINE_BACKEND_HASH=$baselineHash" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       - name: Build the installer
+        env:
+          TAURI_APP_PATH: ${{ github.workspace }}/desktop/src-tauri
+          TAURI_FRONTEND_PATH: ${{ github.workspace }}
         run: npm run tauri build
       - name: Install the earlier revision into a scratch folder
         shell: pwsh
@@ -129,7 +132,7 @@ jobs:
           path: installed-check.json
           retention-days: 14
       - name: Uninstall it
-        if: always()
+        if: ${{ always() && env.FACEIDENTIFY_INSTALLED != '' }}
         shell: pwsh
         run: |
           $uninstaller = Join-Path $env:FACEIDENTIFY_INSTALLED 'uninstall.exe'
