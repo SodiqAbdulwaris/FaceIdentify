@@ -14,6 +14,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import server  # noqa: E402
 
 
+class ResponseStream(httpx.AsyncByteStream):
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    async def __aiter__(self):
+        yield self.body
+
+
+def json_response(status: int, body: dict) -> httpx.Response:
+    return httpx.Response(status, stream=ResponseStream(json.dumps(body).encode()))
+
+
 def test_handshake_requires_the_expected_child_and_loopback() -> None:
     good = {
         "schema_version": 1,
@@ -169,6 +181,9 @@ async def test_stdio_lists_only_supported_scratch_tools() -> None:
                 "list_sources",
                 "processing_status",
             }
+            advertised = {tool.name: tool for tool in (await client.list_tools()).tools}
+            assert advertised["download_models"].annotations.open_world_hint is True
+            assert advertised["model_download_progress"].annotations.open_world_hint is False
             for value in (False, 1, "true"):
                 result = await client.call_tool("download_models", {"accept_research_terms": value})
                 assert result.is_error
@@ -246,10 +261,10 @@ async def test_progress_can_be_read_during_download(monkeypatch: pytest.MonkeyPa
             assert request.extensions["timeout"]["read"] == server.DOWNLOAD_TIMEOUT
             started.set()
             await finish.wait()
-            return httpx.Response(201, json={"installed": True, "extra": "PRIVATE"})
+            return json_response(201, {"installed": True, "extra": "PRIVATE"})
         assert request.url.path == "/api/v1/runtime/models/download/progress"
-        return httpx.Response(
-            200, json={"phase": "downloading", "received_bytes": 10, "total_bytes": 100}
+        return json_response(
+            200, {"phase": "downloading", "received_bytes": 10, "total_bytes": 100}
         )
 
     bridge = server.BackendBridge()
@@ -268,6 +283,133 @@ async def test_progress_can_be_read_during_download(monkeypatch: pytest.MonkeyPa
     finally:
         finish.set()
     assert await task == {"installed": True}
+    await bridge.close()
+
+
+@pytest.mark.asyncio
+async def test_tcp_owner_verified_on_each_connection_and_foreign_peer_gets_no_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    received = []
+    done = asyncio.Event()
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        payload = await reader.read(65536)
+        received.append(payload)
+        if payload:
+            writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+            await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+        if len(received) == 2:
+            done.set()
+
+    listener = await asyncio.start_server(serve, "127.0.0.1", 0)
+    port = listener.sockets[0].getsockname()[1]
+
+    class Child:
+        pid = os.getpid()
+
+        def poll(self) -> None:
+            return None
+
+    child = Child()
+    bridge = server.BackendBridge()
+    bridge._client = httpx.AsyncClient(
+        base_url=f"http://127.0.0.1:{port}",
+        headers={"Authorization": "Bearer SYNTHETIC"},
+        transport=server.owned_transport(child, port),
+    )
+    try:
+        # The first query uses the real Windows TCP owner table with a synthetic server.
+        assert await bridge.request("GET", "/readiness") == {}
+        assert b"Bearer SYNTHETIC" in received[0]
+        # Simulate the same port being rebound by a different process.
+        monkeypatch.setattr(server, "tcp_peer_pid", lambda _socket: child.pid + 1)
+        with pytest.raises(RuntimeError, match="unavailable"):
+            await bridge.request("GET", "/readiness")
+        await asyncio.wait_for(done.wait(), timeout=2)
+        assert received[1] == b""
+    finally:
+        await bridge.close()
+        listener.close()
+        await listener.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_exited_owned_process_never_opens_a_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Child:
+        pid = 42
+
+        def poll(self) -> int:
+            return 0
+
+    network = server.OwnedBackendNetwork(Child(), 1234)
+
+    async def unexpected(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("an exited backend must not be connected")
+
+    monkeypatch.setattr(network.backend, "connect_tcp", unexpected)
+    with pytest.raises(server.httpcore.ConnectError, match="unavailable"):
+        await network.connect_tcp("127.0.0.1", 1234)
+
+
+@pytest.mark.asyncio
+async def test_process_exit_during_peer_lookup_closes_stream(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class Child:
+        pid = 42
+        exited = False
+
+        def poll(self) -> int | None:
+            return 0 if self.exited else None
+
+    class Stream:
+        closed = False
+
+        def get_extra_info(self, name: str) -> object:
+            assert name == "socket"
+            return object()
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    child, stream = Child(), Stream()
+    network = server.OwnedBackendNetwork(child, 1234)
+
+    async def connect(*_args: object, **_kwargs: object) -> Stream:
+        return stream
+
+    def peer(_socket: object) -> int:
+        child.exited = True
+        return child.pid
+
+    monkeypatch.setattr(network.backend, "connect_tcp", connect)
+    monkeypatch.setattr(server, "tcp_peer_pid", peer)
+    with pytest.raises(server.httpcore.ConnectError, match="could not be verified"):
+        await network.connect_tcp("127.0.0.1", 1234)
+    assert stream.closed
+
+
+@pytest.mark.asyncio
+async def test_backend_response_is_bounded_and_rejects_compression() -> None:
+    responses = iter(
+        (
+            httpx.Response(200, stream=ResponseStream(b"x" * (1024 * 1024 + 1))),
+            httpx.Response(200, headers={"Content-Encoding": "gzip"}, stream=ResponseStream(b"x")),
+        )
+    )
+    bridge = server.BackendBridge()
+    bridge._client = httpx.AsyncClient(
+        base_url="http://127.0.0.1:1234", transport=httpx.MockTransport(lambda _: next(responses))
+    )
+    with pytest.raises(RuntimeError, match="too large"):
+        await bridge.request("GET", "/readiness")
+    with pytest.raises(RuntimeError, match="encoding"):
+        await bridge.request("GET", "/readiness")
     await bridge.close()
 
 
@@ -301,8 +443,8 @@ async def test_assisted_setup_shows_policy_and_uses_its_version(
         calls.append((request.method, request.url.path))
         if request.method == "PUT":
             assert json.loads(request.content) == {"mode": "ASSISTED", "shown_version": "v1"}
-            return httpx.Response(200, json=assisted_state("ASSISTED", "v1"))
-        return httpx.Response(200, json=assisted_state(version="v1"))
+            return json_response(200, assisted_state("ASSISTED", "v1"))
+        return json_response(200, assisted_state(version="v1"))
 
     bridge = server.BackendBridge()
     bridge._client = httpx.AsyncClient(
@@ -358,16 +500,16 @@ async def test_list_sources_preserves_bounded_page_cursor(monkeypatch: pytest.Mo
     async def reply(request: httpx.Request) -> httpx.Response:
         requests.append(request.url.params.get("cursor"))
         if len(requests) == 1:
-            return httpx.Response(
+            return json_response(
                 200,
-                json={
+                {
                     "items": [{"id": "id1", "display_name": "PRIVATE"}],
                     "page": {"has_more": True, "next_cursor": "abc_123-xy"},
                 },
             )
-        return httpx.Response(
+        return json_response(
             200,
-            json={
+            {
                 "items": [{"id": "id2", "display_name": "PRIVATE"}],
                 "page": {"has_more": False, "next_cursor": None},
             },

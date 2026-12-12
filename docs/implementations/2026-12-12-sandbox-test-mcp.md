@@ -24,11 +24,15 @@ contract are made; the standalone backend is a test harness.
 
 ## Verification
 
-`uv run --project tools/faceidentify_mcp pytest tools/faceidentify_mcp/tests -q`: 23 passed.
+`uv run --project tools/faceidentify_mcp pytest tools/faceidentify_mcp/tests -q`: 27 passed.
 Ruff format and lint checks for the MCP passed. A synthetic process in FaceIdentifyTest exchanged
 loopback messages, completed an MCP handshake and listed tools; a separate test observed the boxed
 relay and MCP exit after their host relay was terminated. No packaged backend or private data was
-used in those probes. Review and actual packaged-backend checks remain pending.
+used in those probes. The Windows CI workflow also runs the MCP's separate synthetic suite.
+Read-only subagent reviews found missing Assisted setup, incomplete pagination, an unverified
+reconnecting backend peer and an incorrect network-effects annotation; fixes were added, with
+follow-up review pending. A separate read-only Codex CLI review could not inspect the diff because
+its Windows sandbox could not start shell processes. Actual packaged-backend checks remain pending.
 
 ## Open issues / follow-ups
 

@@ -464,6 +464,12 @@ listing on the first real installer build, before any release.
 
 HTTPX 0.28.1 is promoted from the development group into runtime dependencies to provide cancellable, bounded HTTPS downloads. Its installed package metadata declares BSD-3-Clause. Normal recognition and local model import remain offline; the packaged third-party notices inventory must include its runtime dependencies.
 
+The separate sandbox test MCP uses the MCP Python SDK 2.3.0 (MIT), HTTPX 0.28.1
+(BSD-3-Clause), and directly pins httpcore 1.0.9 (BSD-3-Clause) for its verified local
+connections. Its development tests use pytest and pytest-asyncio. The MCP environment and its
+transitive dependencies are recorded in `tools/faceidentify_mcp/uv.lock`; it is not shipped as part
+of the desktop application.
+
 ## Installer CI archive inspection (2026-12-12)
 
 The Windows runner uses its preinstalled [7-Zip](https://www.7-zip.org/) command-line tool to inspect a generated NSIS installer during the synthetic revision-upgrade test. It is a CI tool, not bundled with FaceIdentify. The publisher describes most code as GNU LGPL, with some BSD 3-clause parts and an unRAR restriction; review the actual tool licence and distribution obligations if it is ever redistributed.
