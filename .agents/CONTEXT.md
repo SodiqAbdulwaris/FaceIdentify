@@ -13,8 +13,9 @@ verification remains open, and recognition remains uncalibrated.
 
 **Continuation order:** Section 1 remains in progress; report at its boundary before any handoff.
 A Sandboxie experiment passed scoped synthetic isolation checks and generated face representations
-on DirectML and CPU with the extracted packaged backend. The extracted shell rendered after WebView2 was given a boxed scratch data folder; the sandboxed
-installer exited with code 2 and its lifecycle remains unverified. [Details](../docs/implementations/2026-12-12-sandboxie-investigation.md).
+on DirectML and CPU with the extracted packaged backend. The extracted latest shell rendered after WebView2 was given a boxed scratch data folder, and Setup
+navigation and Assisted save confirmation passed. The sandboxed installer exited with code 2 and its
+lifecycle remains unverified. [Details](../docs/implementations/2026-12-12-sandboxie-investigation.md).
 An installed-profile recognition-mode request failed because CORS omitted `PUT`; the owner reports
 a candidate fix saved Assisted. The fix and subsequent confirmation passed independent review and
 exact-head CI and merged as PR #311. The installed-app confirmation retest remains open.
