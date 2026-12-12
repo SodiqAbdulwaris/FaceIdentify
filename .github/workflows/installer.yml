@@ -145,6 +145,7 @@ jobs:
           $control = (Resolve-Path -LiteralPath (Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe')).Path
           $programs = @($backend, $ffmpeg, $ffprobe, $control)
           $rules = @("$prefix-backend", "$prefix-ffmpeg", "$prefix-ffprobe", "$prefix-control")
+          $createdRules = [System.Collections.Generic.List[string]]::new()
           $address = Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1 -ExpandProperty IPAddress
           if (-not $address) { throw 'no non-loopback address for the firewall control' }
           $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Parse($address), 0)
@@ -156,7 +157,9 @@ jobs:
             & $control -NoProfile -NonInteractive -Command $controlCommand
             if ($LASTEXITCODE -ne 0) { throw 'the firewall positive control could not connect' }
             for ($index = 0; $index -lt $rules.Count; $index++) {
+              if (Get-NetFirewallRule -Name $rules[$index] -ErrorAction SilentlyContinue) { throw 'a firewall control rule name already exists' }
               New-NetFirewallRule -Name $rules[$index] -DisplayName $rules[$index] -Direction Outbound -Action Block -Profile Any -Program $programs[$index] | Out-Null
+              $createdRules.Add($rules[$index])
               $effective = Get-NetFirewallRule -Name $rules[$index] -PolicyStore ActiveStore
               $filter = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $effective
               if ($effective.Enabled -ne 'True' -or $effective.Action -ne 'Block' -or $effective.Direction -ne 'Outbound' -or $filter.Program -ine $programs[$index]) { throw 'a program block is absent from the effective firewall policy' }
@@ -173,7 +176,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'the firewall control did not reconnect after removing its rule' }
           } finally {
             $listener.Stop()
-            foreach ($rule in $rules) {
+            foreach ($rule in $createdRules) {
               if (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue) { Remove-NetFirewallRule -Name $rule }
             }
           }
