@@ -6,8 +6,8 @@
 ## What was checked
 
 At the owner's request Sandboxie Plus 1.19.1 was installed and a dedicated box was configured with
-its storage on the external drive. Existing live-library and application-state paths were explicitly
-blocked. A synthetic host marker remained unchanged when a boxed process modified its sandbox copy;
+its storage on the external drive. Specific default library and application-state paths were configured as blocked; the actual live roots
+and path aliases were not independently verified. A synthetic host marker remained unchanged when a boxed process modified its sandbox copy;
 a new marker appeared only in sandbox storage. A separate synthetic protected-file read was denied.
 These checks establish those specific behaviors, not comprehensive filesystem or security isolation.
 
