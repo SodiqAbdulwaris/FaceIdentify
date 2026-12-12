@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator, Callable
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 import pytest
@@ -380,21 +380,15 @@ async def test_import_waits_for_download_installation(
     api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     entered = threading.Event()
-    waiting = threading.Event()
+    waiting = asyncio.Event()
     release = threading.Event()
     order: list[str] = []
 
-    class ObservedLock:
-        def __init__(self) -> None:
-            self.lock = threading.Lock()
-
-        def __enter__(self) -> None:
-            if self.lock.locked():
+    class ObservedLock(asyncio.Lock):
+        async def acquire(self) -> Literal[True]:
+            if self.locked():
                 waiting.set()
-            self.lock.acquire()
-
-        def __exit__(self, *args: object) -> None:
-            self.lock.release()
+            return await super().acquire()
 
     async def fetch(path: Path, progress: Callable[[int], None]) -> None:
         path.write_bytes(b"synthetic")
@@ -420,12 +414,74 @@ async def test_import_waits_for_download_installation(
     imported = asyncio.create_task(
         api.client.post(f"{MODELS}/install", json={"path": str(tmp_path)})
     )
-    assert await asyncio.to_thread(waiting.wait, 5)
+    await asyncio.wait_for(waiting.wait(), 5)
     assert order == ["download started"]
     release.set()
     assert (await download).status_code == 201
     assert (await imported).status_code == 201
     assert order == ["download started", "download finished", "local import"]
+
+
+async def test_import_waits_for_failed_transfer_and_clears_failure(
+    api: Api, downloaded: Path, trusted: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = asyncio.Event()
+    release = asyncio.Event()
+    waiting = asyncio.Event()
+
+    class ObservedLock(asyncio.Lock):
+        async def acquire(self) -> Literal[True]:
+            if self.locked():
+                waiting.set()
+            return await super().acquire()
+
+    async def fail(path: Path, progress: Callable[[int], None]) -> None:
+        entered.set()
+        await release.wait()
+        raise model_download.ModelDownloadError("synthetic failure")
+
+    monkeypatch.setattr(api.backend.model_downloads, "installation_lock", ObservedLock())
+    monkeypatch.setattr(model_download, "_fetch", fail)
+    download = asyncio.create_task(
+        api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    )
+    await asyncio.wait_for(entered.wait(), 5)
+    imported = asyncio.create_task(
+        api.client.post(f"{MODELS}/install", json={"path": str(downloaded)})
+    )
+    await asyncio.wait_for(waiting.wait(), 5)
+    assert not imported.done()
+    release.set()
+    error(await download, 400, "MODEL_DOWNLOAD_FAILED")
+    assert (await imported).status_code == 201
+    assert (await api.client.get(f"{MODELS}/download/progress")).json()["phase"] == "idle"
+
+
+async def test_cleanup_failure_is_not_reported_as_completed(
+    api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class BrokenCleanup:
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> str:
+            return str(tmp_path)
+
+        def __exit__(self, *args: object) -> None:
+            raise OSError("synthetic cleanup failure")
+
+    async def fetch(path: Path, progress: Callable[[int], None]) -> None:
+        path.write_bytes(b"synthetic")
+
+    monkeypatch.setattr(getattr(model_download, "tempfile"), "TemporaryDirectory", BrokenCleanup)
+    monkeypatch.setattr(model_download, "_fetch", fetch)
+    monkeypatch.setattr(model_download, "install_models", lambda *args, **kwargs: object())
+    error(
+        await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True}),
+        400,
+        "MODEL_DOWNLOAD_FAILED",
+    )
+    assert (await api.client.get(f"{MODELS}/download/progress")).json()["phase"] == "failed"
 
 
 async def test_download_does_not_replace_a_different_installed_package(

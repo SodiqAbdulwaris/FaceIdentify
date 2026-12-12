@@ -3,7 +3,6 @@
 import asyncio
 import hashlib
 import tempfile
-import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
@@ -96,7 +95,7 @@ class ModelDownloads:
         self._task: asyncio.Task[InstalledPackage] | None = None
         self._installing = False
         self._stopping = False
-        self.installation_lock = threading.Lock()
+        self.installation_lock = asyncio.Lock()
         self.phase: Literal[
             "idle", "downloading", "verifying_installing", "completed", "failed"
         ] = "idle"
@@ -121,33 +120,37 @@ class ModelDownloads:
             raise
 
     def _consume_result(self, task: asyncio.Task[InstalledPackage]) -> None:
-        error = None if task.cancelled() else task.exception()
-        if task is self._task and not self._installing:
-            self.phase = "failed" if task.cancelled() or error is not None else "completed"
+        if not task.cancelled():
+            task.exception()
+        if task is self._task and self.phase == "downloading":
+            self.phase = "failed"
 
     async def _run(
         self, store: RuntimePackageStore, after_install: Callable[[], None]
     ) -> InstalledPackage:
-        temp_root = store.root.parent.parent / "temp"
-        temp_root.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix="model-download-", dir=temp_root) as scratch:
-            archive = Path(scratch) / "models.zip"
-            await _fetch(archive, self._update_progress)
-            self._installing = True
-            self.phase = "verifying_installing"
+        async with self.installation_lock:
+            try:
+                temp_root = store.root.parent.parent / "temp"
+                temp_root.mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(
+                    prefix="model-download-", dir=temp_root
+                ) as scratch:
+                    archive = Path(scratch) / "models.zip"
+                    await _fetch(archive, self._update_progress)
+                    self._installing = True
+                    self.phase = "verifying_installing"
 
-            def install() -> InstalledPackage:
-                with self.installation_lock:
-                    try:
+                    def install() -> InstalledPackage:
                         result = install_models(archive, store, allow_fixture=False)
                         after_install()
-                    except BaseException:
-                        self.phase = "failed"
-                        raise
-                    self.phase = "completed"
-                    return result
+                        return result
 
-            return await asyncio.to_thread(install)
+                    result = await asyncio.to_thread(install)
+            except BaseException:
+                self.phase = "failed"
+                raise
+            self.phase = "completed"
+            return result
 
     def _update_progress(self, count: int) -> None:
         self.received_bytes = count

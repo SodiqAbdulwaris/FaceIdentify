@@ -7,6 +7,7 @@ that table. The optional download requires explicit acceptance of the research t
 install the processing configuration is prepared again, so the package is usable without a restart.
 """
 
+import asyncio
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -120,14 +121,15 @@ async def download_progress(backend: Annotated[Backend, Depends(get_backend)]) -
 
 
 @router.post("/install", status_code=201)
-def install(
+async def install(
     body: InstallModelsRequest,
     library: Library,
     backend: Annotated[Backend, Depends(get_backend)],
 ) -> ModelsState:
     settings = backend.processing
     development = settings is not None and settings.profile is LibraryProfile.DEVELOPMENT
-    with backend.model_downloads.installation_lock:
+
+    def install_and_prepare() -> None:
         try:
             install_models(Path(body.path), library.packages, allow_fixture=development)
         except ModelSourceError as error:
@@ -142,6 +144,14 @@ def install(
             ) from None
         if settings is not None and settings.prepare is not None:
             backend.capabilities.update(settings.prepare(library) or {})
+
+    async with backend.model_downloads.installation_lock:
+        task = asyncio.create_task(asyncio.to_thread(install_and_prepare))
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            await task
+            raise
         if backend.model_downloads.phase == "failed":
             backend.model_downloads.phase = "idle"
     return _state(library)

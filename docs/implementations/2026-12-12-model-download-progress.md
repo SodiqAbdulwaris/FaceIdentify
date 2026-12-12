@@ -15,10 +15,12 @@ remain in place.
 
 An independent review found premature success after publication and a race between local import
 and download installation. The screen keeps the operation status visible during preparation and
-on failure; a shared lock serializes installation and preparation across both entry points. The
+on failure; a shared lock serializes the full download and local import, including preparation. The
 revised code needs follow-up review and fresh CI.
 The follow-up also found that a failed download could mask a later successful local import;
 successful import now clears that failure after preparation, including when setup is reopened.
+Another follow-up identified transfer/import ordering and temporary-directory cleanup errors;
+terminal download status now follows cleanup while the same lock is held.
 
 ## Decisions
 
@@ -29,7 +31,9 @@ bytes arrive; the following stage includes model verification, publication and p
 ## Verification
 
 Focused synthetic API and frontend tests exercise transfer, failure, retry and presentation.
-Full checks, follow-up review, CI and an installed application check remain pending.
+The full local backend run stopped at a missing-device camera test: it reported `AssertionError`
+instead of `CAMERA_DISCONNECTED` in this checkout without the pinned FFmpeg test setup. Full
+checks, follow-up review, CI and an installed application check remain pending.
 
 ## Open issues / follow-ups
 
