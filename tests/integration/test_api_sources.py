@@ -17,9 +17,10 @@ import pytest
 from sqlalchemy import select
 
 from backend.api.pagination import encode_cursor
+from backend.api.routes import sources as source_routes
 from backend.api.startup import Backend, create_backend_app
 from backend.app.sources.models import Artifact, ArtifactState, Source
-from backend.infrastructure.media.video import FFMPEG_DIR_ENV
+from backend.infrastructure.media.video import MediaToolsMissingError
 from tests.factories.models import ModelFactory
 from tests.fixtures.api import MAX_BYTES, MAX_PIXELS, Api, error, imported, library_settings
 from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
@@ -393,8 +394,15 @@ async def test_video_import_failures_are_mapped_to_stable_codes(
 
     error(await api.client.post(url, json={"path": str(picture)}), 415, "MEDIA_FORMAT_UNSUPPORTED")
     error(await api.client.post(url, json={"path": str(damaged)}), 422, "MEDIA_CORRUPT")
-    monkeypatch.setenv(FFMPEG_DIR_ENV, str(api.folder / "no-ffmpeg-here"))
-    error(await api.client.post(url, json={"path": str(damaged)}), 503, "MEDIA_TOOLS_UNAVAILABLE")
+
+    def unavailable(_root: Path) -> None:
+        raise MediaToolsMissingError("fixture unavailable")
+
+    monkeypatch.setattr(source_routes, "media_tools", unavailable)
+    unavailable_body = error(
+        await api.client.post(url, json={"path": str(damaged)}), 503, "MEDIA_TOOLS_UNAVAILABLE"
+    )
+    assert "security software" in unavailable_body["message"]
     assert (await api.client.get("/api/v1/sources")).json()["items"] == []
 
 

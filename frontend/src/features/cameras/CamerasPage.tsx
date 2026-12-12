@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { keys } from '@/api/keys'
+import { ApiError } from '@/api/client'
 import { clearCameraFaces } from '@/api/cameraFaceCache'
 import type { CameraSummary, CaptureDevice } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '../library/messages'
+import { FfmpegRetry } from '../FfmpegRetry'
 import { Face } from '../search/FaceSearch'
 import { useObjectUrl } from '../useSourceImage'
 import { ConfirmButton } from './ConfirmButton'
@@ -281,6 +283,9 @@ function AddCamera({ onNotice }: { onNotice: (message: string | null) => void })
         <p role="alert" className="w-full text-sm text-destructive">
           Cameras could not be listed: {errorMessage(devices.error)}
         </p>
+      ) : null}
+      {devices.error instanceof ApiError && devices.error.code === 'MEDIA_TOOLS_UNAVAILABLE' ? (
+        <FfmpegRetry onReady={() => void queryClient.invalidateQueries({ queryKey: keys.cameraDevices })} />
       ) : null}
     </form>
   )

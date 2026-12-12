@@ -74,7 +74,8 @@ def check(installed: Path) -> dict[str, Any]:
             + ["-pix_fmt", "yuv420p", "-c:v", "mpeg4", str(clip)],
             check=True, timeout=120,
         )  # fmt: skip
-        environment = {**os.environ, "FACEIDENTIFY_FFMPEG_DIR": str(ffmpeg.parent)}
+        environment = dict(os.environ)
+        environment.pop("FACEIDENTIFY_FFMPEG_DIR", None)
         process = subprocess.Popen(
             [str(exe), "--library-root", str(library), "--local-state-root", str(state),
              "--development-profile", "--stdin-lifeline"],

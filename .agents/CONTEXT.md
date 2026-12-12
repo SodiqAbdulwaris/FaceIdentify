@@ -1,43 +1,17 @@
 # Agent context
 **Calibration diagnostic:** The restricted Windows audit requires a closed library, absolute local paths without links and no SQLite sidecars. Independent review found no material code issue in this scope; filesystem filters and hostile concurrent sidecar changes remain unproven. Exact-head CI and final review are required. [Details](../docs/implementations/2026-12-09-calibration-readiness-tool.md).
 
-**Continuation order:** The owner's section-based sequence and session boundaries are in
-[CONTINUATION_SECTIONS.md](../docs/plans/CONTINUATION_SECTIONS.md). Section 1 is in progress.
-Report at the end of section 1 and let the owner decide on a handoff; the expanded #299 execution
-and verification sequence is in [the FFmpeg safety plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md).
-The owner narrowed the 2026-12-11 threat model and deferred system-tool opt-in to a separate
-follow-up. PR #299 still needs a working installer build, independent review and exact-head CI.
-The revised plan starts with the published coverage failure. The uncommitted downloader now uses
-the planned 3,600-second network deadline and the installer has partial bounded ZIP validation;
-the full coverage gate and bounded repair remain outstanding. See the implementation entry for
-measurements, focused verification and limits.
-
-**2026-12-11 FFmpeg continuation:** PR #299 remains draft and unsafe to merge. The worktree contains an uncommitted HTTPX downloader revision and synthetic tests; network cancellation is tested but synchronous file writes are not bounded by the cancellation deadline. Runtime generation publication, trusted verification at use, safe override handling, packaging, fresh independent review and exact-head CI remain open. See [plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md) and [entry](../docs/implementations/2026-12-10-system-ffmpeg.md). Preserve this work before rebasing.
-
-The generation publication primitive is committed locally; the installer and resolver integration
-remains uncommitted. Packaging generates a resource map for the selected generation, but no actual
-installer build has verified it. Initial checks reject an unverified Windows state root before the
-resolver or installer accesses it; legacy and override paths still need hardening. An unintegrated
-pinned-file holder reuses main's local-handle boundary; it does not yet validate the directory or
-secure the loader path. Retained-path synthetic tests are not a real FFmpeg execution test. The
-branch was rebased locally onto main and the named pre-rebase stash remains as a backup; the
-rebased branch has not been pushed.
-
-The uncommitted recovery integration claims the persistent two-attempt budget on download and resets
-it after successful use of the current generation. The owner approved a Retry button, endpoint and
-spec update; these are in progress. Unsafe override/legacy paths and loader hardening still block the
-PR, so the recovery flow is not ready for release.
-Uncommitted installer changes bound sharing-violation retries to extraction (two retries); targeted
-tests pass. Full runtime integration, exact-head CI and independent review remain open.
-The generation pointer reader now has tested local-path checks; app-state, pin verification and
-retry API/UI changes remain in progress and must not be presented as a completed secure resolver.
-**Resolved 2026-12-11:** The owner approved correcting the notices generator's FFmpeg identifier
-to `LGPL-3.0-or-later`, matching the pinned build's `-L`, configuration and licence text. Linked
-library and distribution obligations remain open; see the [licence record](../docs/research/licensing-and-commercialization.md#41-video-pyav-and-ffmpeg-d2-read-2026-11-09).
-
-**FFmpeg safety in progress:** The branch is not ready to merge. A pinned-file checker is prepared but not integrated; runtime publication, verified-local system paths and a hard download deadline remain open. [Plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md).
-**FFmpeg hardening in progress:** Redirect and installer locking changes are partial. Safe system-path selection and runtime-use versus replacement remain unresolved; do not merge. [Details](../docs/implementations/2026-12-10-system-ffmpeg.md).
-
+**Continuation order:** Section 1 remains in progress; report at its boundary before any handoff.
+See [the section sequence](../docs/plans/CONTINUATION_SECTIONS.md) and
+[FFmpeg safety plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md). PR #299 remains draft: the
+local implementation now resolves bundled or pinned app-local generations, retains verified files
+through execution, controls the loader environment, bounds repairs and offers the owner-approved
+Retry action. System-tool opt-in remains deferred. The cached archive and publisher checksum agree;
+the FFmpeg notice was corrected with owner approval. Linked-library distribution obligations remain
+open. Real Windows synthetic capture survived publication in another process and a planted DLL test
+passed; these do not establish protection against a hostile same-user process. The local installer build succeeded; full coverage, installed-app verification, independent review
+and exact-head CI remain required. The named pre-rebase stash is
+retained as a backup. [Implementation record](../docs/implementations/2026-12-10-system-ffmpeg.md).
 
 **Recognition reporting:** A local diagnostic separates search and attachment outcomes; it cannot establish calibration. [Details](../docs/implementations/2026-12-09-recognition-report-tool.md).
 

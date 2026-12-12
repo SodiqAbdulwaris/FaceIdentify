@@ -2,16 +2,19 @@
 
 import hashlib
 import io
+import stat
 import subprocess
 import sys
-import urllib.request
+import time
 import zipfile
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
-from types import SimpleNamespace
 
+import anyio
+import httpx
 import pytest
 
-from backend.infrastructure.media import ffmpeg_install, ffmpeg_pins
+from backend.infrastructure.media import ffmpeg_generations, ffmpeg_install, ffmpeg_pins
 
 
 def test_download_checks_archive_and_publishes_runtime(
@@ -23,15 +26,7 @@ def test_download_checks_archive_and_publishes_runtime(
             archive.writestr(f"package/bin/{name}", name)
     payload = content.getvalue()
 
-    class Response(io.BytesIO):
-        def geturl(self) -> str:
-            return "https://release-assets.githubusercontent.com/ffmpeg.zip"
-
-    monkeypatch.setattr(
-        urllib.request,
-        "build_opener",
-        lambda *_a: SimpleNamespace(open=lambda *_a, **_k: Response(payload)),
-    )
+    mock_download(monkeypatch, lambda request: httpx.Response(200, stream=BytesStream(payload)))
     monkeypatch.setattr(ffmpeg_install, "SHA256", hashlib.sha256(payload).hexdigest())
     monkeypatch.setattr(
         ffmpeg_pins,
@@ -49,13 +44,7 @@ def test_download_checks_archive_and_publishes_runtime(
     monkeypatch.setattr(ffmpeg_install, "SHA256", "0" * 64)
     with pytest.raises(ValueError, match="checksum"):
         ffmpeg_install.download_and_install(tmp_path / "other")
-    assert not (tmp_path / "other" / "runtime" / "ffmpeg").exists()
-
-    moments = iter((0.0, 301.0))
-    monkeypatch.setattr(ffmpeg_install, "time", SimpleNamespace(monotonic=lambda: next(moments)))
-    with pytest.raises(TimeoutError, match="too long"):
-        ffmpeg_install.download_and_install(tmp_path / "slow")
-    assert not (tmp_path / "slow" / "runtime" / "ffmpeg").exists()
+    assert ffmpeg_generations.selected_generation(tmp_path / "other" / "runtime") is None
 
 
 def archive_with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, names: list[str]) -> Path:
@@ -79,7 +68,7 @@ def archive_with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, names: list[st
     return archive_path
 
 
-def test_install_recovers_backup_and_replaces_existing_runtime(
+def test_install_replacement_retains_the_selected_runtime(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     archive = archive_with(
@@ -97,16 +86,13 @@ def test_install_recovers_backup_and_replaces_existing_runtime(
     state = tmp_path / "state"
     target = ffmpeg_install.install_archive(archive, state)
     assert not (target / "ignored.txt").exists()
-    backup = target.parent / "ffmpeg.previous"
-    target.rename(backup)
     with pytest.raises(FileExistsError):
         ffmpeg_install.install_archive(archive, state)
-    assert target.is_dir()
-    backup.mkdir()
-    (backup / "stale").write_text("stale")
-    assert ffmpeg_install.install_archive(archive, state, replace=True) == target
-    assert not backup.exists()
+    replacement = ffmpeg_install.install_archive(archive, state, replace=True)
+    assert replacement != target
     assert (target / "ffmpeg.exe").is_file()
+    assert (replacement / "ffmpeg.exe").is_file()
+    assert ffmpeg_generations.selected_generation(state / "runtime") == replacement
 
 
 @pytest.mark.parametrize(
@@ -123,48 +109,277 @@ def test_invalid_archives_are_not_published(
     state = tmp_path / "state"
     with pytest.raises(ValueError, match=message):
         ffmpeg_install.install_archive(archive, state)
-    assert not (state / "runtime" / "ffmpeg").exists()
+    assert ffmpeg_generations.selected_generation(state / "runtime") is None
 
 
-def test_download_rejects_insecure_redirect_and_oversized_data(
+@pytest.mark.parametrize("name", ["../ffmpeg.exe", "/bin/ffmpeg.exe", "C:/ffmpeg.exe"])
+def test_unsafe_archive_paths_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    archive = archive_with(tmp_path, monkeypatch, [name])
+    with pytest.raises(ValueError, match="unsafe FFmpeg archive path"):
+        ffmpeg_install.install_archive(archive, tmp_path / "state")
+    assert ffmpeg_generations.selected_generation(tmp_path / "state" / "runtime") is None
+
+
+def test_archive_backslash_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    archive = tmp_path / "package.zip"
+    entry = zipfile.ZipInfo("placeholder")
+    entry.filename = "bin\\ffmpeg.exe"
+    with zipfile.ZipFile(archive, "w") as output:
+        output.writestr(entry, b"fixture")
+    monkeypatch.setattr(ffmpeg_install, "SHA256", hashlib.sha256(archive.read_bytes()).hexdigest())
+    with pytest.raises(ValueError, match="unsafe FFmpeg archive path"):
+        ffmpeg_install.install_archive(archive, tmp_path / "state")
+
+
+def test_archive_symlink_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    archive = tmp_path / "package.zip"
+    link = zipfile.ZipInfo("bin/ffmpeg.exe")
+    link.create_system = 3
+    link.external_attr = (stat.S_IFLNK | 0o777) << 16
+    with zipfile.ZipFile(archive, "w") as output:
+        output.writestr(link, "other")
+    monkeypatch.setattr(ffmpeg_install, "SHA256", hashlib.sha256(archive.read_bytes()).hexdigest())
+    with pytest.raises(ValueError, match="member type"):
+        ffmpeg_install.install_archive(archive, tmp_path / "state")
+
+
+def test_archive_extraction_size_is_bounded(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    class Response(io.BytesIO):
-        url = "http://example.test/ffmpeg.zip"
+    archive = archive_with(tmp_path, monkeypatch, ["bin/ffmpeg.exe", "bin/ffprobe.exe"])
+    monkeypatch.setattr(ffmpeg_install, "MAX_EXTRACTED_TOTAL", 1)
+    with pytest.raises(ValueError, match="extraction size limit"):
+        ffmpeg_install.install_archive(archive, tmp_path / "state")
 
-        def geturl(self) -> str:
-            return self.url
 
-    monkeypatch.setattr(
-        urllib.request,
-        "build_opener",
-        lambda *_a: SimpleNamespace(open=lambda *_a, **_k: Response(b"payload")),
+def test_download_staging_uses_the_verified_state_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = archive_with(
+        tmp_path, monkeypatch, ["bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/LICENSE.txt"]
     )
-    with pytest.raises(ValueError, match="unapproved"):
-        ffmpeg_install.download_and_install(tmp_path / "redirect")
-    monkeypatch.setattr(Response, "url", "https://release-assets.githubusercontent.com/ffmpeg.zip")
+    payload = archive.read_bytes()
+    state = tmp_path / "state"
+    seen: list[Path] = []
+
+    def download(destination: Path) -> None:
+        seen.append(destination)
+        destination.write_bytes(payload)
+
+    monkeypatch.setattr(ffmpeg_install, "_download_archive", download)
+    result = ffmpeg_install.download_and_install(state)
+    assert result.is_dir()
+    assert len(seen) == 1
+    assert seen[0].parent.parent == state
+    assert not seen[0].exists()
+
+
+def test_repeated_automatic_download_failures_stop_after_two_attempts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = 0
+
+    def unavailable(_destination: Path) -> None:
+        nonlocal calls
+        calls += 1
+        raise OSError("network unavailable")
+
+    monkeypatch.setattr(ffmpeg_install, "_download_archive", unavailable)
+    for _ in range(2):
+        with pytest.raises(OSError, match="network unavailable"):
+            ffmpeg_install.download_and_install(tmp_path)
+    with pytest.raises(OSError, match="after two repairs"):
+        ffmpeg_install.download_and_install(tmp_path)
+    assert calls == 2
+
+
+def test_manual_archive_size_is_bounded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    archive = archive_with(tmp_path, monkeypatch, ["bin/ffmpeg.exe"])
     monkeypatch.setattr(ffmpeg_install, "MAX_DOWNLOAD", 1)
-    with pytest.raises(ValueError, match="size limit"):
-        ffmpeg_install.download_and_install(tmp_path / "large")
-    assert not (tmp_path / "large" / "runtime" / "ffmpeg").exists()
+    with pytest.raises(ValueError, match="archive exceeds the size limit"):
+        ffmpeg_install.install_archive(archive, tmp_path / "state")
 
 
-def test_redirect_handler_rejects_unapproved_urls_before_following() -> None:
-    request = urllib.request.Request("https://example.test/start")
-    handler = ffmpeg_install.HttpsRedirect()
-    for url in (
+@pytest.mark.parametrize("failures", [2, 3])
+def test_staging_sharing_violations_are_retried_with_a_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failures: int
+) -> None:
+    archive = archive_with(
+        tmp_path, monkeypatch, ["bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/LICENSE.txt"]
+    )
+    original = zipfile.ZipFile
+    calls = 0
+    pauses: list[float] = []
+
+    class SharingViolation(OSError):
+        winerror = 32
+
+    def open_archive(path: Path) -> zipfile.ZipFile:
+        nonlocal calls
+        calls += 1
+        if calls <= failures:
+            raise SharingViolation("sharing violation")
+        return original(path)
+
+    monkeypatch.setattr(zipfile, "ZipFile", open_archive)
+    monkeypatch.setattr(time, "sleep", pauses.append)
+    if failures == 2:
+        result = ffmpeg_install.install_archive(archive, tmp_path / "state")
+        assert (result / "ffmpeg.exe").is_file()
+    else:
+        with pytest.raises(OSError, match="sharing violation"):
+            ffmpeg_install.install_archive(archive, tmp_path / "state")
+        assert ffmpeg_generations.selected_generation(tmp_path / "state" / "runtime") is None
+    assert calls == 3
+    assert pauses == [0.2, 0.4]
+
+
+@pytest.mark.parametrize("location", ["staging", "publication"])
+def test_other_failures_are_not_retried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, location: str
+) -> None:
+    archive = archive_with(
+        tmp_path, monkeypatch, ["bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/LICENSE.txt"]
+    )
+    pauses: list[float] = []
+
+    class FixtureError(OSError):
+        winerror = 32 if location == "publication" else 5
+
+    def fail(*args: object) -> None:
+        raise FixtureError("fixture failure")
+
+    monkeypatch.setattr(time, "sleep", pauses.append)
+    target = "_extract_archive" if location == "staging" else "publish_generation"
+    monkeypatch.setattr(ffmpeg_install, target, fail)
+    with pytest.raises(OSError, match="fixture failure"):
+        ffmpeg_install.install_archive(archive, tmp_path / "state")
+    assert pauses == []
+
+
+def test_unexpected_executable_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    archive = archive_with(tmp_path, monkeypatch, ["bin/extra.exe"])
+    with pytest.raises(ValueError, match="unexpected FFmpeg executable"):
+        ffmpeg_install.install_archive(archive, tmp_path / "state")
+
+
+def test_archive_member_size_is_bounded(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    archive = archive_with(tmp_path, monkeypatch, ["bin/ffmpeg.exe"])
+    monkeypatch.setattr(ffmpeg_install, "MAX_EXTRACTED_FILE", 1)
+    with pytest.raises(ValueError, match="member exceeds size limit"):
+        ffmpeg_install.install_archive(archive, tmp_path / "state")
+
+
+class BytesStream(httpx.AsyncByteStream):
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        yield self.data
+
+
+def mock_download(
+    monkeypatch: pytest.MonkeyPatch, handler: Callable[[httpx.Request], httpx.Response]
+) -> None:
+    client = httpx.AsyncClient
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kwargs: client(transport=transport, **kwargs)
+    )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
         "http://github.com/file",
         "https://example.test/file",
         "https://github.com:444/file",
         "https://user@github.com/file",
-    ):
-        with pytest.raises(ValueError, match="unapproved"):
-            handler.redirect_request(request, None, 302, "Found", {}, url)
-    redirected = handler.redirect_request(
-        request, None, 302, "Found", {}, "https://release-assets.githubusercontent.com/file"
+    ],
+)
+def test_rejects_redirect_before_contacting_unapproved_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    contacted: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        contacted.append(request.url.host)
+        return httpx.Response(302, headers={"location": url})
+
+    mock_download(monkeypatch, respond)
+    with pytest.raises(ValueError, match="unapproved"):
+        ffmpeg_install._download_archive(tmp_path / "archive")
+    assert contacted == ["github.com"]
+
+
+def test_download_follows_approved_redirect_and_limits_size(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "github.com":
+            return httpx.Response(
+                302, headers={"location": "https://release-assets.githubusercontent.com/file"}
+            )
+        return httpx.Response(200, stream=BytesStream(b"payload"))
+
+    mock_download(monkeypatch, respond)
+    archive = tmp_path / "archive"
+    ffmpeg_install._download_archive(archive)
+    assert archive.read_bytes() == b"payload"
+    monkeypatch.setattr(ffmpeg_install, "MAX_DOWNLOAD", 1)
+    with pytest.raises(ValueError, match="size limit"):
+        ffmpeg_install._download_archive(archive)
+
+
+def test_download_cancels_stalled_response(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class SlowStream(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            await anyio.sleep_forever()
+            yield b"unreachable"
+
+    mock_download(monkeypatch, lambda request: httpx.Response(200, stream=SlowStream()))
+    monkeypatch.setattr(ffmpeg_install, "MAX_DOWNLOAD_SECONDS", 0.01)
+    with pytest.raises(TimeoutError):
+        ffmpeg_install._download_archive(tmp_path / "archive")
+
+
+def test_malformed_redirect_fails_without_following(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mock_download(
+        monkeypatch,
+        lambda request: httpx.Response(302, headers={"location": "https://github.com:bad/file"}),
     )
-    assert redirected is not None
-    assert redirected.full_url == "https://release-assets.githubusercontent.com/file"
+    with pytest.raises(OSError, match="download failed"):
+        ffmpeg_install._download_archive(tmp_path / "archive")
+    assert not ffmpeg_install._approved_download_url("https://github.com:bad/file")
+
+
+@pytest.mark.parametrize("status", [404, 500])
+def test_http_error_fails_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, status: int
+) -> None:
+    mock_download(monkeypatch, lambda request: httpx.Response(status))
+    with pytest.raises(OSError, match="download failed"):
+        ffmpeg_install._download_archive(tmp_path / "archive")
+
+
+def test_redirect_limit_stops_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mock_download(monkeypatch, lambda request: httpx.Response(302, headers={"location": "/again"}))
+    with pytest.raises(ValueError, match="too many"):
+        ffmpeg_install._download_archive(tmp_path / "archive")
+
+
+@pytest.mark.asyncio
+async def test_download_can_be_called_from_running_event_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mock_download(monkeypatch, lambda request: httpx.Response(200, stream=BytesStream(b"data")))
+    archive = tmp_path / "archive"
+    ffmpeg_install._download_archive(archive)
+    assert archive.read_bytes() == b"data"
 
 
 def test_other_process_cannot_replace_runtime_during_install(tmp_path: Path) -> None:
@@ -193,3 +408,61 @@ def test_second_installer_reports_the_existing_lock(tmp_path: Path) -> None:
         with pytest.raises(OSError, match="Another FFmpeg installation is in progress"):
             with ffmpeg_install.installation_lock(tmp_path):
                 pytest.fail("the second installer must not hold the lock")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows local path policy")
+def test_installer_rejects_nonlocal_state_before_creating_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "state"
+    monkeypatch.setattr(ffmpeg_install, "local_target", lambda _path: None)
+    with pytest.raises(OSError, match="absolute local path"):
+        with ffmpeg_install.installation_lock(root):
+            pytest.fail("an unverified root must not be accessed")
+    assert not root.exists()
+    with pytest.raises(OSError, match="absolute local path"):
+        with ffmpeg_install.installation_lock(Path("relative-state")):
+            pytest.fail("a relative root must not be accessed")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows local path policy")
+def test_installer_rejects_nonlocal_runtime_child_before_locking(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "state"
+    monkeypatch.setattr(
+        ffmpeg_install, "local_target", lambda path: None if path.name == "runtime" else path
+    )
+    with pytest.raises(OSError, match="absolute local path"):
+        with ffmpeg_install.installation_lock(root):
+            pytest.fail("an unverified runtime must not be accessed")
+    assert not root.exists()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows local path policy")
+def test_installer_rejects_nonlocal_archive_before_opening(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = tmp_path / "package.zip"
+    archive.write_bytes(b"fixture")
+    monkeypatch.setattr(
+        ffmpeg_install, "local_target", lambda path: None if path == archive else path
+    )
+    with pytest.raises(OSError, match="archive must be a local path"):
+        ffmpeg_install.install_archive(archive, tmp_path / "state")
+
+
+def test_non_windows_installer_does_not_use_windows_path_checks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    archive = archive_with(
+        tmp_path, monkeypatch, ["bin/ffmpeg.exe", "bin/ffprobe.exe", "bin/LICENSE.txt"]
+    )
+    monkeypatch.setattr(sys, "platform", "fixture-platform")
+
+    def forbidden(_path: Path) -> None:
+        pytest.fail("Windows local path checks must not run on another platform")
+
+    monkeypatch.setattr(ffmpeg_install, "local_target", forbidden)
+    installed = ffmpeg_install.install_archive(archive, tmp_path / "state")
+    assert (installed / "ffmpeg.exe").is_file()

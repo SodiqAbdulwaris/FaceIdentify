@@ -412,6 +412,19 @@
         "title": "FaceSearchResponse",
         "type": "object"
       },
+      "FfmpegRetryResult": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "FfmpegRetryResult",
+        "type": "object"
+      },
       "Forget": {
         "properties": {
           "expected_revision": {
@@ -4454,6 +4467,37 @@
         "summary": "Resolve",
         "tags": [
           "corrections"
+        ]
+      }
+    },
+    "/api/v1/runtime/ffmpeg/retry": {
+      "post": {
+        "operationId": "retry_ffmpeg",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FfmpegRetryResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Retry Ffmpeg",
+        "tags": [
+          "runtime"
         ]
       }
     },

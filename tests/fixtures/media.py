@@ -1,10 +1,11 @@
 """Synthetic video clips made by the pinned FFmpeg (M6). No real face, no user media.
 
-The tools are the installed pinned build: `FACEIDENTIFY_FFMPEG_DIR`, else the machine-local state
-(`scripts/install_ffmpeg.py`). CI installs it the same way. A missing install fails these tests
-loudly rather than skipping them.
+The tools are the installed pinned build under `FACEIDENTIFY_TEST_FFMPEG_STATE`, else the
+machine-local state (`scripts/install_ffmpeg.py`). CI installs it the same way. A missing install
+fails these tests loudly rather than skipping them.
 """
 
+import os
 import subprocess
 from collections.abc import Sequence
 from functools import cache
@@ -16,7 +17,9 @@ from backend.infrastructure.storage.library_root import resolve_local_state_root
 
 @cache
 def installed_tools() -> MediaTools:
-    return media_tools(resolve_local_state_root())
+    configured = os.environ.get("FACEIDENTIFY_TEST_FFMPEG_STATE")
+    state = Path(configured) if configured else resolve_local_state_root()
+    return media_tools(state, {})
 
 
 def make_clip(

@@ -1,11 +1,51 @@
 """Synthetic tests for independently pinned FFmpeg contents."""
 
 import hashlib
+import os
+import sys
 from pathlib import Path
 
 import pytest
 
 from backend.infrastructure.media import ffmpeg_pins
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows local path policy")
+@pytest.mark.parametrize("nonlocal_name", ["directory", "ffmpeg.exe"])
+def test_nonlocal_package_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nonlocal_name: str
+) -> None:
+    binary = tmp_path / "ffmpeg.exe"
+    binary.write_bytes(b"fixture")
+    monkeypatch.setattr(ffmpeg_pins, "FILES", {binary.name: hashlib.sha256(b"fixture").hexdigest()})
+    monkeypatch.setattr(
+        ffmpeg_pins,
+        "local_target",
+        lambda path: None if (path == tmp_path) == (nonlocal_name == "directory") else path,
+    )
+    with pytest.raises(ValueError, match="not local"):
+        ffmpeg_pins.verify_pinned_files(tmp_path)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows local handle boundary")
+def test_held_pinned_files_cannot_be_replaced_until_released(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "runtime"
+    folder.mkdir()
+    binary = folder / "ffmpeg.exe"
+    binary.write_bytes(b"fixture")
+    monkeypatch.setattr(ffmpeg_pins, "FILES", {binary.name: hashlib.sha256(b"fixture").hexdigest()})
+    with ffmpeg_pins.hold_pinned_files(folder):
+        with pytest.raises(PermissionError):
+            binary.write_bytes(b"replacement")
+        with pytest.raises(PermissionError):
+            os.rename(folder, tmp_path / "replacement")
+    binary.write_bytes(b"replacement")
+    with pytest.raises(ValueError, match="pinned contents"):
+        with ffmpeg_pins.hold_pinned_files(folder):
+            pytest.fail("changed contents must not be accepted")
+    os.rename(folder, tmp_path / "replacement")
 
 
 def test_pinned_contents_refuse_mutation_and_an_adjacent_forged_manifest(

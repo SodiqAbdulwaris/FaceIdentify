@@ -2,7 +2,7 @@
 // the token only in the environment, `--parent-pid`, `--stdin-lifeline`, the development profile,
 // one JSON handshake line on stdout, a clean stop by closing standard input.
 
-import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
+import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
@@ -32,6 +32,17 @@ export async function startBackend(
   localStateRoot: string,
 ): Promise<RunningBackend> {
   const token = randomBytes(32).toString('base64url')
+  const archive = process.env.FACEIDENTIFY_TEST_FFMPEG_ARCHIVE
+  if (archive && !existsSync(join(localStateRoot, 'runtime', 'ffmpeg-current'))) {
+    const installed = spawnSync(
+      python(),
+      [join(REPOSITORY, 'scripts', 'install_ffmpeg.py'), '--zip', archive, '--local-state-root', localStateRoot],
+      { cwd: REPOSITORY, encoding: 'utf8', windowsHide: true },
+    )
+    if (installed.status !== 0) throw new Error(`FFmpeg test installation failed: ${installed.stderr}`)
+  }
+  const environment: NodeJS.ProcessEnv = { ...process.env, [TOKEN_ENV]: token }
+  delete environment.FACEIDENTIFY_FFMPEG_DIR
   const child: ChildProcessWithoutNullStreams = spawn(
     python(),
     [
@@ -46,7 +57,7 @@ export async function startBackend(
       '--stdin-lifeline',
       '--development-profile',
     ],
-    { cwd: REPOSITORY, env: { ...process.env, [TOKEN_ENV]: token }, windowsHide: true },
+    { cwd: REPOSITORY, env: environment, windowsHide: true },
   )
   const errors: string[] = []
   child.stderr.on('data', (chunk: Buffer) => errors.push(chunk.toString()))

@@ -44,6 +44,35 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('cameras', () => {
+  it('offers an explicit retry when video and camera support is unavailable', async () => {
+    let ready = false
+    const { calls } = renderApp('/cameras', [
+      { path: CAMERAS, respond: [] },
+      {
+        path: `${CAMERAS}/devices`,
+        respond: () =>
+          ready ? [] : failure(503, 'MEDIA_TOOLS_UNAVAILABLE', 'Video support is unavailable.'),
+      },
+      {
+        method: 'POST',
+        path: '/api/v1/runtime/ffmpeg/retry',
+        respond: () => {
+          ready = true
+          return { available: true }
+        },
+      },
+    ])
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Retry video and camera support' }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Retry video and camera support' })).toBeNull(),
+    )
+    expect(
+      calls.some((call) => call.path === '/api/v1/runtime/ffmpeg/retry' && call.method === 'POST'),
+    ).toBe(true)
+  })
+
   it('adds a camera the computer offers', async () => {
     const { calls } = renderApp('/cameras', [
       { path: CAMERAS, respond: [] },

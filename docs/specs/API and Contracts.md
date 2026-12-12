@@ -150,6 +150,13 @@ The application may be usable in a degraded state when reconstructible capabilit
 
 > **Decision 2026-12-09:** The owner approved a compatible system FFmpeg/ffprobe pair for camera and video; when no compatible system or verified bundled/local pair is available, the pinned LGPL package may be downloaded on demand over HTTPS, checksum-verified, and installed locally. Network cameras remain unsupported.
 
+> **Decision 2026-12-11:** The owner approved an explicit Retry control and local API endpoint for
+> FFmpeg recovery after the automatic repair budget is exhausted. `POST /api/v1/runtime/ffmpeg/retry`
+> resets that budget under the installation lock and attempts verified runtime resolution and
+> executable version checks. It returns `200 {"available": true}` when both tools start, or `503 MEDIA_TOOLS_UNAVAILABLE`
+> when the retry cannot complete. The request requires the normal bearer token and an open library.
+> System-tool opt-in remains deferred; the endpoint does not enable arbitrary tool paths.
+
 Primary resources:
 
 ```text

@@ -13,6 +13,7 @@ import io
 import json
 import os
 import secrets
+import shutil
 import sqlite3
 import subprocess
 import threading
@@ -43,6 +44,9 @@ from backend.app.lifecycle import open_library
 from backend.app.runtime.models import Component, ModelExport
 from backend.app.runtime.perception_client import Represented
 from backend.app.sources.models import Artifact
+from backend.infrastructure.media.ffmpeg_generations import publish_generation
+from backend.infrastructure.media.ffmpeg_install import installation_lock
+from backend.infrastructure.media.ffmpeg_pins import verify_pinned_files
 from tests.fixtures.api import library_settings
 from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
 from tests.fixtures.media import installed_tools, make_clip
@@ -164,6 +168,14 @@ async def test_the_development_host_processes_a_video_and_finds_a_known_face_in_
 ) -> None:
     """A video never creates a person, so its appearance needs one already known: a frame of the
     clip, processed as a picture first, is that person (same pixels, same person here)."""
+    state = tmp_path / "local"
+    runtime = state / "runtime"
+    with installation_lock(state):
+        runtime.mkdir(parents=True)
+        stage = runtime / "test-stage"
+        shutil.copytree(installed_tools().ffmpeg.parent, stage)
+        verify_pinned_files(stage)
+        publish_generation(runtime, stage)
     folder = tmp_path / "media"
     folder.mkdir()
     clip = make_clip(folder / "red.mp4", seconds=6, size="64x48", source="color=c=0xC80A0A")

@@ -5,6 +5,8 @@ the identical PPM parser, and small Python writers stand in for broken streams. 
 asked only for a device that does not exist.
 """
 
+import shutil
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -22,7 +24,10 @@ from backend.infrastructure.media.camera import (
     device_input,
     list_devices,
 )
-from backend.infrastructure.media.video import MediaTools
+from backend.infrastructure.media.ffmpeg_generations import publish_generation, selected_generation
+from backend.infrastructure.media.ffmpeg_install import installation_lock
+from backend.infrastructure.media.ffmpeg_pins import verify_pinned_files
+from backend.infrastructure.media.video import MediaTools, check_tool_versions
 from tests.fixtures.media import installed_tools
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="DirectShow and the pinned build")
@@ -46,6 +51,59 @@ def writer(tmp_path: Path, body: str) -> list[str]:
         f"import sys, time\nout = sys.stdout.buffer\n{body}\nout.flush()\n", encoding="utf-8"
     )
     return [sys.executable, "-I", str(script)]
+
+
+def test_running_capture_survives_publication_in_another_process(tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    runtime = state / "runtime"
+    runtime.mkdir(parents=True)
+    staging = runtime / "first-stage"
+    shutil.copytree(installed_tools().ffmpeg.parent, staging)
+    verify_pinned_files(staging)
+    with installation_lock(state):
+        old = publish_generation(runtime, staging)
+    tools = MediaTools(old / "ffmpeg.exe", old / "ffprobe.exe", state, True)
+    command = capture_command(
+        tools,
+        ["-re", "-f", "lavfi", "-i", "testsrc=size=64x48:rate=25"],
+        rate=10,
+        max_side=32,
+    )
+    publisher = """
+import shutil, sys
+from pathlib import Path
+from backend.infrastructure.media.ffmpeg_generations import publish_generation
+from backend.infrastructure.media.ffmpeg_install import installation_lock
+from backend.infrastructure.media.ffmpeg_pins import verify_pinned_files
+state, source = map(Path, sys.argv[1:])
+runtime = state / 'runtime'
+stage = runtime / 'second-stage'
+shutil.copytree(source, stage)
+verify_pinned_files(stage)
+with installation_lock(state):
+    publish_generation(runtime, stage)
+"""
+    with FfmpegFrameSource(command, tools=tools) as source:
+        first = source.latest(timeout=10)
+        subprocess.run(
+            [sys.executable, "-c", publisher, str(state), str(old)],
+            check=True,
+            capture_output=True,
+            timeout=60,
+        )
+        assert selected_generation(runtime) != old
+        assert source.latest(timeout=10).sequence > first.sequence
+        check_tool_versions(tools)
+
+
+def test_pinned_loader_ignores_current_directory_and_path_dlls(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    (tmp_path / "avcodec-63.dll").write_bytes(b"not a real DLL")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    check_tool_versions(installed_tools())
 
 
 def test_frames_are_sampled_scaled_and_given_newest_first() -> None:

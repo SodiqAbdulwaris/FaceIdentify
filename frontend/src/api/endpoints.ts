@@ -34,6 +34,7 @@ export const endpoints = (api: ApiClient) => ({
   installModels: (path: string) => api.post<ModelsState>(`${V1}/runtime/models/install`, { path }),
   downloadModels: () =>
     api.post<ModelsState>(`${V1}/runtime/models/download`, { accept_research_terms: true }),
+  retryFfmpeg: () => api.post<{ available: boolean }>(`${V1}/runtime/ffmpeg/retry`),
   recognitionMode: () => api.get<ModeState>(`${V1}/runtime/recognition-mode`),
   chooseRecognitionMode: (mode: string, shownVersion: string) =>
     api.put<ModeState>(`${V1}/runtime/recognition-mode`, { mode, shown_version: shownVersion }),

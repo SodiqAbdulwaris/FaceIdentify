@@ -372,7 +372,9 @@ def import_source(
         raise ApiError(422, "MEDIA_CORRUPT", "The video could not be read.") from None
     except MediaToolsMissingError:
         raise ApiError(
-            503, "MEDIA_TOOLS_UNAVAILABLE", "Video support (FFmpeg) is not installed."
+            503,
+            "MEDIA_TOOLS_UNAVAILABLE",
+            "Video support is unavailable. Check your connection or security software, then retry.",
         ) from None
     except ImageTooLargeError:
         raise ApiError(

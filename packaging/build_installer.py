@@ -11,9 +11,12 @@ release notes record (decision R10: unsigned, so the hash is the only integrity 
 """
 
 import hashlib
+import json
+import os
 import runpy
 import subprocess
 import sys
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -37,9 +40,34 @@ def pinned_ffmpeg() -> Path:
         "uv", "run", "python", "scripts/install_ffmpeg.py", "--zip", str(archive),
         "--local-state-root", str(ROOT / "build" / "ffmpeg-state"), "--replace",
     )  # fmt: skip
-    return (
-        ROOT / "build" / "ffmpeg-state" / "runtime" / "ffmpeg"
-    )  # (checked against the pinned hash)
+    runtime = ROOT / "build" / "ffmpeg-state" / "runtime"
+    with (runtime / "ffmpeg-current").open("rb") as pointer:
+        name = pointer.read(33).decode("ascii")
+    if len(name) != 32 or any(character not in "0123456789abcdef" for character in name):
+        raise ValueError("Invalid FFmpeg generation pointer")
+    return runtime / "ffmpeg-generations" / name
+
+
+def build_with_ffmpeg(ffmpeg: Path) -> None:
+    """Point this build at its verified generation without replacing a shared runtime path."""
+    tauri = ROOT / "desktop" / "src-tauri"
+    config = json.loads((tauri / "tauri.installer.conf.json").read_text(encoding="utf-8"))
+    source = Path(os.path.relpath(ffmpeg, tauri)).as_posix()
+    config["bundle"]["resources"][source] = "ffmpeg"
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        suffix=".json",
+        prefix="ffmpeg-installer-",
+        dir=tauri,
+        encoding="utf-8",
+        delete=False,
+    ) as output:
+        config_path = Path(output.name)
+        json.dump(config, output)
+    try:
+        run("npx", "tauri", "build", "--config", str(config_path))
+    finally:
+        config_path.unlink(missing_ok=True)
 
 
 def main() -> int:
@@ -58,7 +86,7 @@ def main() -> int:
         "uv", "run", "--group", "build", "pyinstaller", "packaging/faceidentify-backend.spec",
         "--noconfirm", "--distpath", "build/dist", "--workpath", "build/work",
     )  # fmt: skip
-    run("npx", "tauri", "build", "--config", "desktop/src-tauri/tauri.installer.conf.json")
+    build_with_ffmpeg(ffmpeg)
     installers = sorted((ROOT / "desktop/src-tauri/target/release/bundle/nsis").glob("*-setup.exe"))
     if not installers:
         print("no installer was produced", file=sys.stderr)

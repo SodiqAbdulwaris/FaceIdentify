@@ -192,8 +192,13 @@ The ten selected pinned files total 155,528,675 bytes; the largest is 91,810,816
 limits are 128 MiB per selected file and 224 MiB total. Focused installer/generation/pin branch
 coverage is 100%; that is not the full backend coverage gate. Bounded repair and staging retries,
 safe local resolution and loader use, full archive threat tests and packaging remain open. Initial
-Windows state-root locality checks are tested, but do not secure the existing override or legacy
-manifest-based resolver paths.
+Windows state-root locality checks are tested. The uncommitted resolver now rejects external
+overrides and no longer selects legacy manifest-based runtime paths; full review is still needed.
 
-A separately tested persistent two-attempt budget primitive now exists, but the resolver, reset on
-successful use and user-facing explicit retry are not integrated. Do not claim bounded app recovery.
+Uncommitted integration now claims the persistent two-attempt budget on download and resets it on
+successful use of the current generation; an owner-approved retry endpoint and button are under test.
+Guarded loader integration and the retry flow remain under verification, so do not claim completed
+app recovery.
+
+On 2026-12-12, the build publisher's release checksum file was checked and matches the recorded
+archive pin. It is publisher corroboration, not an independent signature.

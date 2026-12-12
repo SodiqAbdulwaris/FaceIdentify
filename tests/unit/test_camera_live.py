@@ -2,14 +2,18 @@
 (M7 step 2; plan C2, C7; TST-071, TST-072). Scripted frame sources and a fake clock: no camera, no
 waiting."""
 
+import subprocess
 import threading
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from subprocess import CompletedProcess
 
 import numpy as np
 import pytest
 
 from backend.app.cameras.capture import BACKOFF_SECONDS, Gap, LiveCamera
+from backend.infrastructure.media import camera as camera_module
 from backend.infrastructure.media.camera import (
     CameraAccessDeniedError,
     CameraError,
@@ -18,13 +22,15 @@ from backend.infrastructure.media.camera import (
     CameraStalledError,
     CameraStreamError,
     CaptureDevice,
+    FfmpegFrameSource,
     LiveFrame,
     capture_command,
     classify,
     device_input,
+    list_devices,
     parse_devices,
 )
-from backend.infrastructure.media.video import MediaTools
+from backend.infrastructure.media.video import MediaTools, MediaToolsMissingError
 
 # What `ffmpeg -list_devices true -f dshow -i dummy` printed on the development machine
 # (2026-11-11), with a second, invented camera and an audio device between them.
@@ -111,6 +117,50 @@ def test_devices_are_parsed_with_their_paths_and_audio_is_left_out() -> None:
         CaptureDevice("USB Capture (2)", None),
     ]
     assert parse_devices("nothing here") == []
+
+
+def test_successful_device_listing_resets_runtime_repair_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tools = MediaTools(Path("ffmpeg"), Path("ffprobe"))
+    recorded: list[MediaTools] = []
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: CompletedProcess(args, 1, b"", LISTING.encode()),
+    )
+    monkeypatch.setattr(camera_module, "record_successful_use", recorded.append)
+    assert len(list_devices(tools)) == 2
+    assert recorded == [tools]
+
+
+def test_empty_device_listing_does_not_reset_runtime_repair_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tools = MediaTools(Path("ffmpeg"), Path("ffprobe"))
+    recorded: list[MediaTools] = []
+    monkeypatch.setattr(
+        subprocess, "run", lambda *args, **kwargs: CompletedProcess(args, 1, b"", b"no devices")
+    )
+    monkeypatch.setattr(camera_module, "record_successful_use", recorded.append)
+    assert list_devices(tools) == []
+    assert recorded == []
+
+
+def test_capture_reports_an_unavailable_runtime_before_launch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    @contextmanager
+    def unavailable(_tools: MediaTools) -> Iterator[None]:
+        if _tools.ffmpeg:
+            raise MediaToolsMissingError("runtime unavailable")
+        yield
+
+    monkeypatch.setattr(camera_module, "runtime_guard", unavailable)
+    source = FfmpegFrameSource(["ffmpeg"], tools=MediaTools(Path("ffmpeg"), Path("ffprobe")))
+    with pytest.raises(CameraError, match="runtime unavailable"):
+        source.start()
+    source.stop()
 
 
 def test_a_device_is_opened_by_its_path_when_it_has_one() -> None:

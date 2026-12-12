@@ -178,7 +178,8 @@ async def devices(library: Library) -> list[CaptureDeviceModel]:
         raise ApiError(
             503,
             "MEDIA_TOOLS_UNAVAILABLE",
-            "Camera support (FFmpeg) is unavailable; check your connection or installation.",
+            "Camera support is unavailable. Check your connection or security software, "
+            "then retry.",
         ) from None
     except CameraError:
         raise ApiError(
