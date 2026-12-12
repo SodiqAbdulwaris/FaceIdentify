@@ -7,11 +7,10 @@ review and exact-head CI, including the 100% backend coverage gate. Bundled and 
 FFmpeg generations, bounded recovery and Retry are on main; system-tool opt-in remains deferred.
 The merged-main installer built locally, and its staged backend imported the supported models
 offline and produced face representations on DirectML and CPU without reported fallback, using
-scratch roots. This is not an installed-app lifecycle test or recognition calibration. Isolated
-installation, cross-version upgrade, uninstall and data-retention checks remain open; a proposed
-Windows-runner synthetic update and retention checks exercise two source revisions with the same
-version number; exact-head review and CI are merge gates. A real version-number upgrade and
-installed-app real-model/GPU verification remain open. The staged optional model
+scratch roots. This is not recognition calibration. An isolated Windows-runner synthetic update
+and retention test passed between two source revisions with the same version number; exact-head
+review and CI remain merge gates. Real-library lifecycle and version-number upgrade checks, plus
+installed-app real-model/GPU verification, remain open. The staged optional model
 download passed after the owner accepted the research terms for a scratch-only test;
 see [verification](../docs/implementations/2026-12-12-ffmpeg-section1-verification.md) and
 [section sequence](../docs/plans/CONTINUATION_SECTIONS.md). The pre-rebase stash remains as a backup.
