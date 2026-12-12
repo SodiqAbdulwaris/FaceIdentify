@@ -136,6 +136,22 @@ async def test_download_progress_tracks_transfer_failure_and_retry(
     error(await retry, 400, "MODEL_DOWNLOAD_FAILED")
 
 
+async def test_local_import_clears_previous_download_failure(
+    api: Api, downloaded: Path, trusted: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_download(monkeypatch, lambda _: httpx.Response(500))
+    error(
+        await api.client.post(f"{MODELS}/download", json={"accept_research_terms": True}),
+        400,
+        "MODEL_DOWNLOAD_FAILED",
+    )
+    assert (await api.client.get(f"{MODELS}/download/progress")).json()["phase"] == "failed"
+    assert (
+        await api.client.post(f"{MODELS}/install", json={"path": str(downloaded)})
+    ).status_code == 201
+    assert (await api.client.get(f"{MODELS}/download/progress")).json()["phase"] == "idle"
+
+
 async def test_confirmed_download_verifies_and_installs_synthetic_models(
     api: Api, downloaded: Path, trusted: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

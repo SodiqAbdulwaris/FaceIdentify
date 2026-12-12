@@ -142,4 +142,6 @@ def install(
             ) from None
         if settings is not None and settings.prepare is not None:
             backend.capabilities.update(settings.prepare(library) or {})
+        if backend.model_downloads.phase == "failed":
+            backend.model_downloads.phase = "idle"
     return _state(library)

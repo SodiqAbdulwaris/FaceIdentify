@@ -193,6 +193,38 @@ describe('first-run setup', () => {
     expect(screen.getByRole('button', { name: 'Download models' })).toBeInTheDocument()
   })
 
+  it('confirms a successful local import after a download failure, including on return', async () => {
+    const user = userEvent.setup()
+    let installed = false
+    const { router } = setup([
+      { path: MODELS, respond: () => models(installed) },
+      {
+        path: `${MODELS}/download/progress`,
+        respond: () => ({
+          phase: installed ? 'idle' : 'failed',
+          received_bytes: 0,
+          total_bytes: 288621354,
+        }),
+      },
+      {
+        method: 'POST',
+        path: `${MODELS}/install`,
+        respond: () => {
+          installed = true
+          return models(true)
+        },
+      },
+    ])
+    expect(await screen.findByRole('alert')).toHaveTextContent('did not finish')
+    await user.type(screen.getByLabelText(/downloaded zip, or the folder/), 'C:\\models')
+    await user.click(screen.getByRole('button', { name: 'Install the models' }))
+    expect(await screen.findByText('The face models are installed.')).toBeInTheDocument()
+    await router.navigate('/library')
+    await router.navigate('/setup')
+    expect(await screen.findByText('The face models are installed.')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('installs the models from the path the user typed and then shows them as installed', async () => {
     const user = userEvent.setup()
     let installed = false

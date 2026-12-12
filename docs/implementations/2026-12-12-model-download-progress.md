@@ -17,6 +17,8 @@ An independent review found premature success after publication and a race betwe
 and download installation. The screen keeps the operation status visible during preparation and
 on failure; a shared lock serializes installation and preparation across both entry points. The
 revised code needs follow-up review and fresh CI.
+The follow-up also found that a failed download could mask a later successful local import;
+successful import now clears that failure after preparation, including when setup is reopened.
 
 ## Decisions
 

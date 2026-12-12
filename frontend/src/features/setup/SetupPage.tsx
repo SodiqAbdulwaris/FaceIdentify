@@ -90,8 +90,10 @@ function ModelsStep() {
   const install = useMutation({
     mutationFn: () => endpoints.installModels(path.trim()),
     onSuccess: async () => {
+      download.reset()
       await queryClient.invalidateQueries({ queryKey: keys.models })
       await queryClient.invalidateQueries({ queryKey: keys.readiness })
+      await queryClient.invalidateQueries({ queryKey: ['model-download-progress'] })
     },
   })
   const download = useMutation({
