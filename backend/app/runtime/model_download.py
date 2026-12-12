@@ -122,7 +122,7 @@ class ModelDownloads:
 
     def _consume_result(self, task: asyncio.Task[InstalledPackage]) -> None:
         error = None if task.cancelled() else task.exception()
-        if task is self._task:
+        if task is self._task and not self._installing:
             self.phase = "failed" if task.cancelled() or error is not None else "completed"
 
     async def _run(
@@ -138,8 +138,13 @@ class ModelDownloads:
 
             def install() -> InstalledPackage:
                 with self.installation_lock:
-                    result = install_models(archive, store, allow_fixture=False)
-                    after_install()
+                    try:
+                        result = install_models(archive, store, allow_fixture=False)
+                        after_install()
+                    except BaseException:
+                        self.phase = "failed"
+                        raise
+                    self.phase = "completed"
                     return result
 
             return await asyncio.to_thread(install)
