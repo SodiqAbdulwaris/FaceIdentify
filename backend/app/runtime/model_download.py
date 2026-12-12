@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import tempfile
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
@@ -95,6 +96,7 @@ class ModelDownloads:
         self._task: asyncio.Task[InstalledPackage] | None = None
         self._installing = False
         self._stopping = False
+        self.installation_lock = threading.Lock()
         self.phase: Literal[
             "idle", "downloading", "verifying_installing", "completed", "failed"
         ] = "idle"
@@ -135,9 +137,10 @@ class ModelDownloads:
             self.phase = "verifying_installing"
 
             def install() -> InstalledPackage:
-                result = install_models(archive, store, allow_fixture=False)
-                after_install()
-                return result
+                with self.installation_lock:
+                    result = install_models(archive, store, allow_fixture=False)
+                    after_install()
+                    return result
 
             return await asyncio.to_thread(install)
 

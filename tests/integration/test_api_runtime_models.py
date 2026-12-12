@@ -17,6 +17,7 @@ import httpx
 import pytest
 
 from backend.api.library_profile import LibraryProfile
+from backend.api.routes import runtime_models
 from backend.api.startup import ProcessingSettings
 from backend.app.runtime import model_download, model_install
 from backend.app.runtime.package_store import InvalidPackageError, PackageExistsError
@@ -357,6 +358,58 @@ async def test_backend_keeps_library_open_until_model_install_finishes(
     assert not library_open()
     response = await asyncio.wait_for(request, 5)
     assert response.status_code == 201
+
+
+async def test_import_waits_for_download_installation(
+    api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    entered = threading.Event()
+    waiting = threading.Event()
+    release = threading.Event()
+    order: list[str] = []
+
+    class ObservedLock:
+        def __init__(self) -> None:
+            self.lock = threading.Lock()
+
+        def __enter__(self) -> None:
+            if self.lock.locked():
+                waiting.set()
+            self.lock.acquire()
+
+        def __exit__(self, *args: object) -> None:
+            self.lock.release()
+
+    async def fetch(path: Path, progress: Callable[[int], None]) -> None:
+        path.write_bytes(b"synthetic")
+
+    def download_install(*args: object, **kwargs: object) -> Any:
+        order.append("download started")
+        entered.set()
+        assert release.wait(5)
+        order.append("download finished")
+        return object()
+
+    def local_install(*args: object, **kwargs: object) -> None:
+        order.append("local import")
+
+    monkeypatch.setattr(api.backend.model_downloads, "installation_lock", ObservedLock())
+    monkeypatch.setattr(model_download, "_fetch", fetch)
+    monkeypatch.setattr(model_download, "install_models", download_install)
+    monkeypatch.setattr(runtime_models, "install_models", local_install)
+    download = asyncio.create_task(
+        api.client.post(f"{MODELS}/download", json={"accept_research_terms": True})
+    )
+    assert await asyncio.to_thread(entered.wait, 5)
+    imported = asyncio.create_task(
+        api.client.post(f"{MODELS}/install", json={"path": str(tmp_path)})
+    )
+    assert await asyncio.to_thread(waiting.wait, 5)
+    assert order == ["download started"]
+    release.set()
+    assert (await download).status_code == 201
+    assert (await imported).status_code == 201
+    assert order == ["download started", "download finished", "local import"]
 
 
 async def test_download_does_not_replace_a_different_installed_package(

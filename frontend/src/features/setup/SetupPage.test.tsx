@@ -160,6 +160,39 @@ describe('first-run setup', () => {
     expect(screen.queryByRole('progressbar')).toBeNull()
   })
 
+  it('keeps showing preparation when the package is already published', async () => {
+    setup(
+      [
+        {
+          path: `${MODELS}/download/progress`,
+          respond: {
+            phase: 'verifying_installing',
+            received_bytes: 288621354,
+            total_bytes: 288621354,
+          },
+        },
+      ],
+      true,
+    )
+    expect(await screen.findByText('Verifying and installing models…')).toBeInTheDocument()
+    expect(screen.queryByText('The face models are installed.')).toBeNull()
+  })
+
+  it('shows failure and retry even if publication preceded a preparation failure', async () => {
+    setup(
+      [
+        {
+          path: `${MODELS}/download/progress`,
+          respond: { phase: 'failed', received_bytes: 288621354, total_bytes: 288621354 },
+        },
+      ],
+      true,
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent('did not finish')
+    expect(screen.queryByText('The face models are installed.')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Download models' })).toBeInTheDocument()
+  })
+
   it('installs the models from the path the user typed and then shows them as installed', async () => {
     const user = userEvent.setup()
     let installed = false

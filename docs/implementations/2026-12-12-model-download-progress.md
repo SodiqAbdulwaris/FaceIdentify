@@ -13,6 +13,11 @@ is left, so reopening setup can show the current stage. Failure permits retry, a
 raw exception details are exposed by progress. Existing download, validation and shutdown rules
 remain in place.
 
+An independent review found premature success after publication and a race between local import
+and download installation. The screen keeps the operation status visible during preparation and
+on failure; a shared lock serializes installation and preparation across both entry points. The
+revised code needs follow-up review and fresh CI.
+
 ## Decisions
 
 On 2026-12-12 the owner approved the progress endpoint and its transient lifecycle. Progress is
@@ -22,7 +27,7 @@ bytes arrive; the following stage includes model verification, publication and p
 ## Verification
 
 Focused synthetic API and frontend tests exercise transfer, failure, retry and presentation.
-Full checks, independent review, CI and an installed application check remain pending.
+Full checks, follow-up review, CI and an installed application check remain pending.
 
 ## Open issues / follow-ups
 
