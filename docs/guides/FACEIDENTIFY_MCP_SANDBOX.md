@@ -26,6 +26,11 @@ Sessions are retained, not automatically deleted.
 If the owned backend exits or the connection fails, the MCP does not replay the request or switch
 libraries. Restart the MCP client to begin a new scratch session; the previous session files remain
 in place. Restarting does not recover an in-flight request or reuse the prior session's models.
+Startup errors expose only a fixed category: sandbox membership, scratch configuration, backend
+startup, or setup. The host relay writes fixed launcher, boxed-connection, peer-verification or
+peer-authentication categories to stderr when those stages fail. Categories do not include paths,
+tokens, request bodies or underlying exception text, and cannot explain failures that occurred
+before this diagnostic change. A closed client transport may still require a new client session.
 
 Before sending the backend capability on each new connection, the adapter verifies the peer's
 Windows TCP owner against its still-live child. This uses the pinned HTTPX/httpcore pool integration;

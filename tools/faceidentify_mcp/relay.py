@@ -22,6 +22,10 @@ _SECRET = "FACEIDENTIFY_RELAY_SECRET"
 _PORT = "FACEIDENTIFY_RELAY_PORT"
 
 
+class RelayFailure(RuntimeError):
+    """A fixed, non-sensitive relay failure category."""
+
+
 class TcpRow(ctypes.Structure):
     _fields_ = [
         (name, ctypes.c_uint32)
@@ -110,14 +114,31 @@ def forward(source, target) -> None:
 
 
 def authenticate_peer(connection: socket.socket, start: Path, box: str, secret: bytes) -> None:
-    if query_box(start, tcp_peer_pid(connection)).casefold() != box.casefold():
-        raise RuntimeError("Unexpected sandbox peer")
-    challenge = secrets.token_bytes(32)
-    connection.sendall(challenge)
-    answer = recv_exact(connection, 32)
+    try:
+        peer_box = query_box(start, tcp_peer_pid(connection))
+    except (OSError, RuntimeError, ValueError, AttributeError):
+        raise RelayFailure("peer verification") from None
+    if peer_box.casefold() != box.casefold():
+        raise RelayFailure("peer verification")
+    try:
+        challenge = secrets.token_bytes(32)
+        connection.sendall(challenge)
+        answer = recv_exact(connection, 32)
+    except (OSError, EOFError):
+        raise RelayFailure("peer authentication") from None
     if not hmac.compare_digest(answer, hmac.digest(secret, challenge, hashlib.sha256)):
-        raise RuntimeError("Relay authentication failed")
-    connection.sendall(b"\x01")
+        raise RelayFailure("peer authentication")
+    try:
+        connection.sendall(b"\x01")
+    except OSError:
+        raise RelayFailure("peer authentication") from None
+
+
+def accept_boxed(listener: socket.socket) -> tuple[socket.socket, object]:
+    try:
+        return listener.accept()
+    except OSError:
+        raise RelayFailure("boxed connection") from None
 
 
 def shutdown(connection: socket.socket) -> None:
@@ -157,25 +178,28 @@ def relay_host() -> None:
         env = os.environ.copy()
         env[_PORT] = str(listener.getsockname()[1])
         env[_SECRET] = secret.hex()
-        launcher = subprocess.Popen(
-            [
-                str(start),
-                f"/box:{box}",
-                "/silent",
-                "/hide_window",
-                "/wait",
-                sys.executable,
-                str(Path(__file__).resolve()),
-                "--boxed",
-            ],
-            env=env,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
         try:
-            connection, _ = listener.accept()
+            launcher = subprocess.Popen(
+                [
+                    str(start),
+                    f"/box:{box}",
+                    "/silent",
+                    "/hide_window",
+                    "/wait",
+                    sys.executable,
+                    str(Path(__file__).resolve()),
+                    "--boxed",
+                ],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except OSError:
+            raise RelayFailure("sandbox launcher") from None
+        try:
+            connection, _ = accept_boxed(listener)
             with connection:
                 connection.settimeout(TIMEOUT)
                 authenticate_peer(connection, start, box, secret)
@@ -253,6 +277,17 @@ def relay_boxed() -> None:
 if __name__ == "__main__":
     try:
         relay_boxed() if sys.argv[1:] == ["--boxed"] else relay_host()
+    except RelayFailure as error:
+        stage = str(error)
+        if stage not in {
+            "sandbox launcher",
+            "boxed connection",
+            "peer verification",
+            "peer authentication",
+        }:
+            stage = "unknown"
+        print(f"FaceIdentify sandbox relay failed: {stage}", file=sys.stderr)
+        raise SystemExit(1) from None
     except (OSError, ValueError, RuntimeError, EOFError):
         print("FaceIdentify sandbox relay failed", file=sys.stderr)
         raise SystemExit(1) from None

@@ -196,6 +196,41 @@ async def test_mcp_tool_reports_safe_restart_guidance(monkeypatch: pytest.Monkey
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("tool", ["readiness", "import_synthetic_image"])
+@pytest.mark.parametrize(
+    ("error", "stage"),
+    [
+        ("Could not verify Sandboxie process membership", "sandbox membership"),
+        ("The MCP is not running in the selected sandbox", "sandbox membership"),
+        (
+            "Set FACEIDENTIFY_MCP_SCRATCH_PARENT to an existing absolute local path",
+            "scratch configuration",
+        ),
+        (
+            "Set FACEIDENTIFY_MCP_BACKEND to an existing absolute local path",
+            "scratch configuration",
+        ),
+        ("Select the packaged FaceIdentify backend executable", "scratch configuration"),
+        ("Could not start the sandboxed test backend", "backend startup"),
+        ("private path and token", "setup"),
+    ],
+)
+async def test_startup_failure_exposes_only_safe_category(
+    monkeypatch: pytest.MonkeyPatch, error: str, stage: str, tool: str
+) -> None:
+    bridge = server.BackendBridge()
+
+    async def failed_connect() -> None:
+        raise RuntimeError(error)
+
+    monkeypatch.setattr(bridge, "_connect", failed_connect)
+    monkeypatch.setattr(server, "bridge", bridge)
+    with pytest.raises(server.ToolError, match=f"setup failed: {stage}") as caught:
+        await server.server.call_tool(tool, {})
+    assert "private path and token" not in str(caught.value)
+
+
+@pytest.mark.asyncio
 async def test_stdio_client_receives_safe_restart_guidance() -> None:
     module_dir = str(Path(server.__file__).parent)
     script = f"""
@@ -219,6 +254,29 @@ server.server.run(transport='stdio')
             message = " ".join(item.text for item in result.content if item.type == "text")
             assert "Restart the MCP client" in message
             assert "private backend detail" not in message
+
+
+@pytest.mark.asyncio
+async def test_stdio_client_receives_sanitized_startup_category() -> None:
+    module_dir = str(Path(server.__file__).parent)
+    script = f"""
+import sys
+sys.path.insert(0, {module_dir!r})
+import server
+async def unavailable():
+    raise RuntimeError('private path and token')
+server.bridge._connect = unavailable
+server.server.run(transport='stdio')
+"""
+    params = StdioServerParameters(command=sys.executable, args=["-c", script])
+    async with stdio_client(params) as (reader, writer):
+        async with ClientSession(reader, writer) as client:
+            await client.initialize()
+            result = await client.call_tool("readiness", {})
+            assert result.is_error
+            message = " ".join(item.text for item in result.content if item.type == "text")
+            assert "Scratch backend setup failed: setup." in message
+            assert "private path and token" not in message
 
 
 def test_generated_image_has_a_png_signature() -> None:
@@ -602,7 +660,7 @@ async def test_import_uses_only_generated_session_file_and_filters_result(
     class FakeBridge:
         _session = tmp_path
 
-        async def _connect(self) -> None:
+        async def _connect_for_tool(self) -> None:
             return None
 
         async def request(self, method: str, path: str, *, body: dict) -> dict:
