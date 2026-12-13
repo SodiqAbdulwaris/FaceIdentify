@@ -33,6 +33,7 @@ from PIL import Image
 from backend.app.cameras.session import CameraSettings
 from backend.app.runtime.perception_client import Detected
 from backend.infrastructure.media.camera import (
+    CameraError,
     CameraStreamError,
     CaptureDevice,
     FfmpegFrameSource,
@@ -87,16 +88,38 @@ class SyntheticSource(FfmpegFrameSource):
         super().__init__(command or [sys.executable, "-u", "-c", PRODUCER], clock=time.perf_counter)
         self._times_lock = threading.Lock()
         self._times: dict[int, float] = {}
+        self._first_failure: CameraError | None = None
 
     def latest(self, timeout: float) -> LiveFrame:
-        frame = super().latest(timeout)
+        try:
+            frame = super().latest(timeout)
+        except CameraError as error:
+            with self._times_lock:
+                if self._first_failure is None:
+                    self._first_failure = error
+            raise
         with self._times_lock:
             self._times[frame.sequence] = frame.received_at
         return frame
 
     def check_running(self) -> None:
-        if (self._process is not None and self._process.poll() is not None) or self.wait_ended(0):
-            raise RuntimeError("synthetic producer exited during measurement")
+        code = self._process.poll() if self._process is not None else None
+        ended = self.wait_ended(0)
+        if code is None and not ended:
+            return
+        if code is not None and not ended:
+            self.wait_ended(1)  # Allow the reader to retain its stderr diagnosis.
+        with self._condition:
+            stream_failure = self._failure
+        with self._times_lock:
+            failure = self._first_failure or stream_failure
+        details = []
+        if code is not None:
+            details.append(f"exit code {code}")
+        if failure is not None:
+            details.append(f"{type(failure).__name__}: {failure}")
+        outcome = "producer exited" if code is not None else "stream failed"
+        raise RuntimeError(f"synthetic {outcome} during measurement ({'; '.join(details)})")
 
     def time_for(self, sequence: int) -> float:
         with self._times_lock:
