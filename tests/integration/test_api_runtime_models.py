@@ -137,6 +137,38 @@ async def test_download_progress_tracks_transfer_failure_and_retry(
     error(await retry, 400, "MODEL_DOWNLOAD_FAILED")
 
 
+async def test_download_retry_succeeds_after_connection_failure(
+    api: Api, downloaded: Path, trusted: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as archive:
+        for name in (DETECTOR, EMBEDDER):
+            archive.writestr(name, (downloaded / name).read_bytes())
+    payload = data.getvalue()
+    monkeypatch.setattr(model_download, "SIZE", len(payload))
+    monkeypatch.setattr(model_download, "SHA256", hashlib.sha256(payload).hexdigest())
+    calls = 0
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.ConnectError("offline", request=request)
+        return httpx.Response(200, stream=BytesStream(payload))
+
+    fake_download(monkeypatch, respond)
+    request = {"accept_research_terms": True}
+    error(await api.client.post(f"{MODELS}/download", json=request), 400, "MODEL_DOWNLOAD_FAILED")
+    assert (await api.client.get(f"{MODELS}/download/progress")).json()["phase"] == "failed"
+    assert (await api.client.get(MODELS)).json()["installed"] is False
+
+    retry = await api.client.post(f"{MODELS}/download", json=request)
+    assert retry.status_code == 201, retry.text
+    assert retry.json()["installed"] is True
+    assert (await api.client.get(f"{MODELS}/download/progress")).json()["phase"] == "completed"
+    assert calls == 2
+
+
 async def test_local_import_clears_previous_download_failure(
     api: Api, downloaded: Path, trusted: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
