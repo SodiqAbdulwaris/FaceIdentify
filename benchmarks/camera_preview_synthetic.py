@@ -12,9 +12,11 @@ camera or dropped frames. Polling waits after each response, unlike the frontend
 import argparse
 import io
 import json
+import math
 import tempfile
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,7 @@ from PIL import Image
 
 from backend.app.cameras.session import CameraSettings
 from backend.infrastructure.media.camera import CameraStreamError, CaptureDevice, LiveFrame
+from tests.fixtures import api as api_fixture
 from tests.fixtures.api import processing_app
 from tests.fixtures.camera_pipeline import PaintedCameraPerception
 from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
@@ -75,9 +78,57 @@ def summary(values: list[float]) -> dict[str, float]:
     return {"min": min(values), "median": float(np.median(values)), "max": max(values)}
 
 
+def no_media_tools() -> None:
+    raise RuntimeError("the synthetic preview benchmark must not access media tools")
+
+
+@dataclass(frozen=True)
+class Measurement:
+    sequence: int
+    received: float
+    request_start: float
+    response_end: float
+
+
+def report(measurements: list[Measurement], interval: float) -> dict[str, Any]:
+    if len(measurements) < 2 or not math.isfinite(interval) or interval <= 0:
+        raise ValueError("at least two measurements and a positive finite interval are required")
+    for measurement in measurements:
+        times = (measurement.received, measurement.request_start, measurement.response_end)
+        if (
+            measurement.sequence <= 0
+            or not all(math.isfinite(value) for value in times)
+            or measurement.received > measurement.response_end
+            or measurement.request_start > measurement.response_end
+        ):
+            raise ValueError("invalid sequence or measurement timestamps")
+    pairs = list(zip(measurements, measurements[1:], strict=False))
+    if any(
+        later.sequence < earlier.sequence or later.request_start < earlier.response_end
+        for earlier, later in pairs
+    ):
+        raise ValueError("sequence regressed or requests overlap")
+    return {
+        "samples": len(measurements),
+        "requested_poll_interval_s": interval,
+        "observed_poll_interval_ms": summary(
+            [(later.request_start - earlier.request_start) * 1000 for earlier, later in pairs]
+        ),
+        "source_to_response_ms": summary(
+            [(m.response_end - m.received) * 1000 for m in measurements]
+        ),
+        "in_process_request_ms": summary(
+            [(m.response_end - m.request_start) * 1000 for m in measurements]
+        ),
+        "sequences": [m.sequence for m in measurements],
+        "consecutive_repeats": sum(a.sequence == b.sequence for a, b in pairs),
+    }
+
+
 async def profile(samples: int, interval: float, scratch: Path) -> dict[str, Any]:
     source = SyntheticSource()
     patch = pytest.MonkeyPatch()
+    patch.setattr(api_fixture, "installed_tools", no_media_tools)
 
     def open_source(_device: CaptureDevice, _settings: CameraSettings) -> SyntheticSource:
         return source
@@ -104,40 +155,17 @@ async def profile(samples: int, interval: float, scratch: Path) -> dict[str, Any
                         raise RuntimeError(f"no preview: HTTP {response.status_code}")
                     await anyio.sleep(0.05)
 
-                measurements: list[dict[str, Any]] = []
-                starts: list[float] = []
+                measurements: list[Measurement] = []
                 for index in range(samples):
                     began = time.perf_counter()
-                    starts.append(began)
                     response = await api.client.get(f"/api/v1/cameras/{camera}/preview")
                     ended = time.perf_counter()
                     response.raise_for_status()
                     sequence = decoded_sequence(response.content)
-                    measurements.append(
-                        {
-                            "sequence": sequence,
-                            "source_to_response_ms": (ended - source.times[sequence]) * 1000,
-                            "request_ms": (ended - began) * 1000,
-                        }
-                    )
+                    measurements.append(Measurement(sequence, source.times[sequence], began, ended))
                     if index + 1 < samples:
                         await anyio.sleep(interval)
-                sequences = [m["sequence"] for m in measurements]
-                return {
-                    "samples": samples,
-                    "requested_poll_interval_s": interval,
-                    "observed_poll_interval_ms": summary(
-                        [(b - a) * 1000 for a, b in zip(starts, starts[1:], strict=False)]
-                    ),
-                    "source_to_response_ms": summary(
-                        [m["source_to_response_ms"] for m in measurements]
-                    ),
-                    "in_process_request_ms": summary([m["request_ms"] for m in measurements]),
-                    "sequences": sequences,
-                    "consecutive_repeats": sum(
-                        a == b for a, b in zip(sequences, sequences[1:], strict=False)
-                    ),
-                }
+                return report(measurements, interval)
             finally:
                 stopped = await api.client.post(f"/api/v1/cameras/{camera}/stop")
                 stopped.raise_for_status()
