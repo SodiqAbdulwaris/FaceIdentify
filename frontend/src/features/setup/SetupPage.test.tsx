@@ -363,7 +363,7 @@ describe('first-run setup', () => {
     expect(screen.queryByText(/Recognition mode saved/)).not.toBeInTheDocument()
   })
 
-  it('reports what the backend found, with the card line filling in after the first picture', async () => {
+  it('reports the last provider and device without claiming current GPU use', async () => {
     setup([
       {
         path: '/readiness',
@@ -371,6 +371,7 @@ describe('first-run setup', () => {
           runtime_package: 'READY',
           processing_policy: 'UNAVAILABLE',
           execution_provider: 'DmlExecutionProvider',
+          execution_device: 'NVIDIA GeForce RTX 4070',
           provider_fallback: 'NONE',
         }),
       },
@@ -383,28 +384,100 @@ describe('first-run setup', () => {
       expect(within(found).getByText(/Face models: installed and registered/)).toBeInTheDocument(),
     )
     expect(within(found).getByText(/Recognition mode: not chosen yet/)).toBeInTheDocument()
-    expect(within(found).getByText(/in use \(DmlExecutionProvider\)/)).toBeInTheDocument()
+    expect(
+      within(found).getByText(/Last reported provider\(s\): DmlExecutionProvider/),
+    ).toHaveTextContent('Reported device(s): NVIDIA GeForce RTX 4070')
+    expect(within(found).getByText(/No fallback was reported/)).toBeInTheDocument()
+    expect(within(found).getByText(/may be from different times/)).toBeInTheDocument()
+    expect(within(found).getByText(/no in-app switch/)).toHaveTextContent('during a running job')
+    expect(within(found).getByText(/no in-app switch/)).toHaveTextContent(
+      'restarting the app does not add one',
+    )
   })
 
-  it('says the processor is used when the card could not be', async () => {
+  it('reports CPU without falsely calling it a graphics card or a fallback', async () => {
     setup([
       {
         path: '/readiness',
         respond: readiness({
           execution_provider: 'CPUExecutionProvider',
+          execution_device: 'CPUExecutionProvider',
+          provider_fallback: 'NONE',
+        }),
+      },
+    ])
+
+    expect(
+      await screen.findByText(/Last reported provider\(s\): CPUExecutionProvider/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/No fallback was reported/)).toBeInTheDocument()
+    expect(screen.getByText(/provider name when the device is unknown/)).toBeInTheDocument()
+  })
+
+  it('reports fallback and mixed providers without assuming which device was used', async () => {
+    setup([
+      {
+        path: '/readiness',
+        respond: readiness({
+          execution_provider: 'CPUExecutionProvider,DmlExecutionProvider',
+          execution_device: 'CPUExecutionProvider,Graphics adapter',
           provider_fallback: 'ACTIVE',
         }),
       },
     ])
 
-    expect(await screen.findByText(/not available, so the processor is used/)).toBeInTheDocument()
+    expect(await screen.findByText(/A fallback provider was used/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/Last reported provider\(s\): CPUExecutionProvider,DmlExecutionProvider/),
+    ).toHaveTextContent('Reported device(s): CPUExecutionProvider,Graphics adapter')
   })
 
-  it('says the card is checked later, with nothing for the user to do, before any picture', async () => {
+  it('distinguishes a worker that has not started from missing telemetry', async () => {
     setup([{ path: '/readiness', respond: readiness({ execution_provider: 'NOT_STARTED' }) }])
 
+    expect(await screen.findByText(/No model processing has been reported/)).toBeInTheDocument()
+  })
+
+  it('shows missing device and fallback telemetry as unavailable', async () => {
+    setup([
+      { path: '/readiness', respond: readiness({ execution_provider: 'CPUExecutionProvider' }) },
+    ])
+
     expect(
-      await screen.findByText(/otherwise everything runs on the processor/),
+      await screen.findByText(/Last reported provider\(s\): CPUExecutionProvider/),
+    ).toHaveTextContent('Reported device(s): unavailable')
+    expect(screen.getByText('Fallback status is unavailable.')).toBeInTheDocument()
+  })
+
+  it('says telemetry is unavailable if the backend omits it', async () => {
+    setup()
+    expect(
+      await screen.findByText('Device information is unavailable from this backend.'),
+    ).toBeInTheDocument()
+  })
+
+  it('reports a readiness error and allows a successful refresh', async () => {
+    const user = userEvent.setup()
+    let failed = true
+    setup([
+      {
+        path: '/readiness',
+        respond: () => {
+          if (failed) throw new Error('offline')
+          return readiness({
+            execution_provider: 'CPUExecutionProvider',
+            provider_fallback: 'NONE',
+          })
+        },
+      },
+    ])
+    expect(
+      await screen.findByText('Device information is unavailable. Try refreshing.'),
+    ).toBeInTheDocument()
+    failed = false
+    await user.click(screen.getByRole('button', { name: 'Refresh device information' }))
+    expect(
+      await screen.findByText(/Last reported provider\(s\): CPUExecutionProvider/),
     ).toBeInTheDocument()
   })
 })

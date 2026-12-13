@@ -332,17 +332,8 @@ function CheckStep() {
   const readiness = useQuery({ queryKey: keys.readiness, queryFn: endpoints.readiness })
   const capabilities = readiness.data?.capabilities ?? {}
   const provider = capabilities.execution_provider
-  const fellBack = capabilities.provider_fallback === 'ACTIVE'
-  let card: string
-  if (provider === undefined || provider === 'NOT_STARTED') {
-    card =
-      'checked the first time a picture is processed. A supported card is used, otherwise ' +
-      'everything runs on the processor, with nothing for you to do.'
-  } else if (fellBack) {
-    card = `not available, so the processor is used (${provider}).`
-  } else {
-    card = `in use (${provider}).`
-  }
+  const device = capabilities.execution_device
+  const fallback = capabilities.provider_fallback
   return (
     <section aria-labelledby="check-heading" className="flex flex-col gap-2">
       <h2 id="check-heading" className="text-lg font-medium">
@@ -354,8 +345,49 @@ function CheckStep() {
             {check.label}: {capabilities[check.key] === 'READY' ? check.ready : check.waiting}
           </li>
         ))}
-        <li>Graphics card: {card}</li>
       </ul>
+      <h3 className="font-medium">Processing device</h3>
+      {readiness.isError ? (
+        <p role="status">Device information is unavailable. Try refreshing.</p>
+      ) : readiness.isPending ? (
+        <p role="status">Checking device information…</p>
+      ) : provider === 'NOT_STARTED' ? (
+        <p>No model processing has been reported yet.</p>
+      ) : !provider ? (
+        <p>Device information is unavailable from this backend.</p>
+      ) : (
+        <>
+          <p>
+            Last reported provider(s): {provider}. Reported device(s):{' '}
+            {device && device !== 'NOT_STARTED' ? device : 'unavailable'}.
+          </p>
+          <p>
+            {fallback === 'ACTIVE'
+              ? 'A fallback provider was used for at least one reported stage.'
+              : fallback === 'NONE'
+                ? 'No fallback was reported for these stages.'
+                : 'Fallback status is unavailable.'}
+          </p>
+          <p>
+            These are the last successful results for each model stage and may be from different
+            times. A device name can be replaced by the provider name when the device is unknown;
+            this does not show where every model operation ran.
+          </p>
+        </>
+      )}
+      <div>
+        <Button
+          variant="outline"
+          disabled={readiness.isFetching}
+          onClick={() => void readiness.refetch()}
+        >
+          Refresh device information
+        </Button>
+      </div>
+      <p>
+        CPU/GPU selection is automatic. There is no in-app switch, including during a running job;
+        restarting the app does not add one.
+      </p>
     </section>
   )
 }
