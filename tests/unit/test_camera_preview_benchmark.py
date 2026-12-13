@@ -1,12 +1,14 @@
 """Synthetic preview markers survive the JPEG encoding used by the route."""
 
 import io
+import sys
 
 import pytest
 from PIL import Image
 
 from benchmarks.camera_preview_synthetic import (
     Measurement,
+    SyntheticSource,
     decoded_sequence,
     no_media_tools,
     report,
@@ -66,3 +68,27 @@ def test_report_calculates_ages_durations_intervals_and_repeats() -> None:
 def test_report_rejects_invalid_measurements(measurements: list[Measurement]) -> None:
     with pytest.raises(ValueError, match="at least|invalid|regressed"):
         report(measurements, 1.0)
+
+
+def test_independent_source_keeps_latest_frame_and_stops() -> None:
+    # The producer finishes before the first read, making replacement deterministic.
+    producer = r"""
+import sys
+from benchmarks.camera_preview_synthetic import sequence_pixels
+for sequence in (1, 2, 3):
+    sys.stdout.buffer.write(b"P6\n160 120\n255\n")
+    sys.stdout.buffer.write(sequence_pixels(sequence).tobytes())
+sys.stdout.buffer.flush()
+"""
+    source = SyntheticSource([sys.executable, "-u", "-c", producer])
+    source.start()
+    try:
+        assert source.wait_ended(10)
+        frame = source.latest(0)
+        assert frame.sequence == 3
+        assert source.dropped == 2
+        assert source.time_for(3) == frame.received_at
+        assert (frame.pixels == sequence_pixels(3)).all()
+    finally:
+        source.stop()
+        source.stop()
