@@ -1,5 +1,7 @@
 # Agent context
 
+**2026-12-13 folder and backfill assessment:** Main guards the intended routes; the preserved folder worktree is not safe to enable as-is. The [remediation plan](../docs/plans/FOLDER_BACKFILL_REMEDIATION.md) records path-boundary, recognition-policy and contract prerequisites. [Assessment](../docs/implementations/2026-12-13-folder-backfill-assessment.md).
+
 **2026-12-13 retry check:** In a separate scratch box, retry after removing its port-443 block failed in the same running shell; after restarting only that shell, a new backend downloaded and reported the models installed. A source-only light-theme calculation puts the solid ring token against white at about 2.59:1; actual rendered focus contrast and screen-reader output remain unverified. The cause of the same-process failure is unknown. [Details](../docs/implementations/2026-12-13-first-run-setup-check.md).
 
 **2026-12-13 FFmpeg reset decision:** The owner chose the verified conditional reset behavior over
