@@ -20,10 +20,68 @@ MAX_LINE = 1024 * 1024
 TIMEOUT = 30
 _SECRET = "FACEIDENTIFY_RELAY_SECRET"
 _PORT = "FACEIDENTIFY_RELAY_PORT"
+_HOST_PID = "FACEIDENTIFY_RELAY_HOST_PID"
+_HOST_CREATED = "FACEIDENTIFY_RELAY_HOST_CREATED"
 
 
 class RelayFailure(RuntimeError):
     """A fixed, non-sensitive relay failure category."""
+
+
+def process_api():
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    kernel.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    kernel.GetProcessTimes.argypes = [ctypes.c_void_p] + [ctypes.POINTER(ctypes.c_uint64)] * 4
+    kernel.GetProcessTimes.restype = ctypes.c_int
+    kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    kernel.WaitForSingleObject.restype = ctypes.c_uint32
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    return kernel
+
+
+def creation_time(kernel, handle):
+    created, exited, cpu_kernel, cpu_user = (ctypes.c_uint64() for _ in range(4))
+    if not kernel.GetProcessTimes(
+        ctypes.c_void_p(handle),
+        ctypes.byref(created),
+        ctypes.byref(exited),
+        ctypes.byref(cpu_kernel),
+        ctypes.byref(cpu_user),
+    ):
+        raise RuntimeError("Cannot verify relay host")
+    return created.value
+
+
+class StartupWatchdog:
+    """Exit this boxed relay if its verified host disappears before authentication."""
+
+    def __init__(self, pid, created):
+        self.kernel = process_api()
+        self.handle = self.kernel.OpenProcess(0x101000, False, pid)
+        if not self.handle:
+            raise RuntimeError("Cannot verify relay host")
+        try:
+            if creation_time(self.kernel, self.handle) != created:
+                raise RuntimeError("Cannot verify relay host")
+            self.stopped = threading.Event()
+            self.thread = threading.Thread(target=self._watch, daemon=True)
+            self.thread.start()
+        except BaseException:
+            self.kernel.CloseHandle(self.handle)
+            raise
+
+    def _watch(self):
+        while not self.stopped.is_set():
+            result = self.kernel.WaitForSingleObject(self.handle, 100)
+            if result != 258:  # WAIT_TIMEOUT; host exit and wait errors both fail closed.
+                os._exit(1)
+
+    def close(self):
+        self.stopped.set()
+        self.thread.join()
+        self.kernel.CloseHandle(self.handle)
 
 
 class TcpRow(ctypes.Structure):
@@ -178,6 +236,9 @@ def relay_host() -> None:
         env = os.environ.copy()
         env[_PORT] = str(listener.getsockname()[1])
         env[_SECRET] = secret.hex()
+        kernel = process_api()
+        env[_HOST_PID] = str(os.getpid())
+        env[_HOST_CREATED] = str(creation_time(kernel, kernel.GetCurrentProcess()))
         try:
             launcher = subprocess.Popen(
                 [
@@ -238,13 +299,24 @@ def relay_boxed() -> None:
     # Do not leave the transport credential in the MCP or backend environment.
     secret = bytes.fromhex(os.environ.pop(_SECRET))
     port = int(os.environ.pop(_PORT))
+    pid = int(os.environ.pop(_HOST_PID))
+    created = int(os.environ.pop(_HOST_CREATED))
     if len(secret) != 32 or not 1 <= port <= 65535:
         raise ValueError("Invalid relay configuration")
-    with socket.create_connection(("127.0.0.1", port), timeout=TIMEOUT) as connection:
-        challenge = recv_exact(connection, 32)
-        connection.sendall(hmac.digest(secret, challenge, hashlib.sha256))
-        if recv_exact(connection, 1) != b"\x01":
-            raise RuntimeError("Relay authentication failed")
+    watchdog = StartupWatchdog(pid, created)
+    try:
+        connection = socket.create_connection(("127.0.0.1", port), timeout=TIMEOUT)
+        try:
+            challenge = recv_exact(connection, 32)
+            connection.sendall(hmac.digest(secret, challenge, hashlib.sha256))
+            if recv_exact(connection, 1) != b"\x01":
+                raise RuntimeError("Relay authentication failed")
+        except BaseException:
+            connection.close()
+            raise
+    finally:
+        watchdog.close()
+    with connection:
         connection.settimeout(None)
         child = subprocess.Popen(
             [sys.executable, str(Path(__file__).with_name("server.py"))],
