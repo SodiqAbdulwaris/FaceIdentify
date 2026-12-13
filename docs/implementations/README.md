@@ -4,6 +4,8 @@
 
 - [2026-12-13: Synthetic model download retry](2026-12-13-model-download-retry-test.md)
 
+- [2026-12-13: Synthetic camera preview freshness](2026-12-13-camera-preview-freshness.md)
+
 - [2026-12-13: FFmpeg repair marker investigation](2026-12-13-ffmpeg-repair-marker-investigation.md)
 
 - [2026-12-13: Sandbox MCP startup watchdog](2026-12-13-mcp-startup-watchdog.md)

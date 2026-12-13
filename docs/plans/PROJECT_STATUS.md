@@ -2,7 +2,7 @@
 
 **FFmpeg repair marker:** An inspection found a marker consistent with the PR #318 test incident; current marker state and safe attribution are unverified, and the investigation made no reset. [Details](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md); [reset decision](FFMPEG_RUNTIME_SAFETY.md).
 
-**Camera preview profiling:** A synthetic scratch benchmark measures part of the backend preview path; installed-app behavior and the cause of reported lag remain unverified. [Details](../implementations/2026-12-13-camera-preview-profile.md).
+**Camera preview profiling:** A synthetic scratch benchmark measures part of the backend preview path using an independently paced producer and reports reader-buffer replacements; installed-app behavior and the cause of reported lag remain unverified. [Details](../implementations/2026-12-13-camera-preview-freshness.md).
 
 **First-run setup:** An extracted shell displayed download progress across navigation and reported model installation; local import succeeded in a separate scratch state. Blocked HTTPS produced an error and a repeatable retry; local import recovered. After removing the HTTPS rule, a same-process retry failed; restarting the scratch shell allowed the download and installation to complete. A synthetic backend test exercises failure then success in one session; full offline disconnection, real desktop same-process retry, complete keyboard traversal and screen-reader testing remain open. [Details](../implementations/2026-12-13-first-run-setup-check.md).
 

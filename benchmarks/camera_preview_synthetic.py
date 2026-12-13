@@ -5,17 +5,22 @@ Run from the repository root with the development dependencies installed:
 
 The scratch library is created under the system temporary directory and its path is printed.
 This exercises an in-process ASGI request, not a socket, WebView, FFmpeg, or a real device.
-The source generates a frame only when requested; it does not model an independently paced
-camera or dropped frames. Polling waits after each response, unlike the frontend scheduler.
+A producer generates frames independently at approximately 5 fps (sleep after each frame);
+the production pipe reader counts unread frames replaced in its one-frame buffer. This models
+neither real capture nor inference. Polling waits after each response,
+unlike the frontend scheduler. Optional --detection-delay simulates a fixed processing delay;
+it is not a measurement of real inference.
 """
 
 import argparse
 import io
 import json
 import math
+import sys
 import tempfile
 import threading
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -26,7 +31,12 @@ import pytest
 from PIL import Image
 
 from backend.app.cameras.session import CameraSettings
-from backend.infrastructure.media.camera import CameraStreamError, CaptureDevice, LiveFrame
+from backend.app.runtime.perception_client import Detected
+from backend.infrastructure.media.camera import (
+    CaptureDevice,
+    FfmpegFrameSource,
+    LiveFrame,
+)
 from tests.fixtures import api as api_fixture
 from tests.fixtures.api import processing_app
 from tests.fixtures.camera_pipeline import PaintedCameraPerception
@@ -47,31 +57,43 @@ def decoded_sequence(data: bytes) -> int:
     return sum(1 << bit for bit in range(16) if pixels[15, bit * 10 + 5] > 127)
 
 
-class SyntheticSource:
-    """Paced synthetic frames; timing begins at this source, after any real camera/FFmpeg."""
+# This subprocess emits only generated RGB PPM frames. It does not invoke a media tool.
+PRODUCER = r"""
+import sys
+import time
 
-    def __init__(self) -> None:
-        self.stopped = threading.Event()
-        self.sequence = 0
-        self.times: dict[int, float] = {}
-        self.dropped = 0
+out = sys.stdout.buffer
+for sequence in range(1, 65536):
+    pixels = bytearray(160 * 120 * 3)
+    for bit in range(16):
+        if sequence & (1 << bit):
+            for y in range(10, 20):
+                start = (y * 160 + bit * 10) * 3
+                pixels[start:start + 30] = b"\xff" * 30
+    out.write(b"P6\n160 120\n255\n")
+    out.write(pixels)
+    out.flush()
+    time.sleep(0.2)
+"""
 
-    def start(self) -> None:
-        pass
+
+class SyntheticSource(FfmpegFrameSource):
+    """Use the production pipe reader on generated frames from an independent producer."""
+
+    def __init__(self, command: Sequence[str] | None = None) -> None:
+        super().__init__(command or [sys.executable, "-u", "-c", PRODUCER], clock=time.perf_counter)
+        self._times_lock = threading.Lock()
+        self._times: dict[int, float] = {}
 
     def latest(self, timeout: float) -> LiveFrame:
-        if self.stopped.wait(min(0.2, timeout)):
-            raise CameraStreamError("stopped")
-        self.sequence += 1
-        if self.sequence >= 65536:
-            raise CameraStreamError("synthetic sequence exhausted")
-        pixels = sequence_pixels(self.sequence)
-        received = time.perf_counter()
-        self.times[self.sequence] = received
-        return LiveFrame(self.sequence, received, pixels)
+        frame = super().latest(timeout)
+        with self._times_lock:
+            self._times[frame.sequence] = frame.received_at
+        return frame
 
-    def stop(self) -> None:
-        self.stopped.set()
+    def time_for(self, sequence: int) -> float:
+        with self._times_lock:
+            return self._times[sequence]
 
 
 def summary(values: list[float]) -> dict[str, float]:
@@ -125,8 +147,17 @@ def report(measurements: list[Measurement], interval: float) -> dict[str, Any]:
     }
 
 
-async def profile(samples: int, interval: float, scratch: Path) -> dict[str, Any]:
+async def profile(
+    samples: int, interval: float, scratch: Path, detection_delay: float = 0.0
+) -> dict[str, Any]:
     source = SyntheticSource()
+
+    class SyntheticPerception(PaintedCameraPerception):
+        def detect(self, pixels: np.ndarray[Any, np.dtype[np.uint8]]) -> Detected:
+            if detection_delay:
+                time.sleep(detection_delay)
+            return super().detect(pixels)
+
     patch = pytest.MonkeyPatch()
     patch.setattr(api_fixture, "installed_tools", no_media_tools)
 
@@ -136,7 +167,7 @@ async def profile(samples: int, interval: float, scratch: Path) -> dict[str, Any
     try:
         async with processing_app(
             scratch, FrozenClock(), SeededUUIDs(), patch,
-            perceive=PaintedCameraPerception, open_camera=open_source,
+            perceive=SyntheticPerception, open_camera=open_source,
         ) as api:  # fmt: skip
             configured = await api.client.post(
                 "/api/v1/cameras", json={"display_name": "Synthetic", "device_name": "Synthetic"}
@@ -162,26 +193,38 @@ async def profile(samples: int, interval: float, scratch: Path) -> dict[str, Any
                     ended = time.perf_counter()
                     response.raise_for_status()
                     sequence = decoded_sequence(response.content)
-                    measurements.append(Measurement(sequence, source.times[sequence], began, ended))
+                    measurements.append(
+                        Measurement(sequence, source.time_for(sequence), began, ended)
+                    )
                     if index + 1 < samples:
                         await anyio.sleep(interval)
-                return report(measurements, interval)
+                return {
+                    **report(measurements, interval),
+                    "reader_buffer_replacements": source.dropped,
+                    "artificial_detection_delay_s": detection_delay,
+                }
             finally:
                 stopped = await api.client.post(f"/api/v1/cameras/{camera}/stop")
                 stopped.raise_for_status()
     finally:
-        patch.undo()
+        try:
+            source.stop()
+        finally:
+            patch.undo()
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=int, default=12)
     parser.add_argument("--interval", type=float, default=1.0)
+    parser.add_argument("--detection-delay", type=float, default=0.0)
     args = parser.parse_args()
     if not 2 <= args.samples <= 500 or not 0 < args.interval <= 10:
         parser.error("samples must be 2..500 and interval must be >0 and <=10 seconds")
+    if not math.isfinite(args.detection_delay) or not 0 <= args.detection_delay <= 2:
+        parser.error("detection delay must be between 0 and 2 seconds")
     scratch = Path(tempfile.mkdtemp(prefix="faceidentify-camera-preview-"))
-    result = anyio.run(profile, args.samples, args.interval, scratch)
+    result = anyio.run(profile, args.samples, args.interval, scratch, args.detection_delay)
     print(json.dumps({"scratch": str(scratch), **result}, indent=2))
 
 
