@@ -2,15 +2,19 @@
 
 import io
 import sys
+from pathlib import Path
 
+import anyio
 import pytest
 from PIL import Image
 
 from benchmarks.camera_preview_synthetic import (
+    PRODUCER,
     Measurement,
     SyntheticSource,
     decoded_sequence,
     no_media_tools,
+    profile,
     report,
     sequence_pixels,
 )
@@ -36,7 +40,10 @@ def test_report_calculates_ages_durations_intervals_and_repeats() -> None:
             Measurement(3, received=3.1, request_start=3.3, response_end=3.6),
         ],
         interval=1.0,
+        replacements_before=5,
+        replacements_after=8,
     )
+    assert result["reader_buffer_replacements"] == 3
     assert result["samples"] == 3
     assert result["requested_poll_interval_s"] == 1.0
     assert result["source_to_response_ms"] == pytest.approx(
@@ -67,28 +74,46 @@ def test_report_calculates_ages_durations_intervals_and_repeats() -> None:
 )
 def test_report_rejects_invalid_measurements(measurements: list[Measurement]) -> None:
     with pytest.raises(ValueError, match="at least|invalid|regressed"):
-        report(measurements, 1.0)
+        report(measurements, 1.0, replacements_before=0, replacements_after=0)
 
 
 def test_independent_source_keeps_latest_frame_and_stops() -> None:
-    # The producer finishes before the first read, making replacement deterministic.
-    producer = r"""
-import sys
-from benchmarks.camera_preview_synthetic import sequence_pixels
-for sequence in (1, 2, 3):
-    sys.stdout.buffer.write(b"P6\n160 120\n255\n")
-    sys.stdout.buffer.write(sequence_pixels(sequence).tobytes())
-sys.stdout.buffer.flush()
-"""
-    source = SyntheticSource([sys.executable, "-u", "-c", producer])
+    # Run the benchmark's producer without pacing; read only after it exits.
+    source = SyntheticSource([sys.executable, "-u", "-c", PRODUCER, "256", "0"])
     source.start()
     try:
         assert source.wait_ended(10)
         frame = source.latest(0)
-        assert frame.sequence == 3
-        assert source.dropped == 2
-        assert source.time_for(3) == frame.received_at
-        assert (frame.pixels == sequence_pixels(3)).all()
+        assert frame.sequence == 256
+        assert source.dropped == 255
+        assert source.time_for(256) == frame.received_at
+        buffer = io.BytesIO()
+        Image.fromarray(frame.pixels).save(buffer, format="JPEG", quality=75)
+        assert decoded_sequence(buffer.getvalue()) == frame.sequence
     finally:
         source.stop()
         source.stop()
+
+
+def test_profile_fails_when_producer_exits_before_preview(tmp_path: Path) -> None:
+    source = SyntheticSource([sys.executable, "-c", "raise SystemExit(1)"])
+
+    async def run() -> None:
+        await profile(2, 0.01, tmp_path, source=source)
+
+    with pytest.raises(RuntimeError, match="synthetic producer exited"):
+        anyio.run(run)
+
+
+def test_profile_fails_if_producer_stops_during_polling(tmp_path: Path) -> None:
+    class StopAfterFirstResponse(SyntheticSource):
+        def time_for(self, sequence: int) -> float:
+            received = super().time_for(sequence)
+            self.stop()
+            return received
+
+    async def run() -> None:
+        await profile(2, 0.01, tmp_path, source=StopAfterFirstResponse())
+
+    with pytest.raises(RuntimeError, match="synthetic producer exited"):
+        anyio.run(run)
