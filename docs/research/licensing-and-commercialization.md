@@ -320,7 +320,7 @@ Honest limits of the Commons set, which matter for any claim built on it:
   page <https://mmlab.ie.cuhk.edu.hk/projects/CelebA.html> (its `README.txt` states non-commercial research use).
   **Terms: see section 10.3**; both are research datasets; they stay local, are never committed or
   redistributed, and their people may also appear in the recogniser's training data (evaluation
-  leakage). Terms evidence is in section 10.3 (issue 183: CelebA verified; LFW stays permission-unverified, owner decision 2026-11-14) and the artifact-exclusion audit in section 10.4.
+  leakage). Terms evidence is in section 10.3 (issue 183: CelebA agreement read, individual image rights unverified; LFW stays permission-unverified, owner decision 2026-11-14) and the artifact-exclusion audit in section 10.4.
 - **Celebrity portraits from Wikimedia Commons (`evaluation/datasets/celebs-commons`, from 2026-10-14):**
   read with `collect_commons_portraits.py --licence free` (the owner's script, reviewed and fixed). Each
   file's licence (public domain, CC0, CC BY or CC BY-SA 2.0 to 4.0; never NC or ND), licence URL, author,
@@ -347,14 +347,19 @@ InsightFace model weights, their training data and every other dependency are se
 > until authoritative evidence is found. A documented decision is not a completed implementation, so
 > issue 183 is not closed by this record.
 
+The project retains that citation requirement. On re-reading the CelebA page on 2026-12-13,
+its Citation section supplies the reference but does not explicitly state that citation is a condition
+of the agreement. The page also says the images are not MMLAB's property; its stated research scope
+does not establish clearance from the individual rights holders for this project's particular use.
+
 **Class A: directly verified** (read by this project at the official page, or at the Internet Archive's copy of the official page where the row says so)
 
 | Fact | Source and access date |
 |---|---|
-| CelebA is "non-commercial research purposes" only; users may not reproduce, copy, sell, trade, resell or exploit images or derived data commercially | <https://mmlab.ie.cuhk.edu.hk/projects/CelebA.html>, Agreement section, read 2026-10-15 and again 2026-11-14 |
-| CelebA: no copying, publishing or distributing any portion; copies for internal use at a single site within one organisation are allowed | same page, same dates |
-| CelebA: images are not MMLAB's property; MMLAB is not responsible for their content; MMLAB may terminate access at any time; identities released on request, research only; no open licence named | same page, same dates |
-| CelebA required citation: Liu, Luo, Wang, Tang, "Deep Learning Face Attributes in the Wild", ICCV 2015 | same page, 2026-11-14 |
+| CelebA is "non-commercial research purposes" only; users may not reproduce, copy, sell, trade, resell or exploit images or derived data commercially | <https://mmlab.ie.cuhk.edu.hk/projects/CelebA.html>, Agreement section, read 2026-10-15, 2026-11-14 and 2026-12-13 |
+| CelebA: no copying, publishing or distributing any portion; copies for internal use at a single site within one organisation are allowed | same page, re-read 2026-12-13 |
+| CelebA: images are not MMLAB's property; MMLAB is not responsible for their content; MMLAB may terminate access at any time; identities released on request, research only; no open licence named | same page, re-read 2026-12-13 |
+| CelebA provides a citation: Liu, Luo, Wang, Tang, "Deep Learning Face Attributes in the Wild", ICCV 2015. The project requires its use; the page does not explicitly make citation an agreement condition | same page, Citation and Agreement sections, 2026-12-13 |
 | The official LFW page states **no licence, copyright notice or terms of use**. It carries a DISCLAIMER that LFW is a public benchmark for face verification and that performance on it must not be used to conclude an algorithm suits any commercial purpose. That is a statement about benchmarking, not a grant or a refusal of rights | Internet Archive copy of <http://vis-www.cs.umass.edu/lfw/> taken 2025-01-05 (page text "last updated: 2018/01/09"), read 2026-11-14 |
 | The LFW `README.txt` (same archive snapshot) describes the files, protocols and 250x250 Viola-Jones crops; it contains no licence, redistribution or commercial-use text (searched for licen, copyright, redistrib, commercial, permission, terms, rights: no hit) | archived `README.txt` of the 2025-01-05 snapshot, read 2026-11-14 |
 | LFW's technical report states no licence; the images are pre-existing news photographs gathered from the web | <https://people.cs.umass.edu/~elm/papers/lfw.pdf>, read 2026-10-15 |
@@ -391,10 +396,11 @@ InsightFace model weights, their training data and every other dependency are se
 | 2026-11-14 | `http://web.archive.org/web/20250105180242/http://vis-www.cs.umass.edu/lfw/` and its `README.txt` with `curl` | HTTP 200; read; no licence or terms found (Class A) |
 | 2026-11-14 | `.../lfw/resources.html` via the archive | HTTP 404 |
 | 2026-11-14 | maintainers' published statements (the page's DISCLAIMER, the report) | no licence statement; see Class A |
+| 2026-12-13 | live `http://vis-www.cs.umass.edu/lfw/` through the web tool | inaccessible; no live terms read |
 
 **Citations required or requested**
 
-- CelebA (required): Liu, Luo, Wang, Tang, "Deep Learning Face Attributes in the Wild", ICCV 2015.
+- CelebA (required by project policy): Liu, Luo, Wang, Tang, "Deep Learning Face Attributes in the Wild", ICCV 2015.
 - LFW (requested on the page and by the mirror), **both for deep-funneled LFW**:
   1. the original benchmark paper: Huang, Ramesh, Berg, Learned-Miller, "Labeled Faces in the Wild: A
      Database for Studying Face Recognition in Unconstrained Environments", University of
@@ -406,8 +412,8 @@ InsightFace model weights, their training data and every other dependency are se
 
 | Question | CelebA | LFW |
 |---|---|---|
-| Permission status | verified: non-commercial research only | **permission-unverified** |
-| Use here (local evaluation of recognition) | within "non-commercial research" | research evaluation only; no grant found |
+| Permission status | published agreement limits availability to non-commercial research; individual image rights and clearance for this project's particular use remain unverified | **permission-unverified** |
+| Use here (local evaluation of recognition) | local evaluation; agreement scope is non-commercial research, but clearance for this particular use is not established | research evaluation only; no grant found |
 | Redistribute, commit, publish, bundle in an installer | **No** | **No** (not permitted until authoritative evidence exists) |
 | Commercial product or any commercial use of the images or derived data | **No** | **No** (not established; assumed no) |
 | Images carry third-party rights | Yes (stated) | Yes (news photographs) |

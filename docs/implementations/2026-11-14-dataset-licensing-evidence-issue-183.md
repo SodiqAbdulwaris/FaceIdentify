@@ -43,6 +43,10 @@ and do not treat a documented decision as a finished implementation.
   installer build.
 - Online reads dated 2026-11-14 (CelebA page, LFW archive snapshot, Kaggle metadata) are in section 10.3.
 
+> **Evidence clarification 2026-12-13:** The CelebA page provides a citation but does not explicitly
+> state it as an agreement condition. The project retains its citation requirement. The page does not
+> establish clearance of individual image rights for this project's particular use. See section 10.3.
+
 ## Open issues / follow-ups
 
 - LFW's live page and the maintainers' written position remain unread; a written answer from the

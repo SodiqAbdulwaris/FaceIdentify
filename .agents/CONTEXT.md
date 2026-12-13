@@ -19,6 +19,12 @@ override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review
 
 **2026-12-13 synthetic keyboard retry:** A frontend test uses Tab, Space and Enter to recover from a scripted download failure; actual desktop focus, screen-reader announcements and real network retry remain unverified. [Details](../docs/implementations/2026-12-13-setup-keyboard-retry-test.md).
 
+**2026-12-13 dataset evidence:** CelebA's page provides a citation without explicitly making it
+an agreement condition; the project still requires it. The page does not establish individual image
+rights clearance for this project's use. LFW permissions remain unverified and issue #183 remains
+a release blocker; see [evidence](../docs/research/licensing-and-commercialization.md#103-lfw-and-celeba-terms-evidence-record-re-read-2026-11-14)
+and [entry](../docs/implementations/2026-12-13-dataset-evidence-clarification.md).
+
 **2026-12-13 folder and backfill assessment:** Main guards the intended routes; the preserved folder worktree is not safe to enable as-is. The owner chose the existing selected recognition policy as the starting point for backfill, leaving uncertain faces unresolved; safe application still needs design and validation. The [remediation plan](../docs/plans/FOLDER_BACKFILL_REMEDIATION.md) records path-boundary and contract prerequisites. [Assessment](../docs/implementations/2026-12-13-folder-backfill-assessment.md).
 
 **2026-12-13 synthetic download retry:** The backend now has an integration test for failure then successful retry in one session with synthetic models and an in-process transport; packaged-shell network recovery remains unverified. [Details](../docs/implementations/2026-12-13-model-download-retry-test.md).
