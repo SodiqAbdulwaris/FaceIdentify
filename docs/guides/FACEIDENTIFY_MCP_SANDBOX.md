@@ -22,9 +22,10 @@ isolation, not protection against a malicious process running as the same Window
 checks box membership before creating a scratch session; the backend child's box is checked after
 it starts, so this is not a pre-execution isolation guarantee. Do not use this as a security boundary.
 Sessions are retained, not automatically deleted.
-Before authentication, the boxed relay watches a host process handle whose PID and creation time
-match its launcher configuration. If the host exits, the boxed relay exits without starting the MCP
-or backend. A launcher timeout may take additional time to stop its owned launcher and exit. This
+During startup, the boxed relay watches a host process handle whose PID and creation time match its
+launcher configuration. If the host exits before the input lifeline starts, the boxed relay exits;
+an already started child receives a closed input pipe. A launcher timeout may take additional time to
+stop its owned launcher and exit. This
 watchdog cannot cover a process stalled before it begins executing Python or before the watchdog
 starts. Do not terminate sandbox processes by name.
 

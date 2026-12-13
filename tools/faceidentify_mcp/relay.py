@@ -55,7 +55,7 @@ def creation_time(kernel, handle):
 
 
 class StartupWatchdog:
-    """Exit this boxed relay if its verified host disappears before authentication."""
+    """Exit this boxed relay if its verified host disappears during startup."""
 
     def __init__(self, pid, created):
         self.kernel = process_api()
@@ -305,45 +305,43 @@ def relay_boxed() -> None:
         raise ValueError("Invalid relay configuration")
     watchdog = StartupWatchdog(pid, created)
     try:
-        connection = socket.create_connection(("127.0.0.1", port), timeout=TIMEOUT)
-        try:
+        with socket.create_connection(("127.0.0.1", port), timeout=TIMEOUT) as connection:
             challenge = recv_exact(connection, 32)
             connection.sendall(hmac.digest(secret, challenge, hashlib.sha256))
             if recv_exact(connection, 1) != b"\x01":
                 raise RuntimeError("Relay authentication failed")
-        except BaseException:
-            connection.close()
-            raise
-    finally:
-        watchdog.close()
-    with connection:
-        connection.settimeout(None)
-        child = subprocess.Popen(
-            [sys.executable, str(Path(__file__).with_name("server.py"))],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        try:
-            assert child.stdin is not None
-            assert child.stdout is not None
-            with connection.makefile("rb") as source, connection.makefile("wb") as target:
+            connection.settimeout(None)
+            child = subprocess.Popen(
+                [sys.executable, str(Path(__file__).with_name("server.py"))],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            try:
+                assert child.stdin is not None
+                assert child.stdout is not None
+                with connection.makefile("rb") as source, connection.makefile("wb") as target:
 
-                def input_thread() -> None:
+                    def input_thread() -> None:
+                        try:
+                            forward(source, child.stdin)
+                        finally:
+                            child.stdin.close()
+                            stop_owned(child)
+
+                    threading.Thread(target=input_thread, daemon=True).start()
+                    watchdog.close()
+                    watchdog = None
                     try:
-                        forward(source, child.stdin)
+                        forward(child.stdout, target)
                     finally:
-                        child.stdin.close()
-                        stop_owned(child)
-
-                threading.Thread(target=input_thread, daemon=True).start()
-                try:
-                    forward(child.stdout, target)
-                finally:
-                    shutdown(connection)
-        finally:
-            stop_owned(child)
+                        shutdown(connection)
+            finally:
+                stop_owned(child)
+    finally:
+        if watchdog is not None:
+            watchdog.close()
 
 
 if __name__ == "__main__":
