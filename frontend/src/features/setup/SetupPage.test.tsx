@@ -388,7 +388,9 @@ describe('first-run setup', () => {
       within(found).getByText(/Last reported provider\(s\): DmlExecutionProvider/),
     ).toHaveTextContent('Reported device(s): NVIDIA GeForce RTX 4070')
     expect(within(found).getByText(/No fallback was reported/)).toBeInTheDocument()
-    expect(within(found).getByText(/may be from different times/)).toBeInTheDocument()
+    expect(within(found).getByText(/may be from different times/)).toHaveTextContent(
+      'A reported adapter name may be inferred from selection settings rather than independently verified',
+    )
     expect(within(found).getByText(/no in-app switch/)).toHaveTextContent('during a running job')
     expect(within(found).getByText(/no in-app switch/)).toHaveTextContent(
       'restarting the app does not add one',
@@ -411,7 +413,9 @@ describe('first-run setup', () => {
       await screen.findByText(/Last reported provider\(s\): CPUExecutionProvider/),
     ).toBeInTheDocument()
     expect(screen.getByText(/No fallback was reported/)).toBeInTheDocument()
-    expect(screen.getByText(/provider name when the device is unknown/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/provider name may appear when the device is unknown/),
+    ).toBeInTheDocument()
   })
 
   it('reports fallback and mixed providers without assuming which device was used', async () => {
@@ -471,13 +475,12 @@ describe('first-run setup', () => {
         },
       },
     ])
-    expect(
-      await screen.findByText('Device information is unavailable. Try refreshing.'),
-    ).toBeInTheDocument()
+    const error = await screen.findByText('Device information is unavailable. Try refreshing.')
+    const status = error.closest('[role="status"]')
+    expect(status).toHaveAttribute('aria-atomic', 'true')
     failed = false
     await user.click(screen.getByRole('button', { name: 'Refresh device information' }))
-    expect(
-      await screen.findByText(/Last reported provider\(s\): CPUExecutionProvider/),
-    ).toBeInTheDocument()
+    const result = await screen.findByText(/Last reported provider\(s\): CPUExecutionProvider/)
+    expect(result.closest('[role="status"]')).toBe(status)
   })
 })

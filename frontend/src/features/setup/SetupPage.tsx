@@ -347,34 +347,39 @@ function CheckStep() {
         ))}
       </ul>
       <h3 className="font-medium">Processing device</h3>
-      {readiness.isError ? (
-        <p role="status">Device information is unavailable. Try refreshing.</p>
-      ) : readiness.isPending ? (
-        <p role="status">Checking device information…</p>
-      ) : provider === 'NOT_STARTED' ? (
-        <p>No model processing has been reported yet.</p>
-      ) : !provider ? (
-        <p>Device information is unavailable from this backend.</p>
-      ) : (
-        <>
-          <p>
-            Last reported provider(s): {provider}. Reported device(s):{' '}
-            {device && device !== 'NOT_STARTED' ? device : 'unavailable'}.
-          </p>
-          <p>
-            {fallback === 'ACTIVE'
-              ? 'A fallback provider was used for at least one reported stage.'
-              : fallback === 'NONE'
-                ? 'No fallback was reported for these stages.'
-                : 'Fallback status is unavailable.'}
-          </p>
-          <p>
-            These are the last successful results for each model stage and may be from different
-            times. A device name can be replaced by the provider name when the device is unknown;
-            this does not show where every model operation ran.
-          </p>
-        </>
-      )}
+      <div role="status" aria-atomic="true">
+        {readiness.isFetching ? (
+          <p>Checking device information…</p>
+        ) : readiness.isError ? (
+          <p>Device information is unavailable. Try refreshing.</p>
+        ) : readiness.isPending ? (
+          <p>Checking device information…</p>
+        ) : provider === 'NOT_STARTED' ? (
+          <p>No model processing has been reported yet.</p>
+        ) : !provider ? (
+          <p>Device information is unavailable from this backend.</p>
+        ) : (
+          <>
+            <p>
+              Last reported provider(s): {provider}. Reported device(s):{' '}
+              {device && device !== 'NOT_STARTED' ? device : 'unavailable'}.
+            </p>
+            <p>
+              {fallback === 'ACTIVE'
+                ? 'A fallback provider was used for at least one reported stage.'
+                : fallback === 'NONE'
+                  ? 'No fallback was reported for these stages.'
+                  : 'Fallback status is unavailable.'}
+            </p>
+            <p>
+              These are the last successful results for each model stage and may be from different
+              times. A reported adapter name may be inferred from selection settings rather than
+              independently verified. A provider name may appear when the device is unknown. This
+              does not show where every model operation ran.
+            </p>
+          </>
+        )}
+      </div>
       <div>
         <Button
           variant="outline"

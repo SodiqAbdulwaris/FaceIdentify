@@ -10,7 +10,8 @@
 Setup presents the existing readiness provider, reported device and fallback information as the
 last successful detection and representation stages, with a refresh control. It identifies missing
 and not-started information and explains that manual CPU/GPU selection is not available in the app.
-The backend, runtime selection and recognition policy are unchanged.
+A stable polite status region reports refresh changes; named adapters are qualified as potentially
+inferred. The backend, runtime selection and recognition policy are unchanged.
 
 ## Why
 
@@ -32,11 +33,14 @@ are read at host startup. This change does not define a new switching contract o
 - `npm run typecheck`, `npm run lint -- --deny-warnings`, `npm test`, and `npm run build`: passed;
   277 frontend tests and 4 wrapper tests passed. npm printed an unknown CLI option warning for the
   forwarded lint argument; the workspace lint script itself ran `oxlint --deny-warnings`.
-- Independent review and exact-head CI: pending.
+- Advisory read-only source review identified inferred-adapter wording and refresh announcement gaps;
+  both were addressed. This advisory is not the required independent review. The approved Codex CLI
+  review was blocked by Windows process/policy errors; independent review and exact-head CI remain
+  pending.
 
 ## Open issues / follow-ups
 
 Manual CPU/GPU selection and its active-job semantics remain unimplemented. Validate the display in
 the installed application and against real CPU and GPU runs; no real-device test is claimed here.
-Recognition remains uncalibrated. The aggregate does not identify which stage reported which device,
+Screen-reader announcement in the installed application is unverified. Recognition remains uncalibrated. The aggregate does not identify which stage reported which device,
 when it ran, or the cause of a fallback; detailed live execution telemetry is not available here.
