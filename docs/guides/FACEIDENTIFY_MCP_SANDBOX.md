@@ -22,6 +22,8 @@ isolation, not protection against a malicious process running as the same Window
 checks box membership before creating a scratch session; the backend child's box is checked after
 it starts, so this is not a pre-execution isolation guarantee. Do not use this as a security boundary.
 Sessions are retained, not automatically deleted.
+If boxed startup stalls before connecting, a launcher timeout does not establish that every boxed
+child has exited. That case has not been verified; do not terminate sandbox processes by name.
 
 If the owned backend exits or the connection fails, the MCP does not replay the request or switch
 libraries. Restart the MCP client to begin a new scratch session; the previous session files remain
