@@ -5,7 +5,7 @@ the safety plan's earlier unconditional wording; the [plan](../docs/plans/FFMPEG
 records the decision. Qualifying use attempts a reset for the selected app-local generation, and
 explicit retry can fail before reset.
 
-**2026-12-13 FFmpeg repair marker:** The default-state marker reads `1`, consistent with the PR #318 test incident but not sufficient to prove exclusive ownership. Active processes could not all be inspected or coordinated, so the marker and temporary directory remain untouched; one automatic attempt may remain consumed. [Details](../docs/implementations/2026-12-13-ffmpeg-repair-marker-investigation.md).
+**2026-12-13 FFmpeg repair marker:** The inspection found the default-state marker at `1`, consistent with the PR #318 test incident but not sufficient to prove exclusive ownership. The investigation made no changes; current marker state is unverified and one automatic attempt may remain consumed. [Details](../docs/implementations/2026-12-13-ffmpeg-repair-marker-investigation.md).
 
 **2026-12-13 camera preview profiling:** A synthetic scratch benchmark measures source delivery to the in-process preview response; it excludes the device, FFmpeg, real inference and display. It does not establish the cause of reported lag. Installed-app preview/search/capture and camera-to-display profiling remain open. [Details](../docs/implementations/2026-12-13-camera-preview-profile.md).
 
