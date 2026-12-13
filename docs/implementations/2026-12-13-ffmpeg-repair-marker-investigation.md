@@ -18,8 +18,13 @@ value alone cannot establish that the whole state belongs to the test.
 The repair budget is shared across processes and restarts under the installer lock. Successful use
 on paths that record it triggers an attempt to clear the marker under that lock if the app-local
 generation used is still selected. The marker can remain if the lock, generation check or reset
-fails. The explicit FFmpeg retry clears the budget and starts a new bounded episode; resolving the
-tools afterward can download FFmpeg. Neither action was invoked for this investigation.
+fails. Bundled tools do not clear the marker. Explicit retry attempts a locked reset and starts a
+new bounded episode only if that reset succeeds; otherwise it reports failure. Resolving the tools
+afterward can download FFmpeg. Neither action was invoked for this investigation.
+
+The safety plan previously stated that successful verified use clears the failure state without
+these qualifications. On 2026-12-13 the owner chose to update the plan to match the verified
+implementation; its decision note preserves the earlier wording.
 
 Active processes could not all be inspected well enough to establish whether they use the state or
 to coordinate a safe reset. No marker, temporary directory, app data or process was changed. Do not
