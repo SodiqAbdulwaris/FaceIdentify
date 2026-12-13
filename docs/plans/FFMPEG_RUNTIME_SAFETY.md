@@ -48,6 +48,13 @@ was pushed, reviewed and merged. Record any new applicable spec conflict and fol
 
 ### 2. Core generations, integrity and recovery
 
+> **Decision 2026-12-13:** The owner chose the verified implementation behavior for the recovery
+> bullet below: qualifying successful-use paths attempt to clear the marker only for the
+> still-selected app-local generation. Bundled tools do not clear it, and lock, generation-check
+> or reset failures can leave it in place. An explicit retry starts a new episode only if its
+> locked reset succeeds. This supersedes the unconditional wording below. See the
+> [investigation](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md).
+
 - Under the cross-process installer lock, verify the pinned archive SHA-256, stage it, verify every
   required executable and DLL against independent built-in file hashes, publish a unique generation,
   and atomically replace a bounded pointer containing only a 32-character lowercase hexadecimal
@@ -76,13 +83,6 @@ was pushed, reviewed and merged. Record any new applicable spec conflict and fol
   forged manifests, invalid pointers and malformed ZIPs. Run an old-generation child while another
   process publishes a new generation; show that the running child and a later old-path start work
   while new resolution selects the new generation.
-
-> **Decision 2026-12-13:** The owner chose the verified implementation behavior for the recovery
-> bullet above: qualifying successful-use paths attempt to clear the marker only for the
-> still-selected app-local generation. Bundled tools do not clear it, and lock, generation-check
-> or reset failures can leave it in place. An explicit retry starts a new episode only if its
-> locked reset succeeds. This supersedes the unconditional wording above. See the
-> [investigation](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md).
 
 ### 3. Execute verified tools safely
 
