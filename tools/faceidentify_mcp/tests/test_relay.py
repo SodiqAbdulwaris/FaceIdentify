@@ -1,6 +1,8 @@
+import ctypes
 import hashlib
 import hmac
 import io
+import json
 import os
 import socket
 import subprocess
@@ -115,21 +117,33 @@ def test_watchdog_closes_handle_after_waiter_stops(monkeypatch):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process handles")
-def test_watchdog_ends_owned_child_after_host_exits(tmp_path):
-    # A controller owns both the identity and the spawned child. The child intentionally
-    # stalls after starting the production watchdog and before any network connection.
+@pytest.mark.parametrize("stage", ["connect", "server-start"])
+def test_watchdog_ends_owned_child_after_host_exits(tmp_path, stage):
     ready = tmp_path / "ready"
-    survived = tmp_path / "survived"
+    ack = tmp_path / "ack"
     relay_dir = str(Path(relay.__file__).parent)
     child = """
-import os, sys, time
+import json, os, sys, time
 sys.path.insert(0, sys.argv[1])
 import relay
-watchdog = relay.StartupWatchdog(int(sys.argv[2]), int(sys.argv[3]))
-open(sys.argv[4], 'w').close()
-time.sleep(3)
-open(sys.argv[5], 'w').close()
-watchdog.close()
+os.environ.update({relay._SECRET: '11' * 32, relay._PORT: '1234',
+                   relay._HOST_PID: sys.argv[2], relay._HOST_CREATED: sys.argv[3]})
+def stall(*args, **kwargs):
+    with open(sys.argv[4], 'w') as f:
+        json.dump({'pid': os.getpid()}, f)
+    time.sleep(60)
+class Connection:
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def sendall(self, data): pass
+    def settimeout(self, value): pass
+if sys.argv[5] == 'connect':
+    relay.socket.create_connection = stall
+else:
+    relay.socket.create_connection = lambda *args, **kwargs: Connection()
+    relay.recv_exact = lambda connection, count: b'\\x01' if count == 1 else b'x' * count
+    relay.subprocess.Popen = stall
+relay.relay_boxed()
 """
     controller = """
 import os, subprocess, sys, time
@@ -138,21 +152,45 @@ import relay
 k = relay.process_api()
 created = relay.creation_time(k, k.GetCurrentProcess())
 args = [sys.executable, '-c', sys.argv[2], sys.argv[1], str(os.getpid()),
-        str(created), sys.argv[3], sys.argv[4]]
+        str(created), sys.argv[3], sys.argv[5]]
 subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                  stderr=subprocess.DEVNULL)
-for _ in range(100):
-    if os.path.exists(sys.argv[3]):
+for _ in range(200):
+    if os.path.exists(sys.argv[4]):
         sys.exit(0)
     time.sleep(.05)
 sys.exit(1)
 """
-    result = subprocess.run(
-        [sys.executable, "-c", controller, relay_dir, child, str(ready), str(survived)], timeout=10
+    process = subprocess.Popen(
+        [sys.executable, "-c", controller, relay_dir, child, str(ready), str(ack), stage]
     )
-    assert result.returncode == 0
-    time.sleep(3.5)
-    assert not survived.exists()
+    handle = None
+    kernel = relay.process_api()
+    try:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            try:
+                pid = json.loads(ready.read_text())["pid"]
+                break
+            except (OSError, ValueError, KeyError):
+                time.sleep(0.05)
+        else:
+            pytest.fail("owned child did not reach the requested startup stage")
+        handle = kernel.OpenProcess(0x100001, False, pid)
+        assert handle
+        ack.touch()
+        assert process.wait(timeout=5) == 0
+        assert kernel.WaitForSingleObject(handle, 5000) == 0
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=5)
+        if handle:
+            if kernel.WaitForSingleObject(handle, 0) != 0:
+                kernel.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+                kernel.TerminateProcess(handle, 1)
+                kernel.WaitForSingleObject(handle, 5000)
+            kernel.CloseHandle(handle)
 
 
 def test_protocol_frame_size_is_bounded():
