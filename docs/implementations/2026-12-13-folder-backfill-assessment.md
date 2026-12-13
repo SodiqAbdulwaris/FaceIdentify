@@ -15,7 +15,7 @@ The preserved implementation contains uncommitted folder and backfill work that 
 
 ## Decisions
 
-Keep the existing guards. Treat the preserved work and its reported prior tests as evidence to review, not proof that current main implements or validates these workflows. No new product or policy decision is made here.
+Keep the existing guards. Treat the preserved work and its reported prior tests as evidence to review, not proof that current main implements or validates these workflows. On 2026-12-13 the owner chose the existing selected recognition policy as the starting point for backfill, with uncertain faces unresolved; applying it safely still needs design and validation.
 
 ## Verification
 
@@ -23,4 +23,4 @@ Inspected current main, the route guards, the experimental local file handle bou
 
 ## Open issues / follow-ups
 
-Folder-specific contract details and a backfill policy require decisions and approved spec text. The proposed steps, prerequisites and desktop validation are in the plan. The earlier uncommitted code and review worktrees remain untouched.
+Folder-specific contract details and application of the selected policy to backfill need design and approved spec text. The proposed steps, prerequisites and desktop validation are in the plan. The earlier uncommitted code and review worktrees remain untouched.
