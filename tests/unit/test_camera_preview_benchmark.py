@@ -96,24 +96,41 @@ def test_independent_source_keeps_latest_frame_and_stops() -> None:
 
 
 def test_profile_fails_when_producer_exits_before_preview(tmp_path: Path) -> None:
-    source = SyntheticSource([sys.executable, "-c", "raise SystemExit(1)"])
+    source = SyntheticSource([sys.executable, "-c", "raise SystemExit(17)"])
 
     async def run() -> None:
         await profile(2, 0.01, tmp_path, source=source)
 
-    with pytest.raises(RuntimeError, match="synthetic producer exited"):
+    with pytest.raises(RuntimeError, match=r"synthetic producer exited.*exit code 17"):
         anyio.run(run)
 
 
 def test_profile_fails_if_producer_stops_during_polling(tmp_path: Path) -> None:
-    class StopAfterFirstResponse(SyntheticSource):
+    class KillAfterFirstResponse(SyntheticSource):
         def time_for(self, sequence: int) -> float:
             received = super().time_for(sequence)
-            self.stop()
+            assert self._process is not None
+            self._process.terminate()
+            self._process.wait(timeout=10)
             return received
 
     async def run() -> None:
-        await profile(2, 0.01, tmp_path, source=StopAfterFirstResponse())
+        await profile(2, 0.01, tmp_path, source=KillAfterFirstResponse())
 
     with pytest.raises(RuntimeError, match="synthetic producer exited"):
         anyio.run(run)
+
+
+def test_stream_failure_reports_reader_cause() -> None:
+    producer = (
+        "import sys, threading; sys.stdout.buffer.write(b'bad\\n'); "
+        "sys.stdout.buffer.flush(); threading.Event().wait()"
+    )
+    source = SyntheticSource([sys.executable, "-u", "-c", producer])
+    source.start()
+    try:
+        assert source.wait_ended(10)
+        with pytest.raises(RuntimeError, match="synthetic stream failed.*not a PPM frame"):
+            source.check_running()
+    finally:
+        source.stop()

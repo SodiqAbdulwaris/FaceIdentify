@@ -18,7 +18,9 @@ camera, privacy, recognition or retention settings changed.
 ## Measurement and limits
 
 Two runs on 2026-12-13 used 12 samples each, a one-second sleep after each response, generated
-blank frames and fake perception. Without added delay, receipt-to-response minimum/median/maximum
+blank frames and fake perception. They ran after the timed-window counter fix was applied and
+before it was committed in `fix: validate synthetic preview measurements`. Without added delay,
+receipt-to-response minimum/median/maximum
 was 57.1/130.7/189.5 ms, in-process request duration 6.2/6.9/8.5 ms, and reader-buffer
 replacements zero. With an artificial 0.4-second delay per detection, these values were
 438.3/696.6/977.5 ms, 6.2/7.1/9.4 ms and 27 replacements. Neither run repeated a preview
@@ -38,7 +40,7 @@ camera-to-display latency.
 `python -m benchmarks.camera_preview_synthetic --samples 12 --interval 1`, then the same command
 with `--detection-delay 0.4`, completed in isolated temporary user-state directories. The script
 also created separate temporary synthetic libraries and reported their paths. The focused
-`python -m pytest -q tests/unit/test_camera_preview_benchmark.py` passed 19 tests after review fixes;
+`python -m pytest -q tests/unit/test_camera_preview_benchmark.py` passed 20 tests after review fixes;
 targeted Ruff and mypy also passed. Whole-repository `python -m ruff format --check .`,
 `python -m ruff check .` and `python -m mypy` passed on the initial implementation. The full
 backend suite was not run locally: a prior run of that suite touched the default FFmpeg repair
