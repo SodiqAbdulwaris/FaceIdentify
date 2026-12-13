@@ -29,6 +29,11 @@ rights clearance for this project's use. LFW permissions remain unverified and i
 a release blocker; see [evidence](../docs/research/licensing-and-commercialization.md#103-lfw-and-celeba-terms-evidence-record-re-read-2026-11-14)
 and [entry](../docs/implementations/2026-12-13-dataset-evidence-clarification.md).
 
+**2026-12-13 issue 181:** The assisted gate requires a digest on every verified-manifest entry
+before preparing a run. See [the implementation entry](../docs/implementations/2026-12-13-verified-gate-digests.md).
+Issue 181 remains open for human review and evaluation of the confirmed set; no identity decisions or
+recognition thresholds were changed.
+
 **2026-12-13 folder and backfill assessment:** Main guards the intended routes; the preserved folder worktree is not safe to enable as-is. The owner chose the existing selected recognition policy as the starting point for backfill, leaving uncertain faces unresolved; safe application still needs design and validation. The [remediation plan](../docs/plans/FOLDER_BACKFILL_REMEDIATION.md) records path-boundary and contract prerequisites. [Assessment](../docs/implementations/2026-12-13-folder-backfill-assessment.md).
 
 **2026-12-13 synthetic download retry:** The backend now has an integration test for failure then successful retry in one session with synthetic models and an in-process transport; packaged-shell network recovery remains unverified. [Details](../docs/implementations/2026-12-13-model-download-retry-test.md).
