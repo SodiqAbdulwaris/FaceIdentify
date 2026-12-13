@@ -22,13 +22,18 @@ fails. Bundled tools do not clear the marker. Explicit retry attempts a locked r
 new bounded episode only if that reset succeeds; otherwise it reports failure. Resolving the tools
 afterward can download FFmpeg. Neither action was invoked for this investigation.
 
+Qualifying paths include a successful video probe, a successful sampled decode yielding at least
+one new frame, a device listing with at least one video device, the first complete camera frame
+when media tools are supplied, and a version check after both tools pass.
+
 The safety plan previously stated that successful verified use clears the failure state without
 these qualifications. On 2026-12-13 the owner chose to update the plan to match the verified
 implementation; its decision note preserves the earlier wording.
 
 Active processes could not all be inspected well enough to establish whether they use the state or
 to coordinate a safe reset. No marker, temporary directory, app data or process was changed. Do not
-reset the marker or remove the temporary directory until ownership and safe coordination are proven.
+manually reset the marker or remove the temporary directory during incident cleanup until ownership
+and safe coordination are proven.
 The marker may consume one automatic repair attempt in the meantime.
 
 ## Verification
