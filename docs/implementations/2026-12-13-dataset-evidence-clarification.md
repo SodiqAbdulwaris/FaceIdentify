@@ -10,7 +10,7 @@ The official CelebA page supplies a citation but does not explicitly state citat
 in its agreement. The project retains the owner's recorded citation requirement. The same page says
 the images are not MMLAB's property; the record no longer presents the project's particular use as
 cleared by the agreement. Individual image rights and clearance for that use remain unverified.
-The historical implementation entry points to the clarification.
+The historical implementation entry and the issue row in the status page point to the clarification.
 
 ## Verification and follow-up
 
