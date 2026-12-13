@@ -1,5 +1,7 @@
 # Agent context
 
+**2026-12-13 retry check:** In a separate scratch box, retry after removing its port-443 block failed in the same running shell; after restarting only that shell, a new backend downloaded and reported the models installed. The cause of the same-process failure and actual screen-reader output remain unverified. [Details](../docs/implementations/2026-12-13-first-run-setup-check.md).
+
 **2026-12-13 FFmpeg reset decision:** The owner chose the verified conditional reset behavior over
 the safety plan's earlier unconditional wording; the [plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md)
 records the decision. Qualifying use attempts a reset for the selected app-local generation, and
