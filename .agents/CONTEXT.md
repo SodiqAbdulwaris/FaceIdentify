@@ -1,5 +1,7 @@
 # Agent context
 
+**2026-12-13 camera preview profiling:** A synthetic scratch benchmark measures source delivery to the in-process preview response; it excludes the device, FFmpeg, real inference and display. It does not establish the cause of reported lag. Installed-app preview/search/capture and camera-to-display profiling remain open. [Details](../docs/implementations/2026-12-13-camera-preview-profile.md).
+
 **2026-12-13 first-run scratch shell:** The extracted shell displayed increasing download progress across a Setup revisit and reported installation; a separate scratch state reported successful local import. Blocked HTTPS caused a visible failure and repeatable retry; local import cleared the failure. Tab then Enter opened Setup from the first-run notice. Successful download retry, full offline disconnection and screen-reader testing remain open. [Details](../docs/implementations/2026-12-13-first-run-setup-check.md).
 
 **2026-12-13 scratch shell:** Setup reopened, previewed both recognition modes, and confirmed saving the existing Assisted choice; subsequent first-run checks are recorded above; successful download retry and screen-reader checks remain open. [Details](../docs/implementations/2026-12-12-packaged-model-setup-verification.md).
