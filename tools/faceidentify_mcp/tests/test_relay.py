@@ -33,6 +33,26 @@ def test_tcp_owner_is_the_connecting_process():
                 assert relay.tcp_peer_pid(connection) == os.getpid()
 
 
+def test_boxed_connection_failure_does_not_expose_exception_details():
+    class Listener:
+        def accept(self):
+            raise OSError("private path and token")
+
+    with pytest.raises(relay.RelayFailure, match="^boxed connection$") as caught:
+        relay.accept_boxed(Listener())
+    assert "private path and token" not in str(caught.value)
+
+
+def test_peer_verification_failure_does_not_expose_exception_details(monkeypatch):
+    def failed(_connection):
+        raise OSError("private path and token")
+
+    monkeypatch.setattr(relay, "tcp_peer_pid", failed)
+    with pytest.raises(relay.RelayFailure, match="^peer verification$") as caught:
+        relay.authenticate_peer(object(), Path("start.exe"), "FaceIdentifyTest", b"x" * 32)
+    assert "private path and token" not in str(caught.value)
+
+
 @pytest.mark.parametrize("problem", ["pid", "box"])
 def test_wrong_process_or_box_receives_no_challenge(monkeypatch, problem):
     def owner(_connection):

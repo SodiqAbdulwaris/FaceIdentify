@@ -18,6 +18,8 @@ relying on the registered MCP.
 Fresh Codex and standalone readiness calls succeeded on 2026-12-13; the earlier transport failure
 remains unexplained. A backend connection error now directs the operator to restart the MCP client
 for a new scratch session without replaying requests or deleting the earlier files.
+Fixed, sanitized startup categories were added for future diagnosis; the earlier transport failure
+predates those diagnostics and its cause remains unknown.
 
 **2026-12-12 model progress:** the owner approved a transient model-download
 progress endpoint. The implementation and its verification are recorded in

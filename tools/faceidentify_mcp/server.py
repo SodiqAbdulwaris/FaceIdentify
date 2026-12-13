@@ -281,6 +281,28 @@ class BackendBridge:
                 await self.close()
                 raise RuntimeError("Could not start the sandboxed test backend") from None
 
+    async def _connect_for_tool(self) -> None:
+        try:
+            await self._connect()
+        except (OSError, ValueError, RuntimeError) as exc:
+            message = str(exc)
+            if message in {
+                "The MCP is not running in the selected sandbox",
+                "Could not verify Sandboxie process membership",
+            }:
+                stage = "sandbox membership"
+            elif message in {
+                "Set FACEIDENTIFY_MCP_SCRATCH_PARENT to an existing absolute local path",
+                "Set FACEIDENTIFY_MCP_BACKEND to an existing absolute local path",
+                "Select the packaged FaceIdentify backend executable",
+            }:
+                stage = "scratch configuration"
+            elif message == "Could not start the sandboxed test backend":
+                stage = "backend startup"
+            else:
+                stage = "setup"
+            raise ToolError(f"Scratch backend setup failed: {stage}.") from None
+
     async def request(
         self,
         method: Literal["GET", "POST", "PUT"],
@@ -290,7 +312,7 @@ class BackendBridge:
         params: dict[str, str] | None = None,
         timeout: float = 30,
     ) -> Any:
-        await self._connect()
+        await self._connect_for_tool()
         assert self._client is not None
         try:
             async with self._client.stream(
@@ -499,7 +521,7 @@ async def choose_assisted(
 @server.tool(annotations=WRITE)
 async def import_synthetic_image() -> dict[str, Any]:
     """Import an image generated in the scratch session, without accessing user media."""
-    await bridge._connect()
+    await bridge._connect_for_tool()
     assert bridge._session is not None
     image = bridge._session / "synthetic.png"
     image.write_bytes(synthetic_png())

@@ -64,6 +64,17 @@ restart guidance. Its first run failed because an existing peer-owner
 test expected the previous exception type; that assertion was updated to the new safe tool error,
 while retaining the check that a foreign peer receives no token.
 
+Later on 2026-12-13 the branch was rebased after PR #317. Startup failures now report fixed,
+sanitized categories through the MCP tool or relay stderr so a future failure can be distinguished
+without exposing exception text, paths, tokens or request bodies. This is a diagnostic improvement,
+not a demonstrated fix for the earlier closed transport. The earlier failure predates these
+categories and remains unexplained. Existing peer and capability verification remains in force.
+Ruff format and lint checks passed, and the updated synthetic suite passed 47 tests, including
+stdio redaction and injected relay and startup failures.
+A fresh local MCP client then completed readiness, model-status, Assisted setup, generated-image
+import and listing against a new boxed scratch backend. Models were not installed in that session;
+this check does not establish recovery of the previously closed Codex transport.
+
 ## Open issues / follow-ups
 
 The backend's box membership is checked after process creation. The box has default read-through;
