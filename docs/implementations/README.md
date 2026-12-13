@@ -10,6 +10,8 @@
 
 - [2026-12-13: Synthetic setup keyboard retry](2026-12-13-setup-keyboard-retry-test.md)
 
+- [2026-12-13: Dataset evidence clarification](2026-12-13-dataset-evidence-clarification.md)
+
 - [2026-12-13: Folder and backfill assessment](2026-12-13-folder-backfill-assessment.md)
 
 - [2026-12-13: Synthetic model download retry](2026-12-13-model-download-retry-test.md)

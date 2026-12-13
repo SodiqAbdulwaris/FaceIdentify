@@ -11,6 +11,9 @@ See [record](../implementations/2026-12-16-owner-review-guidance.md).
 **Review policy investigation (2026-12-14):** An independent review attempt was blocked; its cause and a permitted resolution remain unverified. [Learning guide](../guides/learning/06-evaluation-and-operations/08-policy-blocked-review.md).
 > **Decision 2026-12-16:** Owner review is a permitted alternative under [the branch rules](../../.agents/rules/branches.md); it does not identify or fix the policy denial.
 
+**Dataset licensing:** Issue #183 remains a release blocker: LFW permissions and clearance of
+CelebA image rights for this project remain unverified. [Evidence](../research/licensing-and-commercialization.md#103-lfw-and-celeba-terms-evidence-record-re-read-2026-11-14).
+
 **FFmpeg repair marker:** An inspection found a marker consistent with the PR #318 test incident; current marker state and safe attribution are unverified, and the investigation made no reset. [Details](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md); [reset decision](FFMPEG_RUNTIME_SAFETY.md).
 
 **Camera preview profiling:** A synthetic scratch benchmark measures part of the backend preview path; installed-app behavior and the cause of reported lag remain unverified. [Details](../implementations/2026-12-13-camera-preview-profile.md).
