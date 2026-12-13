@@ -26,4 +26,4 @@ A separate later check used a new dedicated box and scratch state. With a backen
 
 ## Open issues / follow-ups
 
-The executable was an extracted payload rather than an installation. A successful download retry after restoring connectivity, offline operation with the network fully disconnected, complete keyboard navigation, screen-reader behavior, and the clean Windows installer lifecycle remain unverified. No VM was created.
+The executable was an extracted payload rather than an installation. A successful same-process download retry after restoring connectivity, offline operation with the network fully disconnected, complete keyboard navigation, screen-reader behavior, and the clean Windows installer lifecycle remain unverified. No VM was created.
