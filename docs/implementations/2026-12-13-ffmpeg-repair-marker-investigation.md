@@ -20,7 +20,10 @@ on paths that record it triggers an attempt to clear the marker under that lock 
 generation used is still selected. The marker can remain if the lock, generation check or reset
 fails. Bundled tools do not clear the marker. Explicit retry attempts a locked reset and starts a
 new bounded episode only if that reset succeeds; otherwise it reports failure. Resolving the tools
-afterward can download FFmpeg. Neither action was invoked for this investigation.
+afterward can download FFmpeg. Resolution or version checks can fail after the reset has already
+cleared the old budget; resolution can also consume an attempt from the new budget. A failure
+response therefore does not establish that the old marker survived. Neither action was invoked for
+this investigation.
 
 Qualifying paths include a successful video probe, a successful sampled decode yielding at least
 one new frame, a device listing with at least one video device, the first complete camera frame
