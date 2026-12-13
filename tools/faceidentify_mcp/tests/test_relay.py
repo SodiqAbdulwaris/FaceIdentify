@@ -126,7 +126,7 @@ import relay
 os.environ.update({relay._SECRET: '11' * 32, relay._PORT: '1234',
                    relay._HOST_PID: sys.argv[2], relay._HOST_CREATED: sys.argv[3]})
 def stall(*args, **kwargs):
-    print(os.getpid(), flush=True)
+    print('ready', flush=True)
     threading.Event().wait(60)
 class Connection:
     def __enter__(self): return self
@@ -149,7 +149,17 @@ k = relay.process_api()
 created = relay.creation_time(k, k.GetCurrentProcess())
 args = [sys.executable, '-c', sys.argv[2], sys.argv[1], str(os.getpid()),
         str(created), sys.argv[3]]
-subprocess.Popen(args, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+child = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL)
+child_handle = k.OpenProcess(0x1000, False, child.pid)
+if not child_handle:
+    sys.exit(1)
+child_created = relay.creation_time(k, child_handle)
+k.CloseHandle(child_handle)
+print(child.pid, child_created, flush=True)
+if child.stdout.readline().strip() != b'ready':
+    sys.exit(1)
+print('ready', flush=True)
 sys.stdin.buffer.read(1)
 """
     process = subprocess.Popen(
@@ -162,14 +172,27 @@ sys.stdin.buffer.read(1)
     try:
         assert process.stdout is not None
         lines = queue.Queue()
-        reader = threading.Thread(target=lambda: lines.put(process.stdout.readline()), daemon=True)
+
+        def read_lines():
+            for line in process.stdout:
+                lines.put(line)
+
+        reader = threading.Thread(target=read_lines, daemon=True)
         reader.start()
         try:
-            pid = int(lines.get(timeout=10))
+            pid, created = map(int, lines.get(timeout=10).split())
         except queue.Empty:
             pytest.fail("owned child did not reach the requested startup stage")
-        handle = kernel.OpenProcess(0x100001, False, pid)
+        handle = kernel.OpenProcess(0x101001, False, pid)
         assert handle
+        if relay.creation_time(kernel, handle) != created:
+            kernel.CloseHandle(handle)
+            handle = None
+            pytest.fail("child process identity changed")
+        try:
+            assert lines.get(timeout=10).strip() == b"ready"
+        except queue.Empty:
+            pytest.fail("owned child did not reach the requested startup stage")
         assert process.stdin is not None
         process.stdin.write(b"x")
         process.stdin.flush()
@@ -185,6 +208,7 @@ sys.stdin.buffer.read(1)
                 kernel.TerminateProcess(handle, 1)
                 kernel.WaitForSingleObject(handle, 5000)
             kernel.CloseHandle(handle)
+        reader.join(timeout=5)
         if process.stdin:
             process.stdin.close()
         if process.stdout:
