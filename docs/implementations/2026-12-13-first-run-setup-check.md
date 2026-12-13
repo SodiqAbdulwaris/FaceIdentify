@@ -18,7 +18,7 @@ In a subsequent check using a fresh scratch state with models not installed, the
 backend-specific outbound TCP port 443 block was configured. The exact rule was then removed, and
 both the Sandboxie query and its configuration file no longer listed it. After an attempted retry in the
 same shell, the generic download error was visible; no successful download was observed. It is
-not known whether the running backend picked up the rule change or why the retry failed, so this
+not known whether the running backend picked up the rule change or started a new download, so this
 does not establish restored connectivity. Sandboxie Manager displayed a not-responding state and
 desktop accessibility was intermittent during the check.
 
