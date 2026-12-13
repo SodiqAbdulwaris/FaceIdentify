@@ -3,11 +3,13 @@
 import io
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import anyio
 import pytest
 from PIL import Image
 
+from backend.infrastructure.media.camera import CameraStreamError
 from benchmarks.camera_preview_synthetic import (
     PRODUCER,
     Measurement,
@@ -134,3 +136,22 @@ def test_stream_failure_reports_reader_cause() -> None:
             source.check_running()
     finally:
         source.stop()
+
+
+def test_exit_between_process_poll_and_reader_check_is_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = SyntheticSource()
+    process = Mock()
+    process.poll.side_effect = [None, 17]
+    monkeypatch.setattr(source, "_process", process)
+    monkeypatch.setattr(source, "wait_ended", lambda _timeout: True)
+    first_failure = CameraStreamError("first failure")
+    source._first_failure = first_failure
+    source._failure = CameraStreamError("later failure")
+
+    with pytest.raises(RuntimeError, match="producer exited.*exit code 17") as caught:
+        source.check_running()
+
+    assert caught.value.__cause__ is first_failure
+    assert process.poll.call_count == 2
