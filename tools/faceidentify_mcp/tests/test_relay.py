@@ -2,13 +2,12 @@ import ctypes
 import hashlib
 import hmac
 import io
-import json
 import os
+import queue
 import socket
 import subprocess
 import sys
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -118,26 +117,23 @@ def test_watchdog_closes_handle_after_waiter_stops(monkeypatch):
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows process handles")
 @pytest.mark.parametrize("stage", ["connect", "server-start"])
-def test_watchdog_ends_owned_child_after_host_exits(tmp_path, stage):
-    ready = tmp_path / "ready"
-    ack = tmp_path / "ack"
+def test_watchdog_ends_owned_child_after_host_exits(stage):
     relay_dir = str(Path(relay.__file__).parent)
     child = """
-import json, os, sys, time
+import os, sys, threading
 sys.path.insert(0, sys.argv[1])
 import relay
 os.environ.update({relay._SECRET: '11' * 32, relay._PORT: '1234',
                    relay._HOST_PID: sys.argv[2], relay._HOST_CREATED: sys.argv[3]})
 def stall(*args, **kwargs):
-    with open(sys.argv[4], 'w') as f:
-        json.dump({'pid': os.getpid()}, f)
-    time.sleep(60)
+    print(os.getpid(), flush=True)
+    threading.Event().wait(60)
 class Connection:
     def __enter__(self): return self
     def __exit__(self, *args): pass
     def sendall(self, data): pass
     def settimeout(self, value): pass
-if sys.argv[5] == 'connect':
+if sys.argv[4] == 'connect':
     relay.socket.create_connection = stall
 else:
     relay.socket.create_connection = lambda *args, **kwargs: Connection()
@@ -146,39 +142,37 @@ else:
 relay.relay_boxed()
 """
     controller = """
-import os, subprocess, sys, time
+import os, subprocess, sys
 sys.path.insert(0, sys.argv[1])
 import relay
 k = relay.process_api()
 created = relay.creation_time(k, k.GetCurrentProcess())
 args = [sys.executable, '-c', sys.argv[2], sys.argv[1], str(os.getpid()),
-        str(created), sys.argv[3], sys.argv[5]]
-subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                 stderr=subprocess.DEVNULL)
-for _ in range(200):
-    if os.path.exists(sys.argv[4]):
-        sys.exit(0)
-    time.sleep(.05)
-sys.exit(1)
+        str(created), sys.argv[3]]
+subprocess.Popen(args, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+sys.stdin.buffer.read(1)
 """
     process = subprocess.Popen(
-        [sys.executable, "-c", controller, relay_dir, child, str(ready), str(ack), stage]
+        [sys.executable, "-c", controller, relay_dir, child, stage],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
     )
     handle = None
     kernel = relay.process_api()
     try:
-        deadline = time.monotonic() + 10
-        while time.monotonic() < deadline:
-            try:
-                pid = json.loads(ready.read_text())["pid"]
-                break
-            except (OSError, ValueError, KeyError):
-                time.sleep(0.05)
-        else:
+        assert process.stdout is not None
+        lines = queue.Queue()
+        reader = threading.Thread(target=lambda: lines.put(process.stdout.readline()), daemon=True)
+        reader.start()
+        try:
+            pid = int(lines.get(timeout=10))
+        except queue.Empty:
             pytest.fail("owned child did not reach the requested startup stage")
         handle = kernel.OpenProcess(0x100001, False, pid)
         assert handle
-        ack.touch()
+        assert process.stdin is not None
+        process.stdin.write(b"x")
+        process.stdin.flush()
         assert process.wait(timeout=5) == 0
         assert kernel.WaitForSingleObject(handle, 5000) == 0
     finally:
@@ -191,6 +185,10 @@ sys.exit(1)
                 kernel.TerminateProcess(handle, 1)
                 kernel.WaitForSingleObject(handle, 5000)
             kernel.CloseHandle(handle)
+        if process.stdin:
+            process.stdin.close()
+        if process.stdout:
+            process.stdout.close()
 
 
 def test_protocol_frame_size_is_bounded():
