@@ -40,7 +40,7 @@ camera-to-display latency.
 `python -m benchmarks.camera_preview_synthetic --samples 12 --interval 1`, then the same command
 with `--detection-delay 0.4`, completed in isolated temporary user-state directories. The script
 also created separate temporary synthetic libraries and reported their paths. The focused
-`python -m pytest -q tests/unit/test_camera_preview_benchmark.py` passed 20 tests after review fixes;
+`python -m pytest -q tests/unit/test_camera_preview_benchmark.py` passed 21 tests after review fixes;
 targeted Ruff and mypy also passed. Whole-repository `python -m ruff format --check .`,
 `python -m ruff check .` and `python -m mypy` passed on the initial implementation. The full
 backend suite was not run locally: a prior run of that suite touched the default FFmpeg repair

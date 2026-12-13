@@ -107,6 +107,8 @@ class SyntheticSource(FfmpegFrameSource):
         ended = self.wait_ended(0)
         if code is None and not ended:
             return
+        if code is None and ended and self._process is not None:
+            code = self._process.poll()
         if code is not None and not ended:
             self.wait_ended(1)  # Allow the reader to retain its stderr diagnosis.
         with self._condition:
@@ -119,7 +121,9 @@ class SyntheticSource(FfmpegFrameSource):
         if failure is not None:
             details.append(f"{type(failure).__name__}: {failure}")
         outcome = "producer exited" if code is not None else "stream failed"
-        raise RuntimeError(f"synthetic {outcome} during measurement ({'; '.join(details)})")
+        raise RuntimeError(
+            f"synthetic {outcome} during measurement ({'; '.join(details)})"
+        ) from failure
 
     def time_for(self, sequence: int) -> float:
         with self._times_lock:
