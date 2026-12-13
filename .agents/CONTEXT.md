@@ -24,6 +24,7 @@ Controlled scratch probes confirmed a new client can recover after its own backe
 the prior session is retained but not reused. This does not identify the historical failure's cause.
 An isolated Codex app-server also restored its test thread's connection using MCP configuration
 reload after its own relay was terminated; this began a new scratch session.
+A boxed relay stalled before connecting could outlive a timed-out launcher; that path is unverified.
 
 **2026-12-12 model progress:** the owner approved a transient model-download
 progress endpoint. The implementation and its verification are recorded in
