@@ -1,5 +1,7 @@
 # Project status
 
+**Camera preview profiling:** A synthetic scratch benchmark measures part of the backend preview path; installed-app behavior and the cause of reported lag remain unverified. [Details](../implementations/2026-12-13-camera-preview-profile.md).
+
 **First-run setup:** An extracted shell displayed download progress across navigation and reported model installation; local import succeeded in a separate scratch state. Blocked HTTPS produced an error and a repeatable retry; local import recovered. Full offline disconnection and successful download retry remain open. [Details](../implementations/2026-12-13-first-run-setup-check.md).
 
 **Model setup verification:** Real download and local import passed through the packaged backend in separate scratch roots; the extracted shell reopened Setup and confirmed the existing Assisted mode. Installed-shell and clean installer lifecycle remain open. [Details](../implementations/2026-12-12-packaged-model-setup-verification.md).
