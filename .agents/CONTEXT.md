@@ -10,6 +10,8 @@ override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review
 
 **2026-12-13 synthetic download retry:** The backend now has an integration test for failure then successful retry in one session with synthetic models and an in-process transport; packaged-shell network recovery remains unverified. [Details](../docs/implementations/2026-12-13-model-download-retry-test.md).
 
+**2026-12-13 camera freshness:** The synthetic preview benchmark now feeds independently generated frames through the production pipe reader and reports buffer replacements, with an optional artificial detection delay. It does not measure a physical camera, real inference or display; the cause of lag remains unverified. [Details](../docs/implementations/2026-12-13-camera-preview-freshness.md).
+
 **2026-12-13 retry check:** In a separate scratch box, retry after removing its port-443 block failed in the same running shell; after restarting only that shell, a new backend downloaded and reported the models installed. A source-only light-theme calculation puts the solid ring token against white at about 2.59:1; actual rendered focus contrast and screen-reader output remain unverified. The cause of the same-process failure is unknown. [Details](../docs/implementations/2026-12-13-first-run-setup-check.md).
 
 **2026-12-13 FFmpeg reset decision:** The owner chose the verified conditional reset behavior over
