@@ -1,5 +1,7 @@
 # Project status
 
+**FFmpeg repair marker:** A marker consistent with the PR #318 test incident remains in default state; safe attribution and coordination with active processes are unverified, so no reset was made. [Details](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md).
+
 **Camera preview profiling:** A synthetic scratch benchmark measures part of the backend preview path; installed-app behavior and the cause of reported lag remain unverified. [Details](../implementations/2026-12-13-camera-preview-profile.md).
 
 **First-run setup:** An extracted shell displayed download progress across navigation and reported model installation; local import succeeded in a separate scratch state. Blocked HTTPS produced an error and a repeatable retry; local import recovered. After removing the HTTPS rule, the generic error remained visible after an attempted retry; a new download and restored connectivity were unconfirmed. Full offline disconnection, successful download retry, complete keyboard traversal and screen-reader testing remain open. [Details](../implementations/2026-12-13-first-run-setup-check.md).

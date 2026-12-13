@@ -1,0 +1,33 @@
+# FFmpeg repair marker investigation
+
+- **Date:** 2026-12-13
+- **Milestone / tracker IDs:** M8 FFmpeg recovery follow-up
+- **Status:** blocked; safe attribution and remediation remain unverified
+
+## What was investigated
+
+The initial unconfigured backend test for PR #318 touched default app FFmpeg state and left a
+repair-attempt marker and temporary directory, as recorded in the
+[camera preview profile](2026-12-13-camera-preview-profile.md). A subsequent read-only inspection
+found a marker containing `1`, consistent with that test having claimed one of the two automatic
+repair attempts. The marker does not identify the process or failure that wrote it, so its current
+value alone cannot establish that the whole state belongs to the test.
+
+## Recovery behavior and limits
+
+The repair budget is shared across processes and restarts under the installer lock. A successful
+request using the currently selected app-local generation clears the marker under that lock. The
+explicit FFmpeg retry also clears the budget and starts a new bounded episode; resolving the tools
+afterward can download FFmpeg. Neither action was invoked for this investigation.
+
+Active processes could not all be inspected well enough to establish whether they use the state or
+to coordinate a safe reset. No marker, temporary directory, app data or process was changed. Do not
+reset the marker or remove the temporary directory until ownership and safe coordination are proven.
+The marker may consume one automatic repair attempt in the meantime.
+
+## Verification
+
+Inspected the repair state and the implementation of the repair counter, successful-use reset and
+explicit retry. This was a read-only investigation; no recovery was exercised and no live library
+was inspected. The observation does not prove that an application repair was needed or that the
+marker is exclusively test-created.
