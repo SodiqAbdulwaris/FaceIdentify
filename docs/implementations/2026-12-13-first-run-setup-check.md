@@ -22,6 +22,8 @@ not known whether the running backend picked up the rule change or started a new
 does not establish restored connectivity. Sandboxie Manager displayed a not-responding state and
 desktop accessibility was intermittent during the check.
 
+A separate later check used a new dedicated box and scratch state. With a backend port-443 block configured, the shell reported a download failure and exposed the Download button again. After the exact rule was removed from the box configuration, a retry in the same running shell returned the same error; whether that process retained the rule or encountered another network failure was not established. The test-only shell was then closed and restarted with the same scratch roots. The new backend downloaded the archive and the shell reported the models installed and registered, showing connectivity and recovery after a restart. The verification-stage screen was not observed. A successful same-process retry is not verified. Tab then Enter again opened Setup from the first-run notice. The available computer-audio recording interface rejected capture because this session does not support audio input, so actual Narrator speech was not tested.
+
 ## Open issues / follow-ups
 
 The executable was an extracted payload rather than an installation. A successful download retry after restoring connectivity, offline operation with the network fully disconnected, complete keyboard navigation, screen-reader behavior, and the clean Windows installer lifecycle remain unverified. No VM was created.
