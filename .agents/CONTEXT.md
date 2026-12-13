@@ -1,5 +1,7 @@
 # Agent context
 
+**2026-12-13 FFmpeg repair marker:** The default-state marker reads `1`, consistent with the PR #318 test incident but not sufficient to prove exclusive ownership. Active processes could not all be inspected or coordinated, so the marker and temporary directory remain untouched; one automatic attempt may remain consumed. [Details](../docs/implementations/2026-12-13-ffmpeg-repair-marker-investigation.md).
+
 **2026-12-13 camera preview profiling:** A synthetic scratch benchmark measures source delivery to the in-process preview response; it excludes the device, FFmpeg, real inference and display. It does not establish the cause of reported lag. Installed-app preview/search/capture and camera-to-display profiling remain open. [Details](../docs/implementations/2026-12-13-camera-preview-profile.md).
 
 **2026-12-13 first-run scratch shell:** The extracted shell displayed increasing download progress across a Setup revisit and reported installation; a separate scratch state reported successful local import. Blocked HTTPS caused a visible failure and repeatable retry; local import cleared the failure. After removing the HTTPS block from the dedicated box configuration, the generic error remained visible after an attempted retry; a new download and restored connectivity were unconfirmed. Tab then Enter opened Setup from the first-run notice. Successful download retry, full offline disconnection, complete keyboard traversal and screen-reader testing remain open. [Details](../docs/implementations/2026-12-13-first-run-setup-check.md).
