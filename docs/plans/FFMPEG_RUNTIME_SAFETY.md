@@ -73,6 +73,7 @@ was pushed, reviewed and merged. Record any new applicable spec conflict and fol
   > generation. Bundled tools do not clear it, and lock, generation-check or reset failures can
   > leave it in place. An explicit retry starts a new episode only if its locked reset succeeds;
   > otherwise it reports failure. This decision supersedes the unconditional wording above.
+  > See the [investigation](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md).
 - During staging, retry a transient Windows sharing violation at most **twice after the first
   attempt**, with bounded backoff; other failures are not retried indiscriminately. Avoid repeating
   a download for a local staging retry. Tests cover the retry caps, persistence, concurrent calls,
