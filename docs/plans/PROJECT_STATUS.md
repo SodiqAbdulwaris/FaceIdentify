@@ -4,6 +4,9 @@
 No blocked reviewer action has been retried.
 See [record](../implementations/2026-12-16-owner-review-guidance.md).
 
+**Dataset licensing:** Issue #183 remains a release blocker: LFW permissions and clearance of
+CelebA image rights for this project remain unverified. [Evidence](../research/licensing-and-commercialization.md#103-lfw-and-celeba-terms-evidence-record-re-read-2026-11-14).
+
 **FFmpeg repair marker:** An inspection found a marker consistent with the PR #318 test incident; current marker state and safe attribution are unverified, and the investigation made no reset. [Details](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md); [reset decision](FFMPEG_RUNTIME_SAFETY.md).
 
 **Camera preview profiling:** A synthetic scratch benchmark measures part of the backend preview path; installed-app behavior and the cause of reported lag remain unverified. [Details](../implementations/2026-12-13-camera-preview-profile.md).
