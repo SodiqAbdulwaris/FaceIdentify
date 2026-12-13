@@ -75,6 +75,27 @@ A fresh local MCP client then completed readiness, model-status, Assisted setup,
 import and listing against a new boxed scratch backend. Models were not installed in that session;
 this check does not establish recovery of the previously closed Codex transport.
 
+In a subsequent controlled boxed probe, only the backend created by the probe was terminated.
+Its GET and POST attempts returned restart guidance without starting a replacement; the old scratch
+directory remained, and a new bridge started a different scratch session. A separate local stdio
+client killed only its own host relay after importing a generated image. Its observed boxed relay
+and descendants exited, its existing client reported a closed transport, and a new client connected
+to a separate empty scratch session. A fresh Codex session has also connected. These checks validate
+the documented fresh-client recovery in these cases, not automatic recovery of a closed client or
+the cause of the historical failure. The first process-enumeration attempt in the relay probe could
+not identify the peer and stopped before terminating the relay; the corrected probe identified the
+boxed peer and completed. No existing app process was targeted.
+
+An isolated Codex app-server probe disabled other configured MCP servers and connection sharing,
+started an ephemeral thread, and connected to the scratch MCP. It terminated only the relay owned
+by that probe after checking process ancestry, the TCP peer and sandbox membership. The observed
+boxed descendants exited and the previous scratch directory remained. The old tool call returned
+an error; `config/mcpServer/reload` then restored the same test thread's tool connection to an empty
+new scratch session. A first version of the probe also passed the relay-failure and reload sequence;
+the second additionally verified descendant exit and scratch-directory retention. This is a
+controlled app-server protocol test, not proof that every Codex interface exposes reload, that an
+in-flight request can be recovered, or that the historical failure had the same cause.
+
 ## Open issues / follow-ups
 
 The backend's box membership is checked after process creation. The box has default read-through;

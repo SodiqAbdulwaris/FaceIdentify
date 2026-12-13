@@ -32,6 +32,16 @@ peer-authentication categories to stderr when those stages fail. Categories do n
 tokens, request bodies or underlying exception text, and cannot explain failures that occurred
 before this diagnostic change. A closed client transport may still require a new client session.
 
+A controlled test stopped only its own host relay. The existing client then reported a closed
+transport; a new client connected to a separate empty scratch session. The boxed relay and the
+descendants observed in that test exited. A fresh Codex session has also connected. To recover
+from a closed Codex transport, start a new Codex session; the existing closed client did not
+reconnect when its configuration was re-registered. An isolated Codex app-server test also
+reconnected the same test thread using its `config/mcpServer/reload` protocol request after its
+owned relay exited; whether a particular Codex client exposes that request is not established.
+Either recovery starts new scratch roots and does not reuse the previous session's models or
+sources. The original transport failure's cause is unknown.
+
 Before sending the backend capability on each new connection, the adapter verifies the peer's
 Windows TCP owner against its still-live child. This uses the pinned HTTPX/httpcore pool integration;
 if verification is unavailable, it fails closed. A local test in `FaceIdentifyTest` exercised
