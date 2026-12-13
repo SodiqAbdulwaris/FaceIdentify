@@ -1,8 +1,9 @@
 # Agent context
 
 **2026-12-13 FFmpeg reset decision:** The owner chose the verified conditional reset behavior over
-the safety plan's earlier unconditional wording; the plan records the decision. Qualifying use
-attempts a reset for the selected app-local generation, and explicit retry can fail before reset.
+the safety plan's earlier unconditional wording; the [plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md)
+records the decision. Qualifying use attempts a reset for the selected app-local generation, and
+explicit retry can fail before reset.
 
 **2026-12-13 FFmpeg repair marker:** The default-state marker reads `1`, consistent with the PR #318 test incident but not sufficient to prove exclusive ownership. Active processes could not all be inspected or coordinated, so the marker and temporary directory remain untouched; one automatic attempt may remain consumed. [Details](../docs/implementations/2026-12-13-ffmpeg-repair-marker-investigation.md).
 
@@ -270,6 +271,11 @@ npx tauri build --debug --no-bundle    # desktop build check (~3 min cold)
 ```
 
 ## Known conflicts and open questions
+
+**Resolved 2026-12-13 — FFmpeg reset:** The owner chose the implementation's conditional reset
+behavior over the plan's unconditional wording; see the decision in the
+[safety plan](../docs/plans/FFMPEG_RUNTIME_SAFETY.md) and the
+[investigation](../docs/implementations/2026-12-13-ffmpeg-repair-marker-investigation.md).
 
 Unresolved items need the user's decision. Do not settle them silently.
 

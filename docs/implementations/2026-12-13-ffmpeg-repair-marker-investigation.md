@@ -6,8 +6,8 @@
 
 ## What was investigated
 
-The initial unconfigured backend test for PR #318 touched default app FFmpeg state and left a
-repair-attempt marker and temporary directory, as recorded in the
+The attempted backend checks for PR #318 were reported to have touched default app FFmpeg state and
+left a repair-attempt marker and temporary directory, as recorded in the
 [camera preview profile](2026-12-13-camera-preview-profile.md). A subsequent read-only inspection
 found a marker containing `1`, consistent with that test having claimed one of the two automatic
 repair attempts. The marker does not identify the process or failure that wrote it, so its current
