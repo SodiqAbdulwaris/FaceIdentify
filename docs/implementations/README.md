@@ -4,6 +4,8 @@
 
 - [2026-12-13: Directory boundary design investigation](2026-12-13-directory-boundary-design.md)
 
+- [2026-12-13: Verified gate photograph digests](2026-12-13-verified-gate-digests.md)
+
 - [2026-12-13: Folder and backfill assessment](2026-12-13-folder-backfill-assessment.md)
 
 - [2026-12-13: Synthetic model download retry](2026-12-13-model-download-retry-test.md)

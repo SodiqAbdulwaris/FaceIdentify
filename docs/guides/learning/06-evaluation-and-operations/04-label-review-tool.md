@@ -58,6 +58,9 @@ largest). Now a person says which face it is, and the evaluation uses *that* fac
 Records are schema 2; schema 1 lines in an old log stay readable and count as before. The export is schema 2; a script that only knows
 schema 1 refuses it rather than ignoring the boxes.
 
+The assisted gate requires a digest for every photograph in a verified manifest and stops if a photograph is missing or its bytes differ.
+An incomplete export must be corrected or regenerated before running the gate; an ordinary unverified manifest remains supported.
+
 **The first real use** is recorded in `docs/implementations/2026-10-12-m5-first-verified-label-run.md`: the owner reviewed 292 of 662 photographs; the verified export was then used for the first run on
 human-verified labels. Reviewing is slow and has a selection effect (the photographs a person can confidently identify are the easy ones), which is why the export reports its shortfall honestly.
 
