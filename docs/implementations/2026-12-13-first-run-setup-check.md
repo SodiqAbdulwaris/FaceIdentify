@@ -14,10 +14,10 @@ The shell displayed an empty library and a setup-required notice. Setup identifi
 
 ### Retry after removing the HTTPS rule
 
-In a subsequent check of the dedicated scratch shell, the download had failed while its
+In a subsequent check using a fresh scratch state with models not installed, the download failed while its
 backend-specific outbound TCP port 443 block was configured. The exact rule was then removed, and
-both the Sandboxie query and its configuration file no longer listed it. An attempted retry in the
-same shell still displayed the generic download error; no successful download was observed. It is
+both the Sandboxie query and its configuration file no longer listed it. After an attempted retry in the
+same shell, the generic download error was visible; no successful download was observed. It is
 not known whether the running backend picked up the rule change or why the retry failed, so this
 does not establish restored connectivity. Sandboxie Manager displayed a not-responding state and
 desktop accessibility was intermittent during the check.
