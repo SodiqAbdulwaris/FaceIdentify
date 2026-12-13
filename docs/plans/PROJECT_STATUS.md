@@ -12,6 +12,8 @@ the adapter does not attach to the desktop or verify UI. Installer and visual ch
 Later reconnects failed; controlled scratch and isolated Codex app-server probes verified recovery
 to a fresh session after owned process exit. The historical failure's cause remains unknown.
 [Implementation record](../implementations/2026-12-12-sandbox-test-mcp.md).
+An owned-host watchdog covers watched relay startup; a stall before the watchdog begins remains
+open. [Details](../implementations/2026-12-13-mcp-startup-watchdog.md).
 
 Model download progress is implemented: [implementation and verification](../implementations/2026-12-12-model-download-progress.md); installed-app verification remains open.
 

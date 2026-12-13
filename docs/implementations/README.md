@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-13: Sandbox MCP startup watchdog](2026-12-13-mcp-startup-watchdog.md)
+
 - [2026-12-13: Synthetic camera preview profile](2026-12-13-camera-preview-profile.md)
 
 - [2026-12-13: Extracted shell first-run setup check](2026-12-13-first-run-setup-check.md)

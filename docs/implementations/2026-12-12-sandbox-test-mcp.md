@@ -102,5 +102,6 @@ The backend's box membership is checked after process creation. The box has defa
 neither this tool nor the probes establish comprehensive isolation. The relay is not a defense
 against a malicious same-user process. The current desktop cannot be controlled by this MCP;
 model-progress visuals and installer lifecycle remain unverified.
-If the boxed relay stalls before connecting, stopping the timed-out launcher alone may leave a child
-running; that path has not been verified. Do not terminate unrelated sandbox processes by name.
+The later [startup watchdog](2026-12-13-mcp-startup-watchdog.md) covers a tested pre-connection
+stall after watchdog initialization. Earlier interpreter or watchdog startup stalls remain outside
+that protection. Do not terminate unrelated sandbox processes by name.
