@@ -33,6 +33,7 @@ from PIL import Image
 from backend.app.cameras.session import CameraSettings
 from backend.app.runtime.perception_client import Detected
 from backend.infrastructure.media.camera import (
+    CameraStreamError,
     CaptureDevice,
     FfmpegFrameSource,
     LiveFrame,
@@ -63,7 +64,9 @@ import sys
 import time
 
 out = sys.stdout.buffer
-for sequence in range(1, 65536):
+count = int(sys.argv[1]) if len(sys.argv) > 1 else 65535
+delay = float(sys.argv[2]) if len(sys.argv) > 2 else 0.2
+for sequence in range(1, count + 1):
     pixels = bytearray(160 * 120 * 3)
     for bit in range(16):
         if sequence & (1 << bit):
@@ -73,7 +76,7 @@ for sequence in range(1, 65536):
     out.write(b"P6\n160 120\n255\n")
     out.write(pixels)
     out.flush()
-    time.sleep(0.2)
+    time.sleep(delay)
 """
 
 
@@ -90,6 +93,10 @@ class SyntheticSource(FfmpegFrameSource):
         with self._times_lock:
             self._times[frame.sequence] = frame.received_at
         return frame
+
+    def check_running(self) -> None:
+        if (self._process is not None and self._process.poll() is not None) or self.wait_ended(0):
+            raise RuntimeError("synthetic producer exited during measurement")
 
     def time_for(self, sequence: int) -> float:
         with self._times_lock:
@@ -112,9 +119,17 @@ class Measurement:
     response_end: float
 
 
-def report(measurements: list[Measurement], interval: float) -> dict[str, Any]:
+def report(
+    measurements: list[Measurement],
+    interval: float,
+    *,
+    replacements_before: int,
+    replacements_after: int,
+) -> dict[str, Any]:
     if len(measurements) < 2 or not math.isfinite(interval) or interval <= 0:
         raise ValueError("at least two measurements and a positive finite interval are required")
+    if replacements_before < 0 or replacements_after < replacements_before:
+        raise ValueError("invalid replacement counts")
     for measurement in measurements:
         times = (measurement.received, measurement.request_start, measurement.response_end)
         if (
@@ -132,6 +147,7 @@ def report(measurements: list[Measurement], interval: float) -> dict[str, Any]:
         raise ValueError("sequence regressed or requests overlap")
     return {
         "samples": len(measurements),
+        "reader_buffer_replacements": replacements_after - replacements_before,
         "requested_poll_interval_s": interval,
         "observed_poll_interval_ms": summary(
             [(later.request_start - earlier.request_start) * 1000 for earlier, later in pairs]
@@ -148,9 +164,15 @@ def report(measurements: list[Measurement], interval: float) -> dict[str, Any]:
 
 
 async def profile(
-    samples: int, interval: float, scratch: Path, detection_delay: float = 0.0
+    samples: int,
+    interval: float,
+    scratch: Path,
+    detection_delay: float = 0.0,
+    *,
+    source: SyntheticSource | None = None,
 ) -> dict[str, Any]:
-    source = SyntheticSource()
+    source = source or SyntheticSource()
+    opened = False
 
     class SyntheticPerception(PaintedCameraPerception):
         def detect(self, pixels: np.ndarray[Any, np.dtype[np.uint8]]) -> Detected:
@@ -162,6 +184,11 @@ async def profile(
     patch.setattr(api_fixture, "installed_tools", no_media_tools)
 
     def open_source(_device: CaptureDevice, _settings: CameraSettings) -> SyntheticSource:
+        nonlocal opened
+        if opened:
+            raise CameraStreamError("synthetic source cannot be reopened")
+        opened = True
+        assert source is not None
         return source
 
     try:
@@ -179,7 +206,9 @@ async def profile(
             try:
                 deadline = time.monotonic() + 20
                 while True:
+                    source.check_running()
                     response = await api.client.get(f"/api/v1/cameras/{camera}/preview")
+                    source.check_running()
                     if response.status_code == 200:
                         break
                     if time.monotonic() >= deadline:
@@ -187,10 +216,16 @@ async def profile(
                     await anyio.sleep(0.05)
 
                 measurements: list[Measurement] = []
+                replacements_before = source.dropped
+                replacements_after = replacements_before
                 for index in range(samples):
+                    source.check_running()
                     began = time.perf_counter()
                     response = await api.client.get(f"/api/v1/cameras/{camera}/preview")
                     ended = time.perf_counter()
+                    if index + 1 == samples:
+                        replacements_after = source.dropped
+                    source.check_running()
                     response.raise_for_status()
                     sequence = decoded_sequence(response.content)
                     measurements.append(
@@ -199,8 +234,12 @@ async def profile(
                     if index + 1 < samples:
                         await anyio.sleep(interval)
                 return {
-                    **report(measurements, interval),
-                    "reader_buffer_replacements": source.dropped,
+                    **report(
+                        measurements,
+                        interval,
+                        replacements_before=replacements_before,
+                        replacements_after=replacements_after,
+                    ),
                     "artificial_detection_delay_s": detection_delay,
                 }
             finally:

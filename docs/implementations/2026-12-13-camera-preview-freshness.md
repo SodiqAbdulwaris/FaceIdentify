@@ -19,12 +19,13 @@ camera, privacy, recognition or retention settings changed.
 
 Two runs on 2026-12-13 used 12 samples each, a one-second sleep after each response, generated
 blank frames and fake perception. Without added delay, receipt-to-response minimum/median/maximum
-was 60.2/116.8/179.4 ms, in-process request duration 4.1/4.4/8.2 ms, and reader-buffer
+was 57.1/130.7/189.5 ms, in-process request duration 6.2/6.9/8.5 ms, and reader-buffer
 replacements zero. With an artificial 0.4-second delay per detection, these values were
-445.4/622.2/997.5 ms, 6.3/7.0/10.1 ms and 28 replacements. Neither run repeated a preview
+438.3/696.6/977.5 ms, 6.2/7.1/9.4 ms and 27 replacements. Neither run repeated a preview
 sequence. These are descriptive samples, not thresholds or real-model performance.
 
-The replacement count covers frames the pipe reader replaced before the session took them; it is
+The replacement count covers frames the pipe reader replaced before the session took them, during
+the timed polling window; it is
 not a count of frames lost in a device or upstream pipe. The timer begins when the reader has
 parsed a frame, not when the producer generated it. The in-process request excludes physical
 capture, FFmpeg, real inference and contention, network/socket, WebView decoding and display.
@@ -37,7 +38,7 @@ camera-to-display latency.
 `python -m benchmarks.camera_preview_synthetic --samples 12 --interval 1`, then the same command
 with `--detection-delay 0.4`, completed in isolated temporary user-state directories. The script
 also created separate temporary synthetic libraries and reported their paths. The focused
-`python -m pytest -q tests/unit/test_camera_preview_benchmark.py` passed 17 tests. Whole-repository
+`python -m pytest -q tests/unit/test_camera_preview_benchmark.py` passed 19 tests. Whole-repository
 `python -m ruff format --check .`, `python -m ruff check .` and `python -m mypy` passed. The full
 backend suite was not run locally: a prior run of that suite touched the default FFmpeg repair
 state, and other sessions may be active. CI is the remaining full-suite check. No physical
