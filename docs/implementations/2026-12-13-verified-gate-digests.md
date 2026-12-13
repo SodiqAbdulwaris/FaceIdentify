@@ -22,7 +22,8 @@ thresholds, recognition policies, or private photographs were changed.
 - `uv run pytest -q tests/unit/test_assisted_gate.py`: 58 passed. Synthetic cases exercise both
   supported verified schemas, missing or invalid digests, a missing photograph, a valid
   selected-face entry, and unverified input. No real images or models were used.
-- Targeted Ruff lint and formatting passed for the changed Python files.
+- `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy` and
+  `uv run mypy --platform linux`: passed.
 - Full test suite and model evaluation were not run locally; CI and independent review are pending.
 
 ## Open issues / follow-ups
