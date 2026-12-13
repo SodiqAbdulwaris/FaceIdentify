@@ -15,11 +15,11 @@ value alone cannot establish that the whole state belongs to the test.
 
 ## Recovery behavior and limits
 
-The repair budget is shared across processes and restarts under the installer lock. After a
-successful request, the app attempts to clear the marker under that lock if the app-local generation
-used is still selected. The marker can remain if the lock, generation check or reset fails. The
-explicit FFmpeg retry clears the budget and starts a new bounded episode; resolving the tools
-afterward can download FFmpeg. Neither action was invoked for this investigation.
+The repair budget is shared across processes and restarts under the installer lock. Successful use
+on paths that record it triggers an attempt to clear the marker under that lock if the app-local
+generation used is still selected. The marker can remain if the lock, generation check or reset
+fails. The explicit FFmpeg retry clears the budget and starts a new bounded episode; resolving the
+tools afterward can download FFmpeg. Neither action was invoked for this investigation.
 
 Active processes could not all be inspected well enough to establish whether they use the state or
 to coordinate a safe reset. No marker, temporary directory, app data or process was changed. Do not
