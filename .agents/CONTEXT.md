@@ -15,6 +15,8 @@ override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review
 > independent review, under [branch rules](rules/branches.md); the Codex policy decision and failure
 > remain unexplained, and Support closed its case without confirming a fix.
 
+**2026-12-14 export publication investigation:** The [remediation plan](../docs/plans/FOLDER_BACKFILL_REMEDIATION.md#export-publication-design-investigation-2026-12-14) records candidate handle-relative staging, no-replace rename and handle-based cleanup, with failure and race tests still needed. Windows documentation alone does not establish atomicity, crash recovery or filter safety. No publication boundary is implemented; the export guard remains. [Entry](../docs/implementations/2026-12-14-export-publication-design.md).
+
 **2026-12-13 directory boundary investigation:** The folder remediation plan outlines a candidate Windows handle-based enumeration approach and test obligations. A record decoder is isolated from all routes; the directory boundary is not implemented or validated. Filesystem-filter and recall guarantees remain unresolved, and the guards stay in place. [Entry](../docs/implementations/2026-12-13-directory-boundary-design.md).
 
 **2026-12-13 synthetic keyboard retry:** A frontend test uses Tab, Space and Enter to recover from a scripted download failure; actual desktop focus, screen-reader announcements and real network retry remain unverified. [Details](../docs/implementations/2026-12-13-setup-keyboard-retry-test.md).
