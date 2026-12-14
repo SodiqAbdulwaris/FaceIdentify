@@ -2,6 +2,8 @@
 
 - [2026-12-16: Owner review guidance](2026-12-16-owner-review-guidance.md)
 
+- [2026-12-14: Experimental directory handle enumeration](2026-12-14-directory-handle-enumeration.md)
+
 - [2026-12-13: Directory boundary design investigation](2026-12-13-directory-boundary-design.md)
 
 - [2026-12-13: Folder and backfill assessment](2026-12-13-folder-backfill-assessment.md)
