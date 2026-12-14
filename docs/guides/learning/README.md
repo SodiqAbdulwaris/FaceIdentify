@@ -38,6 +38,7 @@ lists where each part went.
 | Understand the desktop window | [05-desktop-shell](05-desktop-shell/README.md) |
 | Measure recognition quality | [06-evaluation-and-operations](06-evaluation-and-operations/README.md) |
 | Contribute or review a pull request | [git and pull requests](01-basics/tools/05-git-and-pull-requests.md), then [rules, branches, reviews](06-evaluation-and-operations/06-rules-branches-reviews.md) |
+| Understand the blocked independent review | [why a review can be blocked by policy](06-evaluation-and-operations/08-policy-blocked-review.md) |
 | Look up a word | [glossary](07-walkthrough-and-glossary/04-glossary.md) |
 
 ## The folders
