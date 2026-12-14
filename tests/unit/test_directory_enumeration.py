@@ -12,6 +12,7 @@ import pytest
 from backend.infrastructure.storage import directory_enumeration, local_handle
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows handle boundary")
+windows_ctypes: Any = ctypes
 
 
 def test_enumerates_multiple_buffers_and_keeps_parent_open(
@@ -45,7 +46,7 @@ def test_invalid_handle_is_an_error_not_an_empty_directory() -> None:
 
 
 def test_empty_directory_is_empty_and_can_be_restarted(tmp_path: Path) -> None:
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel = windows_ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateFileW.argtypes = [
         ctypes.c_wchar_p,
         ctypes.c_uint32,
@@ -73,7 +74,7 @@ def test_nonterminal_enumeration_error_is_not_silently_ignored(
     native: Any = directory_enumeration
 
     def fail(*args: object) -> int:
-        ctypes.set_last_error(5)
+        windows_ctypes.set_last_error(5)
         return 0
 
     monkeypatch.setattr(native._kernel32, "GetFileInformationByHandleEx", fail)
@@ -94,7 +95,7 @@ def test_error_after_a_batch_is_propagated(monkeypatch: pytest.MonkeyPatch) -> N
             data[104:106] = "x".encode("utf-16-le")
             ctypes.memmove(buffer, bytes(data), len(data))
             return 1
-        ctypes.set_last_error(5)
+        windows_ctypes.set_last_error(5)
         return 0
 
     monkeypatch.setattr(native._kernel32, "GetFileInformationByHandleEx", batch_then_error)
