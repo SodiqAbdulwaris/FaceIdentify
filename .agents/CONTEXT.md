@@ -19,6 +19,8 @@ override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review
 
 **2026-12-15 network roots decision:** The owner confirmed that approved-share access supersedes the older network-path exclusion, with default deny and bounded, isolated acquisition and I/O before enabling reads. PR #293 conflicts with main and lacks that isolation; it is not ready to enable. See the [plan](../docs/plans/NETWORK_ROOTS_PLAN.md) and [investigation](../docs/implementations/2026-12-15-network-roots-investigation.md).
 
+**2026-12-14 backfill policy characterization:** a converged bounded recognition shortlist can omit a close competing identity when multiple representations of another identity fill it; `complete` does not prove full competitor coverage. Synthetic characterization of the existing presets is recorded in [the entry](../docs/implementations/2026-12-14-backfill-policy-characterization.md). Backfill remains guarded pending its historical eligibility, full competitor comparison and approved contract; no policy or route changed.
+
 **2026-12-13 directory boundary investigation:** The folder remediation plan outlines a candidate Windows handle-based enumeration approach and test obligations. A record decoder is isolated from all routes; the directory boundary is not implemented or validated. Filesystem-filter and recall guarantees remain unresolved, and the guards stay in place. [Entry](../docs/implementations/2026-12-13-directory-boundary-design.md).
 
 **2026-12-13 synthetic keyboard retry:** A frontend test uses Tab, Space and Enter to recover from a scripted download failure; actual desktop focus, screen-reader announcements and real network retry remain unverified. [Details](../docs/implementations/2026-12-13-setup-keyboard-retry-test.md).
