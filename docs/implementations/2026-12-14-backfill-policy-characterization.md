@@ -21,6 +21,8 @@ Keep the route guard, existing policy values and production recognition code unc
 
 `uv run pytest -q tests/integration/test_recognition_retrieval.py tests/contracts/test_workflow_safety_guard.py --no-cov` passed (45 tests). `uv run ruff format --check .` and `uv run ruff check .` passed; `uv run mypy` reported no issues in 394 source files. No private media, biometric data, libraries, models or policies were used. These checks do not validate backfill or the desktop workflow.
 
+The full `uv run pytest` was stopped at 12% after failures in camera, development-profile and job tests. Targeted `-x --no-cov` reruns found that the development-profile video test and a video-job test could not find the pinned FFmpeg fixture; the real-capture missing-device test returned `AssertionError` instead of `CAMERA_DISCONNECTED`. The full suite was not completed and the camera failure's cause was not established.
+
 ## Open issues / follow-ups
 
 The bounded ANN shortlist is not an exhaustive competitor comparison, including when an index has converged. Correction and rejection history is not represented in the existing assessment. Backfill semantics and transactional behavior need design and specification approval; the endpoint remains blocked. Synthetic characterization is not a real-data accuracy evaluation or desktop validation.
