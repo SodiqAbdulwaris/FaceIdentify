@@ -19,6 +19,8 @@ Synthetic temporary files exercise multiple native buffers, restart on a retaine
 
 Follow-up synthetic checks cover an empty directory and propagation of an access error both before and after a returned batch. The same three focused test modules passed 22 tests, and Ruff lint and format checks passed.
 
+Linux CI type checking found that Windows-only `ctypes` attributes in the tests were not available in Linux type stubs. The tests now bind the Windows-only API through a typed dynamic module reference; the Windows test cases and assertions remain unchanged. The 22 focused tests, focused Ruff check and `uv run --offline mypy --platform linux` (396 files) passed locally. Full exact-head CI remains required.
+
 ## Open issues / follow-ups
 
 Review native enumeration, establish a supported filesystem and filter model, and implement and test safe retained-handle traversal and child opens. Enumeration can observe concurrent mutation and is not a snapshot. Safe export publication and end-to-end guarded workflows remain separate work.
