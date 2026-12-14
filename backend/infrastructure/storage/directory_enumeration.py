@@ -25,7 +25,7 @@ if sys.platform == "win32":
     _BUFFER_WORDS = 8192
 
     def enumerate_names(handle: int) -> Iterator[str]:
-        """Enumerate on an exclusively used handle; the caller must safely open each child."""
+        """Enumerate exclusively; discard partial results on error and safely open each child."""
         information_class = _RESTART
         while True:
             buffer = (ctypes.c_uint64 * _BUFFER_WORDS)()
