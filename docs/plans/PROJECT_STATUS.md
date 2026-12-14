@@ -8,6 +8,8 @@ See [record](../implementations/2026-12-16-owner-review-guidance.md).
 
 **Split selection accessibility:** Appearance checkboxes expose their source and loaded-list position to assistive technology. Synthetic keyboard selection passed; screen-reader and installed-app checks remain open. [Details](../implementations/2026-12-15-split-selection-accessible-labels.md).
 
+**Review policy investigation (2026-12-14):** An independent review attempt was blocked; its cause and a permitted resolution remain unverified. [Learning guide](../guides/learning/06-evaluation-and-operations/08-policy-blocked-review.md).
+
 **FFmpeg repair marker:** An inspection found a marker consistent with the PR #318 test incident; current marker state and safe attribution are unverified, and the investigation made no reset. [Details](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md); [reset decision](FFMPEG_RUNTIME_SAFETY.md).
 
 **Camera preview profiling:** A synthetic scratch benchmark measures part of the backend preview path; installed-app behavior and the cause of reported lag remain unverified. [Details](../implementations/2026-12-13-camera-preview-profile.md).

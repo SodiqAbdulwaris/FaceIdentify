@@ -12,6 +12,7 @@ Two kinds of knowledge that keep a recognition product honest: **how the numbers
 | [05 A real-model run](05-real-model-run.md) | install the models, smoke test, run the real profile |
 | [06 Rules, branches and reviews](06-rules-branches-reviews.md) | the branch / commit / PR workflow, step by step |
 | [07 Milestones, the tracker and decisions](07-milestones-tracker-decisions.md) | how to read the plans, the status page and the decisions |
+| [08 Why a review can be blocked by policy](08-policy-blocked-review.md) | the review blocker, its evidence limits and safe next steps |
 
 The labelled set can come from Wikimedia Commons (parked by the owner on 2026-10-12) or from LFW / CelebA through `import_labelled_dataset.py` ([overview](01-evaluation-overview.md)).
 
