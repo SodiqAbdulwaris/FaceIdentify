@@ -34,6 +34,10 @@ The current assessment's `complete` flag reports index convergence and whether r
 
 Backfill design must establish competitor coverage independently, handle authoritative historical corrections and current eligibility at action time, and define how selected or custom policy applies before any automatic placement. A larger fixed shortlist or a converged index alone is not proof of coverage. The backfill route remains guarded; no spec or policy change is approved by this investigation.
 
+## Recognition policy: correction timing (2026-12-14)
+
+A synthetic [characterization](../implementations/2026-12-14-backfill-correction-evidence.md) shows that a saved recognition assessment can continue to propose the former owner after a user correction moves an indexed representation. A fresh assessment resolves the current owner even though the same index remains converged. Backfill must not treat a saved proposal or index convergence as proof of current eligibility. The design must establish action-time validation against authoritative state, including corrections and concurrent changes, within the applicable write transaction. This observation neither defines the backfill contract nor establishes competitor coverage; the route stays guarded.
+
 ## Directory boundary: design investigation (2026-12-13)
 
 - Candidate enumeration is `GetFileInformationByHandleEx` with `FileIdBothDirectoryRestartInfo` followed by `FileIdBothDirectoryInfo`, on the retained verified directory handle. Microsoft documents enumeration continuation on that handle and an eight-byte alignment requirement for the variable-length records: [information classes](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ne-minwinbase-file_info_by_handle_class), [record layout](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_both_dir_info). This is a candidate, not a validated implementation.
