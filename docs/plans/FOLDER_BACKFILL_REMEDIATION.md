@@ -28,6 +28,12 @@ The uncommitted `feat/folder-photos-export` worktree contains the earlier implem
 
 The relevant contracts and decisions agree, each route has reviewed and tested safe behavior, guarded operations are enabled only after their independent prerequisites pass, and desktop validation and any remaining limitations are recorded. The previous worktrees and user data remain preserved. Until then this work is blocked, not complete.
 
+## Recognition policy: shortlist limitation (2026-12-14)
+
+The current assessment's `complete` flag reports index convergence and whether returned candidates failed revalidation; it does not establish that all competing identities or unresolved representations were compared. A bounded representation shortlist can contain several representations of one identity while omitting a close competitor. The existing reasoner can propose a match when that shortlist contains only one group, whereas including the competitor may cause it to abstain. Synthetic characterization is recorded in [the implementation entry](../implementations/2026-12-14-backfill-policy-characterization.md). This is a limitation of reusing the current recognition path for backfill, not a validation of it or a change to its existing behavior.
+
+Backfill design must establish competitor coverage independently, handle authoritative historical corrections and current eligibility at action time, and define how selected or custom policy applies before any automatic placement. A larger fixed shortlist or a converged index alone is not proof of coverage. The backfill route remains guarded; no spec or policy change is approved by this investigation.
+
 ## Directory boundary: design investigation (2026-12-13)
 
 - Candidate enumeration is `GetFileInformationByHandleEx` with `FileIdBothDirectoryRestartInfo` followed by `FileIdBothDirectoryInfo`, on the retained verified directory handle. Microsoft documents enumeration continuation on that handle and an eight-byte alignment requirement for the variable-length records: [information classes](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ne-minwinbase-file_info_by_handle_class), [record layout](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_both_dir_info). This is a candidate, not a validated implementation.

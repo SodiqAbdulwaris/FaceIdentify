@@ -16,6 +16,13 @@ from sqlalchemy import update
 from backend.app.memory.models import Representation, RepresentationSpace
 from backend.app.processing.models import ProcessingRun
 from backend.app.recognition import retrieval
+from backend.app.recognition.assessment import ObservationQuality, assess
+from backend.app.recognition.reasoner import (
+    DecisionPolicy,
+    IdentityReasoner,
+    Reason,
+    RecognitionOutcome,
+)
 from backend.app.recognition.retrieval import (
     IncompatibleSpaceError,
     Pool,
@@ -24,6 +31,7 @@ from backend.app.recognition.retrieval import (
     rebuild_run_local_index,
     retrieve,
 )
+from backend.app.runtime.recognition_mode import POLICIES, RecognitionMode
 from backend.infrastructure.indexing.representation_index import RepresentationIndex
 from backend.infrastructure.indexing.run_local_index import RunLocalIndex
 from tests.factories.models import ModelFactory, float32_vector
@@ -138,6 +146,64 @@ def test_both_pools_are_merged_nearest_first_and_cut_to_k(world: World) -> None:
     cut = world.ask(query, k=2)
     assert [c.representation_id for c in cut.candidates] == [l_nearest.id, g_near.id]
     assert cut.requested_k == 2
+
+
+def preset(mode: RecognitionMode) -> IdentityReasoner:
+    fields = {key: value for key, value in POLICIES[mode].items() if key != "schema_version"}
+    return IdentityReasoner(DecisionPolicy(**fields))
+
+
+@pytest.mark.parametrize("unresolved", [False, True])
+def test_shortlist_can_hide_a_close_competitor_despite_complete_assessment(
+    world: World, unresolved: bool
+) -> None:
+    """Characterize the bounded shortlist; this is not a backfill eligibility check."""
+    first = world.active(1, unit(1, 0.1, 0, 0))
+    second = world.active(2, unit(1, 0.2, 0, 0), identity_id=first.identity_id)
+    competitor = world.active(
+        3, unit(1, 0.3, 0, 0),
+        **({"identity_id": None} if unresolved else {}),
+    )  # fmt: skip
+    query = unit(1, 0, 0, 0)
+    quality = ObservationQuality(0.9)
+    short = assess(world.ask(query, k=2), quality)
+    expanded = assess(world.ask(query, k=3), quality)
+
+    assert short.complete
+    assert expanded.complete
+    assert [member.representation_id for member in short.groups[0].members] == [
+        first.id, second.id,
+    ]  # fmt: skip
+    assert len(short.groups) == 1
+    assert [group.members[0].representation_id for group in expanded.groups] == [
+        first.id, competitor.id,
+    ]  # fmt: skip
+    assert expanded.groups[1].identity_id == competitor.identity_id
+    assert expanded.margin is not None
+    assert expanded.margin < POLICIES[RecognitionMode.AUTOMATIC]["margin"]
+
+    automatic = preset(RecognitionMode.AUTOMATIC)
+    short_decision = automatic.decide(short)
+    assert short_decision.outcome is RecognitionOutcome.MATCH_EXISTING
+    assert short_decision.identity_id == first.identity_id
+    expanded_decision = automatic.decide(expanded)
+    assert expanded_decision.outcome is RecognitionOutcome.ABSTAIN
+    assert expanded_decision.reason is Reason.AMBIGUOUS_CANDIDATES
+    assisted = preset(RecognitionMode.ASSISTED)
+    assert assisted.decide(short).outcome is RecognitionOutcome.ABSTAIN
+    assert assisted.decide(expanded).outcome is RecognitionOutcome.ABSTAIN
+
+
+def test_selected_presets_differ_for_a_well_separated_candidate(world: World) -> None:
+    first = world.active(1, unit(1, 0.1, 0, 0))
+    world.active(2, unit(0, 1, 0, 0))
+    assessment = assess(world.ask(unit(1, 0, 0, 0), k=2), ObservationQuality(0.9))
+
+    automatic = preset(RecognitionMode.AUTOMATIC).decide(assessment)
+    assisted = preset(RecognitionMode.ASSISTED).decide(assessment)
+    assert automatic.outcome is RecognitionOutcome.MATCH_EXISTING
+    assert automatic.identity_id == first.identity_id
+    assert assisted.outcome is RecognitionOutcome.ABSTAIN
 
 
 def test_an_exact_tie_puts_the_global_candidate_first(world: World) -> None:
