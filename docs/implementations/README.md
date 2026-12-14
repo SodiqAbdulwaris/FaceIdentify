@@ -14,6 +14,8 @@
 
 - [2026-12-14: Backfill correction evidence characterization](2026-12-14-backfill-correction-evidence.md)
 
+- [2026-12-14: Experimental directory handle enumeration](2026-12-14-directory-handle-enumeration.md)
+
 - [2026-12-13: Directory boundary design investigation](2026-12-13-directory-boundary-design.md)
 
 - [2026-12-13: Synthetic setup keyboard retry](2026-12-13-setup-keyboard-retry-test.md)
