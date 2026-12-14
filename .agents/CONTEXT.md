@@ -4,7 +4,7 @@
 independent review. The rule requires the owner's actual verdict on a named head and does not
 override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review-guidance.md).
 
-**2026-12-14 directory enumeration:** An experimental isolated iterator enumerates a caller-owned Windows directory handle and decodes its records. It neither verifies locality nor opens children; filters, concurrent mutation and full traversal safety remain unresolved, and folder guards stay in place. [Entry](../docs/implementations/2026-12-14-directory-handle-enumeration.md).
+**2026-12-14 directory enumeration:** An experimental isolated iterator enumerates a caller-owned Windows directory handle and decodes its records. Its Windows-only test API bindings were adjusted after Linux CI type checking failed; focused Windows tests and Linux-platform type checking of the test file passed, with full CI still required. It neither verifies locality nor opens children; filters, concurrent mutation and full traversal safety remain unresolved, and folder guards stay in place. [Entry](../docs/implementations/2026-12-14-directory-handle-enumeration.md).
 
 **2026-12-13 directory boundary investigation:** The folder remediation plan outlines a candidate Windows handle-based enumeration approach and test obligations. A record decoder is isolated from all routes; the directory boundary is not implemented or validated. Filesystem-filter and recall guarantees remain unresolved, and the guards stay in place. [Entry](../docs/implementations/2026-12-13-directory-boundary-design.md).
 
