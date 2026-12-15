@@ -4,6 +4,8 @@
 
 - [2026-12-13: Runtime device visibility](2026-12-13-runtime-device-visibility.md)
 
+- [2026-12-15: Accessible labels for split selection](2026-12-15-split-selection-accessible-labels.md)
+
 - [2026-12-13: Directory boundary design investigation](2026-12-13-directory-boundary-design.md)
 
 - [2026-12-13: Folder and backfill assessment](2026-12-13-folder-backfill-assessment.md)
