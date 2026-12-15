@@ -17,6 +17,8 @@ override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review
 
 **2026-12-14 export publication investigation:** The [remediation plan](../docs/plans/FOLDER_BACKFILL_REMEDIATION.md#export-publication-design-investigation-2026-12-14) records candidate handle-relative staging, no-replace rename and handle-based cleanup, with failure and race tests still needed. Windows documentation alone does not establish atomicity, crash recovery or filter safety. No publication boundary is implemented; the export guard remains. [Entry](../docs/implementations/2026-12-14-export-publication-design.md).
 
+**2026-12-15 network roots decision:** The owner confirmed that approved-share access supersedes the older network-path exclusion, with default deny and bounded, isolated acquisition and I/O before enabling reads. PR #293 conflicts with main and lacks that isolation; it is not ready to enable. See the [plan](../docs/plans/NETWORK_ROOTS_PLAN.md) and [investigation](../docs/implementations/2026-12-15-network-roots-investigation.md).
+
 **2026-12-13 directory boundary investigation:** The folder remediation plan outlines a candidate Windows handle-based enumeration approach and test obligations. A record decoder is isolated from all routes; the directory boundary is not implemented or validated. Filesystem-filter and recall guarantees remain unresolved, and the guards stay in place. [Entry](../docs/implementations/2026-12-13-directory-boundary-design.md).
 
 **2026-12-13 synthetic keyboard retry:** A frontend test uses Tab, Space and Enter to recover from a scripted download failure; actual desktop focus, screen-reader announcements and real network retry remain unverified. [Details](../docs/implementations/2026-12-13-setup-keyboard-retry-test.md).
@@ -304,6 +306,8 @@ npx tauri build --debug --no-bundle    # desktop build check (~3 min cold)
 ```
 
 ## Known conflicts and open questions
+
+**Resolved 2026-12-15 (issue #174):** API and Contracts sections 5.10 and 12.2 differed on network paths. The owner confirmed section 5.10's approved-share policy, with default deny and bounded, isolated acquisition and I/O before enabling reads; section 12.2 preserves its older text with a decision note. Implementation remains open.
 
 **Resolved 2026-12-13 — FFmpeg reset:** The owner chose the implementation's conditional reset
 behavior over the plan's unconditional wording; see the decision in the

@@ -8,6 +8,8 @@
 
 - [2026-12-14: Export publication design investigation](2026-12-14-export-publication-design.md)
 
+- [2026-12-15: Approved network roots investigation](2026-12-15-network-roots-investigation.md)
+
 - [2026-12-13: Directory boundary design investigation](2026-12-13-directory-boundary-design.md)
 
 - [2026-12-13: Synthetic setup keyboard retry](2026-12-13-setup-keyboard-retry-test.md)
