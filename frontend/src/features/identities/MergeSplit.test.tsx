@@ -83,6 +83,44 @@ describe('merging a person into another', () => {
 })
 
 describe('splitting faces off a person', () => {
+  it('identifies each appearance to keyboard and screen-reader users', async () => {
+    const user = userEvent.setup()
+    const { calls } = renderApp('/identities/i1', [
+      { path: '/api/v1/identities/i1', respond: identity({ revision: 3 }) },
+      {
+        path: '/api/v1/identities/i1/occurrences',
+        respond: page([
+          occurrence({ id: 'o1', source_display_name: 'group.jpg' }),
+          occurrence({ id: 'o2', source_display_name: 'group.jpg' }),
+        ]),
+      },
+      { path: /\/media$/, respond: 'bytes' },
+      { method: 'POST', path: '/api/v1/identities/i1/split', respond: identity({ id: 'i9' }) },
+      { path: '/api/v1/identities/i9', respond: identity({ id: 'i9' }) },
+      { path: '/api/v1/identities/i9/occurrences', respond: page([]) },
+    ])
+
+    const boxes = await screen.findAllByRole('checkbox')
+    expect(boxes[0]).toHaveAccessibleName(
+      'Not Person I1: choose this face in group.jpg, appearance 1',
+    )
+    expect(boxes[1]).toHaveAccessibleName(
+      'Not Person I1: choose this face in group.jpg, appearance 2',
+    )
+    const links = screen.getAllByRole('link', { name: /group\.jpg/ })
+    links[1].focus()
+    await user.tab()
+    expect(boxes[1]).toHaveFocus()
+    await user.keyboard(' ')
+    expect(boxes[0]).not.toBeChecked()
+    expect(boxes[1]).toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'These are someone else' }))
+    await screen.findByRole('heading', { name: 'Person I9' })
+    expect(calls.find((call) => call.path.endsWith('/split'))?.body).toEqual({
+      occurrence_ids: ['o2'],
+      expected_revision: 3,
+    })
+  })
   const choose = async (user: ReturnType<typeof userEvent.setup>, which = 0) => {
     const boxes = await screen.findAllByRole('checkbox')
     await user.click(boxes[which])

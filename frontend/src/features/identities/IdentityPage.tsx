@@ -89,7 +89,7 @@ export function IdentityPage() {
 
       {items.length > 0 ? (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-3">
-          {items.map((occurrence) => {
+          {items.map((occurrence, index) => {
             const face = occurrence.representative_observation
             return (
               <li key={occurrence.id}>
@@ -133,7 +133,10 @@ export function IdentityPage() {
                         )
                       }
                     />
-                    Not {label}: choose this face
+                    Not {label}: choose this face{' '}
+                    <span className="sr-only">
+                      in {occurrence.source_display_name}, appearance {index + 1}
+                    </span>
                   </label>
                   <FaceCorrection face={{ occurrence, label }} />
                 </div>
