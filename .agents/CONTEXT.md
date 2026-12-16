@@ -1,9 +1,5 @@
 # Agent context
 
-**2026-12-16 directory enumeration:** The owner requested that the experimental iterator remain
-unwired. Its docstring now clarifies the caller's obligations when handling partial results and
-opening children; no production boundary or guarded workflow has been enabled. [Details](../docs/implementations/2026-12-14-directory-handle-enumeration.md).
-
 **2026-12-16 owner review decision:** The owner requested a documented owner review alternative to
 independent review. The rule requires the owner's actual verdict on a named head and does not
 override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review-guidance.md).
@@ -27,9 +23,13 @@ override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review
 
 **2026-12-14 backfill correction evidence:** A synthetic characterization shows an earlier recognition assessment remains a proposal for the former owner after a correction moves an indexed representation, while a fresh assessment sees its new owner. Index convergence does not make a saved proposal current. This does not validate backfill; its guard and unresolved contract remain. [Entry](../docs/implementations/2026-12-14-backfill-correction-evidence.md).
 
+**2026-12-13 directory boundary investigation:** The folder remediation plan outlines a candidate Windows handle-based enumeration approach and test obligations. A record decoder is isolated from all routes; the directory boundary is not implemented or validated. Filesystem-filter and recall guarantees remain unresolved, and the guards stay in place. [Entry](../docs/implementations/2026-12-13-directory-boundary-design.md).
+
 **2026-12-14 directory enumeration:** An experimental isolated iterator enumerates a caller-owned Windows directory handle and decodes its records. Its Windows-only test API bindings were adjusted after Linux CI type checking failed; focused Windows tests and Linux-platform type checking of the test file passed, with full CI still required. It neither verifies locality nor opens children; filters, concurrent mutation and full traversal safety remain unresolved, and folder guards stay in place. [Entry](../docs/implementations/2026-12-14-directory-handle-enumeration.md).
 
-**2026-12-13 directory boundary investigation:** The folder remediation plan outlines a candidate Windows handle-based enumeration approach and test obligations. A record decoder is isolated from all routes; the directory boundary is not implemented or validated. Filesystem-filter and recall guarantees remain unresolved, and the guards stay in place. [Entry](../docs/implementations/2026-12-13-directory-boundary-design.md).
+**2026-12-16 directory enumeration:** The owner requested that the experimental iterator remain
+unwired. Its docstring now clarifies the caller's obligations when handling partial results and
+opening children; no production boundary or guarded workflow has been enabled. [Details](../docs/implementations/2026-12-14-directory-handle-enumeration.md).
 
 **2026-12-13 synthetic keyboard retry:** A frontend test uses Tab, Space and Enter to recover from a scripted download failure; actual desktop focus, screen-reader announcements and real network retry remain unverified. [Details](../docs/implementations/2026-12-13-setup-keyboard-retry-test.md).
 
