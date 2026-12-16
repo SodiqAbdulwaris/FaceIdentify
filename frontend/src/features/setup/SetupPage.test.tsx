@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiError, renderApp, type Handler } from '@/test/harness'
+import { apiError, failure, renderApp, type Handler } from '@/test/harness'
 
 const chooseModels = vi.hoisted(() => vi.fn<(kind: 'zip' | 'folder') => Promise<string | null>>())
 const chooseLibrary = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
@@ -128,6 +128,41 @@ describe('first-run setup', () => {
         accept_research_terms: true,
       }),
     )
+  })
+
+  it('allows a failed download to be retried using the keyboard', async () => {
+    const user = userEvent.setup()
+    let attempts = 0
+    let installed = false
+    setup([
+      { path: MODELS, respond: () => models(installed) },
+      {
+        method: 'POST',
+        path: `${MODELS}/download`,
+        respond: () => {
+          attempts += 1
+          if (attempts === 1) return failure(400, 'MODEL_DOWNLOAD_FAILED', 'Download failed')
+          installed = true
+          return models(true)
+        },
+      },
+    ])
+    const terms = await screen.findByRole('checkbox', {
+      name: /accept the non-commercial research terms/,
+    })
+    const download = screen.getByRole('button', { name: 'Download models' })
+    for (let i = 0; i < 20 && document.activeElement !== terms; i += 1) await user.tab()
+    expect(terms).toHaveFocus()
+    await user.keyboard(' ')
+    expect(terms).toBeChecked()
+    await user.tab()
+    expect(download).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Download failed')
+    await waitFor(() => expect(download).toBeEnabled())
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('The face models are installed.')).toBeInTheDocument()
+    expect(attempts).toBe(2)
   })
 
   it('shows a resumed download and disables competing setup actions', async () => {
