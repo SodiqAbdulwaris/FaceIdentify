@@ -28,6 +28,10 @@ The uncommitted `feat/folder-photos-export` worktree contains the earlier implem
 
 The relevant contracts and decisions agree, each route has reviewed and tested safe behavior, guarded operations are enabled only after their independent prerequisites pass, and desktop validation and any remaining limitations are recorded. The previous worktrees and user data remain preserved. Until then this work is blocked, not complete.
 
+## Recognition policy: correction timing (2026-12-14)
+
+A synthetic [characterization](../implementations/2026-12-14-backfill-correction-evidence.md) shows that a saved recognition assessment can continue to propose the former owner after a user correction moves an indexed representation. A fresh assessment resolves the current owner even though the same index remains converged. Backfill must not treat a saved proposal or index convergence as proof of current eligibility. The design must establish action-time validation against authoritative state, including corrections and concurrent changes, within the applicable write transaction. This observation neither defines the backfill contract nor establishes competitor coverage; the route stays guarded.
+
 ## Directory boundary: design investigation (2026-12-13)
 
 - Candidate enumeration is `GetFileInformationByHandleEx` with `FileIdBothDirectoryRestartInfo` followed by `FileIdBothDirectoryInfo`, on the retained verified directory handle. Microsoft documents enumeration continuation on that handle and an eight-byte alignment requirement for the variable-length records: [information classes](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ne-minwinbase-file_info_by_handle_class), [record layout](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_both_dir_info). This is a candidate, not a validated implementation.

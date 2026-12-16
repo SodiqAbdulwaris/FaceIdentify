@@ -4,6 +4,8 @@
 No blocked reviewer action has been retried.
 See [record](../implementations/2026-12-16-owner-review-guidance.md).
 
+Backfill remains blocked: synthetic correction-timing characterization is recorded [here](../implementations/2026-12-14-backfill-correction-evidence.md); action-time eligibility and policy semantics still need design and validation.
+
 **FFmpeg repair marker:** An inspection found a marker consistent with the PR #318 test incident; current marker state and safe attribution are unverified, and the investigation made no reset. [Details](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md); [reset decision](FFMPEG_RUNTIME_SAFETY.md).
 
 **Camera preview profiling:** A synthetic scratch benchmark measures part of the backend preview path; installed-app behavior and the cause of reported lag remain unverified. [Details](../implementations/2026-12-13-camera-preview-profile.md).
