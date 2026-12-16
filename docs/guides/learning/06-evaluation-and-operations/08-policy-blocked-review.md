@@ -107,8 +107,8 @@ itself identify which FaceIdentify component is faulty or explain a separate pol
 
 ## 4. What the records actually show
 
-The local diagnostic handoff and its underlying logs record two separate attempts on 2026-12-13,
-both using a read-only sandbox and approval set to `never`:
+The local diagnostic handoff and its underlying logs record three reviewer sessions on 2026-12-13,
+each using a read-only sandbox and approval set to `never`. They show two kinds of failure:
 
 | Observation | What it establishes | What it does not establish |
 |---|---|---|
