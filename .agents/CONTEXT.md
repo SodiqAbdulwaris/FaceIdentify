@@ -10,6 +10,10 @@ override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review
 
 **2026-12-14 review policy learning guide:** [Guide](../docs/guides/learning/06-evaluation-and-operations/08-policy-blocked-review.md) explains the recorded failed review and safe next steps. The policy denial's cause and an approved route remain unverified; failed or advisory output does not satisfy independent review. [Entry](../docs/implementations/2026-12-14-review-policy-learning-guide.md).
 
+> **Decision 2026-12-16:** The owner may personally review agent-authored PRs as an alternative to
+> independent review, under [branch rules](rules/branches.md); the Codex policy decision and failure
+> remain unexplained, and Support closed its case without confirming a fix.
+
 **2026-12-13 directory boundary investigation:** The folder remediation plan outlines a candidate Windows handle-based enumeration approach and test obligations. A record decoder is isolated from all routes; the directory boundary is not implemented or validated. Filesystem-filter and recall guarantees remain unresolved, and the guards stay in place. [Entry](../docs/implementations/2026-12-13-directory-boundary-design.md).
 
 **2026-12-13 synthetic keyboard retry:** A frontend test uses Tab, Space and Enter to recover from a scripted download failure; actual desktop focus, screen-reader announcements and real network retry remain unverified. [Details](../docs/implementations/2026-12-13-setup-keyboard-retry-test.md).
