@@ -206,7 +206,7 @@ async def running(settings: LibrarySettings, providers: tuple[str, ...]) -> Any:
 
 
 def choose_people(
-    manifest: dict[str, Any], dataset: Path, count: int, minimum: int
+    manifest: dict[str, Any], dataset: Path, count: int, minimum: int, *, verified: bool = False
 ) -> list[dict[str, Any]]:
     """People with enough photographs, in a stable order that depends only on their names.
 
@@ -225,6 +225,8 @@ def choose_people(
             if root not in path.parents:
                 raise SystemExit(f"{entry['file']} is outside the dataset folder")
             expected = entry.get("sha256")  # (a verified manifest records what was reviewed)
+            if verified and (not isinstance(expected, str) or not expected):
+                raise SystemExit(f"{entry['file']} has no verified digest")
             face = entry.get("face")  # (the face the reviewer selected, if they selected one)
             if face is not None:
                 try:
@@ -969,6 +971,7 @@ async def main_async(args: argparse.Namespace) -> int:
         ):
             raise SystemExit("the verified manifest is not schema 1 or 2")
         manifest = manifest["people"]
+    everyone = choose_people(manifest, dataset, 10**6, 1, verified=verified)
     state = workdir / "local-state"
     for part in (
         "runtime",
@@ -987,7 +990,6 @@ async def main_async(args: argparse.Namespace) -> int:
         max_index_passes=PROVISIONAL_INDEX_PASSES,
     )
     providers = providers_from(os.environ)
-    everyone = choose_people(manifest, dataset, 10**6, 1)
     candidates: list[dict[str, Any]] = []
     pool_dropped: dict[str, Any] = {}
     pool_manifest_sha256 = None

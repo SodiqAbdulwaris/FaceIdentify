@@ -1,5 +1,6 @@
 """The arithmetic and selection rules of the assisted-recognition gate script (M5 step 8)."""
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -193,6 +194,90 @@ def test_a_verified_photograph_that_changed_or_vanished_stops_the_run(tmp_path: 
             count=1,
             minimum=4,
         )
+
+
+@pytest.mark.parametrize("schema", [1, 2])
+@pytest.mark.parametrize("digest_fields", [{}, {"sha256": None}, {"sha256": ""}, {"sha256": 0}])
+@pytest.mark.parametrize("photo_exists", [False, True])
+async def test_verified_manifest_requires_a_digest_before_preparing_the_library(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    schema: int,
+    digest_fields: dict[str, object],
+    photo_exists: bool,
+) -> None:
+    dataset = tmp_path / "dataset"
+    dataset.mkdir()
+    if photo_exists:
+        (dataset / "a.jpg").write_bytes(b"synthetic photo")
+    entry: dict[str, object] = {"file": "a.jpg", "face": {"box": [0.1, 0.1, 0.5, 0.5]}}
+    entry.update(digest_fields)
+    manifest = dataset / "verified.json"
+    manifest.write_text(
+        json.dumps(
+            {"kind": "verified-manifest", "schema_version": schema, "people": {"A": [entry]}}
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(assisted_recognition_gate, "DATASETS_ROOT", tmp_path.resolve())
+    workdir = tmp_path / "work"
+    args = argparse.Namespace(
+        dataset=dataset,
+        workdir=workdir,
+        report=tmp_path / "report.json",
+        manifest=manifest,
+        local_state_root=tmp_path / "models",
+    )
+
+    with pytest.raises(SystemExit, match="a.jpg has no verified digest"):
+        await assisted_recognition_gate.main_async(args)
+
+    assert not workdir.exists()
+
+
+@pytest.mark.parametrize("schema", [1, 2])
+async def test_verified_manifest_rejects_missing_photo_before_preparing_the_library(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, schema: int
+) -> None:
+    dataset = tmp_path / "dataset"
+    dataset.mkdir()
+    manifest = dataset / "verified.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "kind": "verified-manifest",
+                "schema_version": schema,
+                "people": {"A": [{"file": "a.jpg", "sha256": hashlib.sha256(b"a").hexdigest()}]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(assisted_recognition_gate, "DATASETS_ROOT", tmp_path.resolve())
+    workdir = tmp_path / "work"
+    args = argparse.Namespace(
+        dataset=dataset,
+        workdir=workdir,
+        report=tmp_path / "report.json",
+        manifest=manifest,
+        local_state_root=tmp_path / "models",
+    )
+
+    with pytest.raises(SystemExit, match="a.jpg was verified but is missing"):
+        await assisted_recognition_gate.main_async(args)
+
+    assert not workdir.exists()
+
+
+def test_verified_digest_is_required_only_for_verified_manifests(tmp_path: Path) -> None:
+    photo = tmp_path / "a.jpg"
+    photo.write_bytes(b"synthetic photo")
+    digest = hashlib.sha256(photo.read_bytes()).hexdigest()
+    with_face = {"file": "a.jpg", "sha256": digest, "face": {"box": [0.1, 0.1, 0.5, 0.5]}}
+
+    [person] = choose_people({"A": [with_face]}, tmp_path, 1, 1, verified=True)
+    assert person["selected"][photo.resolve()] == [0.1, 0.1, 0.5, 0.5]
+    assert choose_people({"A": [{"file": "a.jpg"}]}, tmp_path, 1, 1)
+    assert choose_people({"A": [{"file": "missing.jpg"}]}, tmp_path, 1, 1) == []
 
 
 def person(name: str, enrol: int, query: int = 1) -> dict[str, object]:
