@@ -6,6 +6,12 @@ override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review
 
 **2026-12-13 directory boundary investigation:** The folder remediation plan outlines a candidate Windows handle-based enumeration approach and test obligations. A record decoder is isolated from all routes; the directory boundary is not implemented or validated. Filesystem-filter and recall guarantees remain unresolved, and the guards stay in place. [Entry](../docs/implementations/2026-12-13-directory-boundary-design.md).
 
+**2026-12-14 directory enumeration:** An experimental isolated iterator enumerates a caller-owned Windows directory handle and decodes its records. Its Windows-only test API bindings were adjusted after Linux CI type checking failed; focused Windows tests and Linux-platform type checking of the test file passed, with full CI still required. It neither verifies locality nor opens children; filters, concurrent mutation and full traversal safety remain unresolved, and folder guards stay in place. [Entry](../docs/implementations/2026-12-14-directory-handle-enumeration.md).
+
+**2026-12-16 directory enumeration:** The owner requested that the experimental iterator remain
+unwired. Its docstring now clarifies the caller's obligations when handling partial results and
+opening children; no production boundary or guarded workflow has been enabled. [Details](../docs/implementations/2026-12-14-directory-handle-enumeration.md).
+
 **2026-12-13 folder and backfill assessment:** Main guards the intended routes; the preserved folder worktree is not safe to enable as-is. The owner chose the existing selected recognition policy as the starting point for backfill, leaving uncertain faces unresolved; safe application still needs design and validation. The [remediation plan](../docs/plans/FOLDER_BACKFILL_REMEDIATION.md) records path-boundary and contract prerequisites. [Assessment](../docs/implementations/2026-12-13-folder-backfill-assessment.md).
 
 **2026-12-13 synthetic download retry:** The backend now has an integration test for failure then successful retry in one session with synthetic models and an in-process transport; packaged-shell network recovery remains unverified. [Details](../docs/implementations/2026-12-13-model-download-retry-test.md).
