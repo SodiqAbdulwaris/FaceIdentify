@@ -1,5 +1,9 @@
 # Agent context
 
+**2026-12-16 owner review decision (pending merge):** The owner requested a documented owner
+review alternative to independent review. The proposed rule requires the owner's actual verdict
+on a named head and does not override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review-guidance.md).
+
 **2026-12-13 directory boundary investigation:** The folder remediation plan outlines a candidate Windows handle-based enumeration approach and test obligations. A record decoder is isolated from all routes; the directory boundary is not implemented or validated. Filesystem-filter and recall guarantees remain unresolved, and the guards stay in place. [Entry](../docs/implementations/2026-12-13-directory-boundary-design.md).
 
 **2026-12-13 folder and backfill assessment:** Main guards the intended routes; the preserved folder worktree is not safe to enable as-is. The owner chose the existing selected recognition policy as the starting point for backfill, leaving uncertain faces unresolved; safe application still needs design and validation. The [remediation plan](../docs/plans/FOLDER_BACKFILL_REMEDIATION.md) records path-boundary and contract prerequisites. [Assessment](../docs/implementations/2026-12-13-folder-backfill-assessment.md).
