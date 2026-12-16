@@ -792,6 +792,12 @@ Repeating the same face search must not grow memory.
 > bearer token already grants import of any file) except a network path; the body is size-checked as it
 > arrives and the answer is built in the same read transaction that validated the candidates.
 
+> **Decision 2026-12-15:** The owner confirmed that the approved-share policy in section 5.10
+> supersedes the network-path exclusion above. Default deny remains, and approved network reads
+> must have bounded, isolated acquisition and I/O before they are enabled, as required by the
+> owner's locked decision on issue 174. This is the intended contract; approved-share reads are
+> not yet implemented on main.
+
 > **Decision 2026-10-15 (owner; issue 188):** face search also accepts an AVIF, under the same size and
 > pixel limits as import, so the accepted query formats are JPEG, PNG, BMP, WebP and AVIF (PDF still is not).
 > Decoded by Pillow's built-in AVIF support (no new dependency); see the import note of the same date.

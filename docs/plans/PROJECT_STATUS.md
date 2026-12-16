@@ -4,6 +4,10 @@
 No blocked reviewer action has been retried.
 See [record](../implementations/2026-12-16-owner-review-guidance.md).
 
+_Policy update: 2026-12-15._
+
+**Approved network roots:** The approvals store exists, but face-search network reads remain disabled. The owner confirmed approved-share access only with default deny and bounded, isolated I/O; PR #293 conflicts with main and lacks that isolation. [Plan](NETWORK_ROOTS_PLAN.md), [investigation](../implementations/2026-12-15-network-roots-investigation.md).
+
 **FFmpeg repair marker:** An inspection found a marker consistent with the PR #318 test incident; current marker state and safe attribution are unverified, and the investigation made no reset. [Details](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md); [reset decision](FFMPEG_RUNTIME_SAFETY.md).
 
 **Camera preview profiling:** A synthetic scratch benchmark measures part of the backend preview path; installed-app behavior and the cause of reported lag remain unverified. [Details](../implementations/2026-12-13-camera-preview-profile.md).
