@@ -1,8 +1,8 @@
 # Agent context
 
-**2026-12-16 owner review decision (pending merge):** The owner requested a documented owner
-review alternative to independent review. The proposed rule requires the owner's actual verdict
-on a named head and does not override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review-guidance.md).
+**2026-12-16 owner review decision:** The owner requested a documented owner review alternative to
+independent review. The rule requires the owner's actual verdict on a named head and does not
+override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review-guidance.md).
 
 **2026-12-13 directory boundary investigation:** The folder remediation plan outlines a candidate Windows handle-based enumeration approach and test obligations. A record decoder is isolated from all routes; the directory boundary is not implemented or validated. Filesystem-filter and recall guarantees remain unresolved, and the guards stay in place. [Entry](../docs/implementations/2026-12-13-directory-boundary-design.md).
 
