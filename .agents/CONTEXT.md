@@ -1,5 +1,9 @@
 # Agent context
 
+**2026-12-16 directory enumeration:** The owner requested that the experimental iterator remain
+unwired. Its docstring now clarifies the caller's obligations when handling partial results and
+opening children; no production boundary or guarded workflow has been enabled. [Details](../docs/implementations/2026-12-14-directory-handle-enumeration.md).
+
 **2026-12-16 owner review decision:** The owner requested a documented owner review alternative to
 independent review. The rule requires the owner's actual verdict on a named head and does not
 override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review-guidance.md).

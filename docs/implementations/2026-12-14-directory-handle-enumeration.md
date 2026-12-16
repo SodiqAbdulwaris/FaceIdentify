@@ -13,6 +13,10 @@ Added an experimental Windows iterator that calls `GetFileInformationByHandleEx`
 
 The iterator does not establish that a handle is local, prevent filters contacting remote services, provide a snapshot, open children or publish output. It may yield names before a later error; a caller that requires a complete listing must discard partial results on failure. No guard, product behavior or specification changed. These unresolved boundaries must be addressed before the feature can be enabled.
 
+On 2026-12-16 the owner requested that the iterator remain unwired and its docstring clarify
+caller responsibilities for exclusive use, partial results, handle validation and safe child opens.
+This changes documentation only; it does not add a production caller or supply those guarantees.
+
 ## Verification
 
 Synthetic temporary files exercise multiple native buffers, restart on a retained handle, invalid-handle errors, handle retention and unsupported-platform refusal. `uv run coverage run --source=backend.infrastructure.storage.directory_enumeration -m pytest -q tests/unit/test_directory_enumeration.py tests/unit/test_directory_records.py tests/contracts/test_workflow_safety_guard.py` passed 19 tests; the new module had 100% statement and branch coverage. Focused Ruff lint and format checks and `uv run mypy` passed. An initial lint run flagged an overly broad exception assertion; it was corrected. No real user data was used.
