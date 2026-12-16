@@ -1,6 +1,7 @@
 # Why a review can be blocked by policy
 
-This lesson explains a real development-workflow problem as recorded on 2026-12-13. It does not
+This lesson explains a real development-workflow problem recorded on 2026-12-13 and subsequent
+decisions through 2026-12-16. It does not
 claim the problem is fixed. You need no programming experience to read it. Its examples use invented
 changes and names; they do not require photographs, models, a real library, or running a command.
 
@@ -8,6 +9,9 @@ changes and names; they do not require photographs, models, a real library, or r
 its commands were rejected. Passing automated checks does not replace that review. The rejection
 message did not identify the rule or establish its cause. Keep the affected pull request in draft
 until the required review and checks are actually satisfied.
+
+> **Decision 2026-12-16:** The owner may satisfy the project review gate by personally reviewing
+> the PR under the current branch rules; this does not change the result of the failed attempt.
 
 ## 1. What FaceIdentify is
 
@@ -47,6 +51,10 @@ task -> branch and commits -> draft PR -> independent review + automated checks
      -> address findings -> verify current results -> ready/merge when permitted
 ```
 
+> **Decision 2026-12-16:** The owner may instead personally review an agent-authored PR under the
+> [branch and review rules](../../../../.agents/rules/branches.md). This is owner review, not
+> independent review; automated checks and a verdict tied to the reviewed head remain required.
+
 **Continuous integration (CI)** runs automated checks, such as tests and code checks, against a
 particular revision. A green check means that check passed for the revision it tested; it does not
 prove the whole product is correct. If a new commit changes the head, an earlier green result does
@@ -63,6 +71,11 @@ checked rather than sandbox-enforced. Independence also requires a fresh context
 does not prove either. See the current [branch and review rules](../../../../.agents/rules/branches.md) and
 [agent handoff](../../AGENT_HANDOFF.md). A reviewer that could not inspect the change did not
 complete a review, even if it produced an error message or an advisory opinion.
+
+> **Decision 2026-12-16:** The owner's own review is an alternative to the formerly mandatory
+> independent review. The owner inspects the actual changes and checks and records a verdict and
+> head; an agent may explain but cannot claim an agent verdict is the owner's. Independent
+> read-only review remains an option. The project rule does not override platform policy.
 
 ## 3. Permission, sandbox and policy
 
@@ -108,6 +121,13 @@ records do not establish that an automatic review was initiated. A previous unre
 probe does not show this denial has been lifted. Preserve diagnostic records privately and share
 only a carefully redacted summary through an authorized support channel.
 
+On 2026-12-16 OpenAI Support closed the case without establishing the rule or layer that rejected
+the commands, the failed reviewer's Windows sandbox implementation, or whether an automatic
+approval review ran. Support said the earlier package-identity failure and later policy denial
+were not shown to have the same cause, and did not confirm a connection to an upstream issue or
+a fix. The owner had no authorized teammate available and chose the owner-review alternative;
+that decision does not fix the Codex failure or authorize a denied read by another route.
+
 For orientation, [PR #322](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/322) concerned
 reporting the runtime device and fallback. On 2026-12-14 it was still a draft; the displayed checks
 were green, while the blocked attempt had not provided the required independent review. PRs, heads,
@@ -146,6 +166,11 @@ trying to get around a denial. A setting described in an issue may also change w
    changed base, new review finding or changed server rule can change what remains to be done.
    Merge only with the required authorization and gates satisfied.
 
+> **Decision 2026-12-16:** Step 4's independent-only gate is superseded by the owner's review
+> alternative under the current [rules](../../../../.agents/rules/branches.md). The owner must
+> inspect the changes and checks and give an explicit verdict on the reviewed head. Neither an
+> agent's advisory report nor an empty or failed review is an owner verdict.
+
 Possible outcomes: an administrator may identify a configuration problem and provide an approved
 correction; identify an intended restriction and offer an approved reviewer; request a redacted
 reproduction; or be unable to establish a cause. None of these is a verified fix for the recorded
@@ -156,6 +181,10 @@ case. The safe response to the last outcome is to leave the review gate open, no
 **Example A — green checks, missing review.** A draft PR changes an imaginary button label. All
 checks for commit `abc123` pass. The reviewer is denied access to the diff. Is it ready? **No.**
 The checks passed, but the independent review did not happen.
+
+> **Decision 2026-12-16:** The example is not ready without a qualifying review, but a genuine
+> owner review of that head may now satisfy the project's review gate even if independent review
+> did not happen. It does not authorize repeating the denied read by another route.
 
 **Example B — new head.** An independent reviewer reads `abc123` and asks for a correction. The
 author creates `def456`. Is the old green CI result sufficient for `def456`? **No.** Check the
