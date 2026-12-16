@@ -44,7 +44,10 @@ Never trust a summary over the repository. In this order:
   (`This branch can't be rebased`). To update a branch: `git rebase origin/main` (in a disposable
   worktree if the main checkout is busy), then
   `git push --force-with-lease=<branch>:<old sha>`. Never `git merge main` into a branch.
-- **Every PR gets an independent read-only review** (`.agents/rules/branches.md`). The author is
+- **Every agent-authored PR gets independent read-only review or the owner's own review**
+  (`.agents/rules/branches.md`). Owner review is not independent; record the owner's verdict and
+  reviewed head. An agent cannot submit its own review as the owner's.
+  When using independent review, the author is
   never its only reviewer. When **Codex wrote the change**, the reviewer must be a fresh context that
   did not write it: a separate `codex exec -s read-only` run in a disposable worktree with only the
   review prompt counts (it starts with no memory of the authoring conversation); a Claude Code

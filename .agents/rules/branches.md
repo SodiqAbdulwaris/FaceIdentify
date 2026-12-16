@@ -34,8 +34,19 @@
 
 ## Review: every PR an agent opens, before it is reported ready
 
-When an agent opens a PR, it gets an **independent review**. The authoring agent must never be
-its only reviewer. PRs opened by humans may use the same process but are not required to.
+When an agent opens a PR, it gets either an **independent review** or the owner's own review
+under the procedure below. The authoring agent must never be its only reviewer. PRs opened by
+humans may use the same process but are not required to.
+
+> **Decision 2026-12-16:** The owner may personally review an agent-authored PR as an alternative
+> to independent review. This does not make the review independent or override platform policy.
+
+**Owner review.** The owner inspects the PR's actual changes and relevant checks, then explicitly
+records their verdict and the reviewed head commit in GitHub or in a message. An agent may prepare
+a guide and answer questions, but an agent's verdict is not the owner's review. Address findings
+and repeat the owner's review for materially changed code. Confirm all required checks pass for
+the current head before an authorized merge. Preserve the independent-review option below.
+Do not retry denied actions through a different command, tool, or agent.
 
 **Isolation.** Run the reviewer in a disposable worktree, never in the author's checkout, and
 only through a tested read-only invocation. "Only read" is then enforced rather than requested.
