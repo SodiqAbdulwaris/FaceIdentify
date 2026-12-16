@@ -9,6 +9,5 @@ OpenAI Support advised against retrying the denied reads. The available logs do 
 denying rule, sandbox implementation or a connection between the package-identity failure and
 the later policy blocks. Support closed its case without confirming a fix.
 
-Verification: documentation consistency and whitespace checks are required for this change.
-The rule change is proposed until reviewed, its checks pass and it is merged. The separate
-owner's review of each pull request and installed-app checks remain outstanding.
+Verification: documentation consistency and whitespace checks were run. The separate owner's
+review of each pull request and installed-app checks remain outstanding.

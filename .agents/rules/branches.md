@@ -48,7 +48,7 @@ and repeat the owner's review for materially changed code. Confirm all required 
 the current head before an authorized merge. Preserve the independent-review option below.
 Do not retry denied actions through a different command, tool, or agent.
 
-**Isolation.** Run the reviewer in a disposable worktree, never in the author's checkout, and
+**Independent-review isolation.** Run the reviewer in a disposable worktree, never in the author's checkout, and
 only through a tested read-only invocation. "Only read" is then enforced rather than requested.
 All scratch files live in one temporary directory:
 
