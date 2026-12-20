@@ -22,3 +22,13 @@ The historical implementation entry and the issue row in the status page point t
   inspected; the prior configuration-only audit must be followed by an actual installer inspection
   before release.
 - Documentation only; no application behaviour or specification changed.
+
+## Recheck 2026-12-20
+
+- Re-read the official CelebA Agreement and Citation and the LFW technical report. The published
+  CelebA restrictions and the distinction between the supplied citation and the project's citation
+  requirement remain as recorded. Neither source clears individual image rights for this use.
+- The web tool could not access the live LFW page or its archived snapshot. The earlier archived
+  reading remains historical; LFW permissions remain unverified and #183 remains an M8 release blocker.
+- Updated section 10.3 of the evidence record. No dataset or private material was accessed, and no
+  release artifact was inspected. The installer inspection and rights questions remain open.
