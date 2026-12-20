@@ -16,9 +16,14 @@ Ruff 0.16.8 also found import order and compound-assertion lint issues; those we
 repository Ruff format and lint checks then passed locally using the pinned version. See the PR's
 current-head checks for the CI rerun and mypy result.
 
+An additional local control used 7-Zip 26.04 to create a password-protected ZIP containing only
+generated text in a new temporary directory. Python's ZIP reader reported the encryption flag and
+the prototype returned inconclusive. This was a manual, single-format control, not an automated test
+of all encryption methods. The generated temporary files were retained.
+
 The prototype only follows names ending in `.zip`, checks a generated name rather than content,
 and trusts ZIP metadata for its byte budget. It has no isolation, timeout, robust decompression-bomb
-protection, real encrypted archive test, NSIS or PyInstaller reader, or renamed-container detection.
+protection, automated real encrypted archive test, NSIS or PyInstaller reader, or renamed-container detection.
 Do not use it on a release artifact or untrusted input. It demonstrates a small control pattern,
 not complete payload coverage or absence of dataset material. Tool selection and controls for the
 actual formats remain open, as do LFW permission and CelebA image rights. No dataset, private data,
