@@ -1,5 +1,7 @@
 # Agent context
 
+**2026-12-20 network-read boundary design:** A candidate killable helper and synthetic validation plan cover acquisition, reading, IPC and cleanup; neither the boundary nor real SMB behavior has been verified. Face-search network access remains denied. [Details](../docs/implementations/2026-12-20-network-read-boundary-design.md).
+
 **2026-12-16 owner review decision:** The owner requested a documented owner review alternative to
 independent review. The rule requires the owner's actual verdict on a named head and does not
 override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review-guidance.md).

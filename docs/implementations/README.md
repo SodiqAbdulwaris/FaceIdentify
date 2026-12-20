@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-20: Network read boundary design](2026-12-20-network-read-boundary-design.md)
+
 - [2026-12-16: Owner review guidance](2026-12-16-owner-review-guidance.md)
 
 - [2026-12-13: Runtime device visibility](2026-12-13-runtime-device-visibility.md)

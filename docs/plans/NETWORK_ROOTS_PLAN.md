@@ -34,3 +34,10 @@ behavior remains a separate unverified acceptance condition.
 > not carry its owner's network approvals with it; the recognition policy file is the precedent.
 
 **Serves:** issue #174's acceptance tests (listed in the issue); TST-056.
+
+## Candidate isolation boundary
+
+The [bounded-read design](../implementations/2026-12-20-network-read-boundary-design.md)
+describes a synthetic validation plan and its limits. It does not enable network access or prove
+Windows SMB behavior. Implementing the boundary and satisfying the issue's acceptance tests remain
+open.
