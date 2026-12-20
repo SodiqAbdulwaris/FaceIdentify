@@ -1,7 +1,7 @@
 """Exercise an in-memory ZIP inventory with generated data, not release artifacts."""
 
 from io import BytesIO
-from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 
 def archive(entries: dict[str, bytes]) -> bytes:
@@ -50,16 +50,17 @@ def main() -> None:
     positive = archive({canary: b"synthetic canary", "nested.zip": nested})
     negative = archive({"app/readme.txt": b"synthetic benign"})
     paths, status = inventory(positive, max_depth=2, max_bytes=100_000)
-    assert status == "complete" and canary in paths and "nested.zip!" + canary in paths
+    assert status == "complete"
+    assert canary in paths
+    assert "nested.zip!" + canary in paths
     print("positive: root and nested canaries found")
     paths, status = inventory(negative, max_depth=2, max_bytes=100_000)
-    assert status == "complete" and not any(canary in path for path in paths)
+    assert status == "complete"
+    assert not any(canary in path for path in paths)
     print("negative: canary absent")
     assert inventory(positive, max_depth=0, max_bytes=100_000)[1] == "inconclusive"
     assert inventory(positive, max_depth=2, max_bytes=1)[1] == "inconclusive"
-    assert (
-        inventory(positive, max_depth=2, max_bytes=100_000, max_entries=1)[1] == "inconclusive"
-    )
+    assert inventory(positive, max_depth=2, max_bytes=100_000, max_entries=1)[1] == "inconclusive"
     assert inventory(b"not a zip", max_depth=2, max_bytes=100_000)[1] == "inconclusive"
     assert (
         inventory(archive({"nested.zip": b"broken"}), max_depth=2, max_bytes=100_000)[1]
