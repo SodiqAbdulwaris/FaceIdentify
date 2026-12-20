@@ -26,6 +26,9 @@ evidence of the same cause. Examples are invented; raw logs and local diagnostic
 > retained with superseding decision notes. Support closed the case without identifying the
 > denying rule or confirming a fix; this decision does not change Codex platform policy.
 
+The rebase onto the merged setup and accessibility work retained both status entries and added
+decision notes beside the historical independent-only context and status statements.
+
 ## Verification
 
 Local Markdown links in the lesson, learning indexes and this entry resolved; `git diff --check`
