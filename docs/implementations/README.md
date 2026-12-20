@@ -2,6 +2,8 @@
 
 - [2026-12-20: Gate provenance report](2026-12-20-gate-provenance-report.md)
 
+- [2026-12-20: Verified duplicate digest regression](2026-12-20-verified-duplicate-digest-test.md)
+
 - [2026-12-21: Gate workflow subject selection](2026-12-21-gate-workflow-subject.md)
 
 - [2026-12-21: Independent review workflow](2026-12-21-review-workflow.md)

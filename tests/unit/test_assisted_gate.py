@@ -240,6 +240,61 @@ async def test_verified_manifest_requires_a_digest_before_preparing_the_library(
 
 
 @pytest.mark.parametrize("schema", [1, 2])
+@pytest.mark.parametrize("duplicate_path", ["a.jpg", "copy.jpg"])
+@pytest.mark.parametrize("invalid_digest", [None, "0" * 64])
+async def test_verified_duplicate_entries_are_checked_before_library_setup(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    schema: int,
+    duplicate_path: str,
+    invalid_digest: str | None,
+) -> None:
+    dataset = tmp_path / "dataset"
+    dataset.mkdir()
+    contents = b"synthetic photo"
+    (dataset / "a.jpg").write_bytes(contents)
+    (dataset / duplicate_path).write_bytes(contents)
+    duplicate: dict[str, object] = {"file": duplicate_path}
+    if invalid_digest is not None:
+        duplicate["sha256"] = invalid_digest
+    manifest = dataset / "verified.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "kind": "verified-manifest",
+                "schema_version": schema,
+                "people": {
+                    "A": [
+                        {"file": "a.jpg", "sha256": hashlib.sha256(contents).hexdigest()},
+                        duplicate,
+                    ]
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(assisted_recognition_gate, "DATASETS_ROOT", tmp_path.resolve())
+    workdir = tmp_path / "work"
+    report = tmp_path / "report.json"
+    args = argparse.Namespace(
+        dataset=dataset,
+        workdir=workdir,
+        report=report,
+        manifest=manifest,
+        local_state_root=tmp_path / "models",
+    )
+
+    message = (
+        "has no verified digest" if invalid_digest is None else "changed after it was verified"
+    )
+    with pytest.raises(SystemExit, match=message):
+        await assisted_recognition_gate.main_async(args)
+
+    assert not workdir.exists()
+    assert not report.exists()
+
+
+@pytest.mark.parametrize("schema", [1, 2])
 async def test_verified_manifest_rejects_missing_photo_before_preparing_the_library(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, schema: int
 ) -> None:
