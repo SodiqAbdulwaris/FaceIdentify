@@ -1,5 +1,42 @@
 # M8 plan: packaging and release for personal use
 
+## Candidate artifact inspection plan (issue #183; 2026-12-20)
+
+**Status: proposed, not run.** Goal: inspect the exact release candidate for unexpected payloads
+and document the limits of that inspection. This does not resolve LFW permissions, CelebA image
+rights, model licences, or other release gates. No private images, datasets, models, databases,
+indexes or results are needed for the method-development phase.
+
+1. In an isolated disposable workspace use generated, non-face synthetic files only. Build small
+   representative fixture archives containing known benign files, a uniquely named synthetic
+   prohibited-path canary and a nested archive canary; also make a clean negative fixture. Record
+   their expected inventories. Do not put canaries in a release candidate.
+2. Validate the inspection procedure on both fixtures: list paths and sizes, check the canaries are
+   found at every claimed nesting level, and ensure the clean fixture does not report them. Treat
+   unreadable, encrypted, unsupported or truncated content, extraction failure, traversal limits,
+   and nonzero tool exit as **inconclusive**, not a pass. Bound depth, expanded bytes and file count;
+   choose and record those limits before running. Never execute extracted content.
+3. For a separately authorized release-candidate inspection, identify the exact build revision,
+   installer filename, SHA-256 and inspection-tool versions. Inventory the complete NSIS payload in
+   a fresh isolated directory, preserving paths; inspect nested containers and the frozen backend's
+   embedded content with tools shown by the synthetic controls to cover those formats. Compare the
+   inventory against the expected bundle, notices and forbidden locations, and investigate unknowns.
+   Record tool coverage and every container that could not be enumerated. Do not inspect a live library
+   or retrieve restricted assets for comparisons. If candidate contents cannot be safely scoped to
+   the authorization, stop and report that boundary.
+4. Record counts, tool outcomes, exceptions, candidate digest and reviewer verdict without publishing
+   private paths or content. Passing means only that this defined procedure found no prohibited assets
+   within its demonstrated coverage; filenames and extensions alone cannot identify renamed, cropped,
+   transformed or embedded dataset content. A clean inventory is not proof of rights clearance or
+   complete absence. Repeat for every changed release artifact and keep #183 open until its separate
+   permissions and release requirements are resolved.
+
+The existing installer workflow uses 7-Zip to extract only `faceidentify.exe` for an upgrade comparison;
+that check is not a complete payload inventory. The build assembles a PyInstaller onedir backend,
+generated notices and FFmpeg through `packaging/build_installer.py`; configuration review alone does
+not inspect the produced installer. Tool selection and complete nested-format coverage remain to be
+validated on synthetic fixtures before treating this plan as executable release evidence.
+
 **Status:** drafted 2026-11-10 by the agent under the owner's delegation (2026-11-09: "i'll leave the rest of
 the decisions entirely to you"; scope "Everything through M8"). Every decision in section 8 is a **delegated
 decision**: the owner may reverse any of them. Steps 1 to 8 are built and have evidence (section 1b lists what each did and did not verify). **Scope:** tracker milestone M8 (TST-078
