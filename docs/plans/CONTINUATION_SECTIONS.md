@@ -46,3 +46,26 @@ unfinished work has been verified.
 At the end of section 1, report verified outcomes and remaining risks and let the owner decide
 whether to hand off. Keep photos, biometric data, databases, indexes, weights and private results
 local, and never remove a worktree with uncommitted changes.
+
+> **Decision 2026-12-20:** For #176, the owner's [locked 2026-10-14 decision](https://github.com/SodiqAbdulwaris/FaceIdentify/issues/176#issuecomment-6164932125)
+> selects all-page rendering plus embedded-image extraction. The owner confirmed this is authoritative
+> for reconciliation on 2026-12-20. PDF search remains unimplemented; detailed contracts and limits,
+> implementation and verification remain open.
+
+### PDF query decision brief (#176)
+
+Scope: a future transient local PDF query; no implementation or spec change in this evidence work.
+The historical alternatives are first page only (less work, misses later pages), all rendered pages
+(covers visible page content, but may lose embedded-image resolution), and embedded images only
+(may miss scanned, vector or composited content). The selected combination improves coverage and
+can use higher-resolution embedded images, at the cost of parser isolation, work bounds and difficult
+occurrence reconciliation. Respect the locked selection rather than reopening it.
+
+Before implementation: specify and approve the detailed API/schema and resource limits; isolate and
+bound parsing and rendering; design cancellation, partial failures and worker scheduling; and resolve
+applicable dependency licensing. Preserve document → page → face occurrence → candidate provenance;
+do not merge occurrences solely on identity similarity, and retain uncertain correspondence. Queries
+must not create persistent identity memory. Network reads remain default-denied until the bounded
+approved-share boundary in #174 is implemented. Completion requires the decision's acceptance tests,
+including placement, reuse, failure, cancellation and transient-memory checks. The current API spec
+still describes the implemented image-only contract.

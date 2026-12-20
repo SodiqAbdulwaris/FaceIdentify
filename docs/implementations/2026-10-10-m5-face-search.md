@@ -72,6 +72,8 @@ face; people are shown as "Possible people" with their similarity.
   by hand).
 - **R5 (label-review utility) stays pending** until the dataset and review requirements are agreed.
 
+> **Decision 2026-12-20:** The owner confirmed the [locked #176 decision](https://github.com/SodiqAbdulwaris/FaceIdentify/issues/176#issuecomment-6164932125) selecting all pages plus embedded-image extraction. The earlier statement that page selection still needs a decision is superseded; detailed contracts and implementation remain open.
+
 ## For the owner (not blocking)
 
 - Nothing blocks. PDF queries and the native file picker are decided above.
