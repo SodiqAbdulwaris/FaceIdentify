@@ -10,6 +10,8 @@
 
 - [2026-12-21: Independent review workflow](2026-12-21-review-workflow.md)
 
+- [2026-12-20: Release artifact inspection plan](2026-12-20-artifact-inspection-plan.md)
+
 - [2026-12-20: Network read boundary design](2026-12-20-network-read-boundary-design.md)
 
 - [2026-12-16: Owner review guidance](2026-12-16-owner-review-guidance.md)
