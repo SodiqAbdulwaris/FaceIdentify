@@ -12,7 +12,7 @@ must satisfy the [recorded conditions](../research/licensing-and-commercializati
 
 _Policy update: 2026-12-15._
 
-**Approved network roots:** The approvals store exists, but face-search network reads remain disabled. The owner confirmed approved-share access only with default deny and bounded, isolated I/O; PR #293 conflicts with main and lacks that isolation. [Plan](NETWORK_ROOTS_PLAN.md), [investigation](../implementations/2026-12-15-network-roots-investigation.md).
+**Approved network roots:** The approvals store exists, but face-search network reads remain disabled. A test-only synthetic controller explores the isolation boundary; it does not implement or validate real network reads. PR #293 conflicts with main and lacks the required isolation. [Plan](NETWORK_ROOTS_PLAN.md), [experiment](../implementations/2026-12-20-synthetic-network-read-experiment.md).
 
 **Label review:** The assisted gate requires a photograph digest in verified manifests; human review
 and evaluation on the confirmed multi-face set remain open. [Details](../implementations/2026-12-13-verified-gate-digests.md).
