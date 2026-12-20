@@ -9,6 +9,7 @@ override Codex policy. [Details](../docs/implementations/2026-12-16-owner-review
 **2026-12-15 split selection:** Appearance checkboxes have source and list-position accessible names; synthetic keyboard and request checks pass. Screen-reader, installed-app and wider Review checks remain open. [Entry](../docs/implementations/2026-12-15-split-selection-accessible-labels.md).
 
 **2026-12-14 review policy learning guide:** [Guide](../docs/guides/learning/06-evaluation-and-operations/08-policy-blocked-review.md) explains the recorded failed review and safe next steps. The policy denial's cause and an approved route remain unverified; failed or advisory output does not satisfy independent review. [Entry](../docs/implementations/2026-12-14-review-policy-learning-guide.md).
+> **Decision 2026-12-16:** The owner may personally review an agent-authored PR as an alternative to independent review under [the branch rules](rules/branches.md). The denial's cause and a fix remain unverified.
 
 > **Decision 2026-12-16:** The owner may personally review agent-authored PRs as an alternative to
 > independent review, under [branch rules](rules/branches.md); the Codex policy decision and failure
