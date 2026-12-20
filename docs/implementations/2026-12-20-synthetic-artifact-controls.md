@@ -21,6 +21,13 @@ generated text in a new temporary directory. Python's ZIP reader reported the en
 the prototype returned inconclusive. This was a manual, single-format control, not an automated test
 of all encryption methods. The generated temporary files were retained.
 
+In a separate generated ZIP control, 7-Zip 26.04 `l -slt` listed `inner.zip` in the outer archive
+but did not list the inner canary. Listing the separately written inner ZIP did show the canary.
+This demonstrates that this outer listing alone does not inventory nested ZIP contents; it says
+nothing about NSIS or PyInstaller coverage. The synthetic files were retained. An attempt to resolve
+PyInstaller 6.22.3 with `uvx --offline` failed because its registry package was unavailable to the
+offline resolver; no PyInstaller fixture was built or inspected.
+
 The prototype only follows names ending in `.zip`, checks a generated name rather than content,
 and trusts ZIP metadata for its byte budget. It has no isolation, timeout, robust decompression-bomb
 protection, automated real encrypted archive test, NSIS or PyInstaller reader, or renamed-container detection.
