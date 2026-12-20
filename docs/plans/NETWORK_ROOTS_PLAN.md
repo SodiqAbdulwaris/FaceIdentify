@@ -41,3 +41,7 @@ The [bounded-read design](../implementations/2026-12-20-network-read-boundary-de
 describes a synthetic validation plan and its limits. It does not enable network access or prove
 Windows SMB behavior. Implementing the boundary and satisfying the issue's acceptance tests remain
 open.
+
+An unwired test-only experiment explores a generated-data child and controller; see the
+[experiment](../implementations/2026-12-20-synthetic-network-read-experiment.md). Its choices are
+not production contracts and step C remains unbuilt.
