@@ -40,6 +40,29 @@ def test_pair_evaluation_splits_people_and_photos_and_reports_errors() -> None:
     assert "not a probability" in str(result["score"])
 
 
+def test_pair_evaluation_reports_nonzero_error_rates_in_both_splits() -> None:
+    faces = [
+        face(identity, f"{identity}-{photo}", vector)
+        for identity in ("a", "b", "c", "d")
+        for photo, vector in ((1, [1.0, 0.0]), (2, [0.0, 1.0]))
+    ]
+
+    result = evaluate_pairs(faces, 0.8)
+
+    assert result["status"] == "diagnostic"
+    assert result["eligible_for_policy_promotion"] is False
+    splits = result["splits"]
+    assert isinstance(splits, dict)
+    for name in ("selection", "holdout"):
+        assert splits[name]["identities"] == 2
+        assert splits[name]["same_person_pairs"] == 2
+        assert splits[name]["different_person_pairs"] == 4
+        assert splits[name]["missed_matches"] == 2
+        assert splits[name]["false_matches"] == 2
+        assert splits[name]["false_nonmatch_rate"] == 1.0
+        assert splits[name]["false_match_rate"] == 0.5
+
+
 def test_shared_photos_are_never_split_and_may_make_evaluation_impossible() -> None:
     faces = [
         face("a", "group", [1, 0]),
