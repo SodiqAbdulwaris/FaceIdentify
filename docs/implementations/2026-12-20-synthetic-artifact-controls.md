@@ -1,0 +1,20 @@
+# Synthetic artifact controls
+
+- **Date:** 2026-12-20
+- **Issue:** #183; release blocker remains open
+- **Status:** limited ZIP experiment, not a release inspection
+
+`python scripts/synthetic_artifact_controls.py` creates all fixtures in memory. A ZIP containing
+generated root and nested path canaries produced both paths; a clean ZIP produced neither. The
+depth, declared uncompressed byte and entry limits, an altered encrypted flag, malformed root and
+malformed nested ZIP each returned inconclusive. The altered flag is a synthetic metadata control,
+not a test using a real encrypted archive. Python 3.14 ran the script and `py_compile` successfully.
+Ruff was unavailable in this worktree; it was not run.
+
+The prototype only follows names ending in `.zip`, checks a generated name rather than content,
+and trusts ZIP metadata for its byte budget. It has no isolation, timeout, robust decompression-bomb
+protection, real encrypted archive test, NSIS or PyInstaller reader, or renamed-container detection.
+Do not use it on a release artifact or untrusted input. It demonstrates a small control pattern,
+not complete payload coverage or absence of dataset material. Tool selection and controls for the
+actual formats remain open, as do LFW permission and CelebA image rights. No dataset, private data,
+installer, model, database or index was accessed. No product or security policy changed.
