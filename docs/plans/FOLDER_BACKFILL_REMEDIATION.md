@@ -42,6 +42,8 @@ A synthetic [characterization](../implementations/2026-12-14-backfill-correction
 
 [Synthetic retained-directory mutation](../implementations/2026-12-20-retained-directory-reparse-mutation.md) showed an empty NTFS directory becoming a junction after inspection while its handle was held. An explicit reinspection rejected it and a later relative open failed in that fixture; this is not a guarantee for other environments or a completed traversal boundary.
 
+[Filter and recall evidence](../implementations/2026-12-20-local-directory-filter-evidence.md) records why the present checks and a one-time filter inventory do not by themselves establish locality for subsequent operations. It proposes synthetic mutation tests and an explicit supported-environment model; neither has been completed.
+
 On 2026-12-14 an [isolated experimental iterator](../implementations/2026-12-14-directory-handle-enumeration.md) was added for enumeration on a caller-owned handle. It does not validate the handle, safely open children or establish filter guarantees; the directory boundary and guarded workflows remain incomplete.
 
 - Candidate enumeration is `GetFileInformationByHandleEx` with `FileIdBothDirectoryRestartInfo` followed by `FileIdBothDirectoryInfo`, on the retained verified directory handle. Microsoft documents enumeration continuation on that handle and an eight-byte alignment requirement for the variable-length records: [information classes](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ne-minwinbase-file_info_by_handle_class), [record layout](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_both_dir_info). This is a candidate, not a validated implementation.
