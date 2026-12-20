@@ -35,7 +35,15 @@ format --check .`, `uv run ruff check .` and `uv run mypy`.
 `uv run mypy --platform linux` also passed. The full `uv run pytest -q` failed: 76 failed,
 30 errors, 4102 passed and 4 deselected in 997.82 seconds. The displayed output included pinned
 FFmpeg unavailable during media-test setup; the report was truncated, so the causes of all
-failures are not established. The full gate is not green.
+failures are not established from the original truncated report.
+
+Follow-up: the 106 cached failed/error test cases were all camera or video tests. The pinned
+FFmpeg was installed using the repository's verified installer into a newly created temporary state,
+selected with `FACEIDENTIFY_TEST_FFMPEG_STATE`; `uv run pytest --lf -q --tb=short` then passed all
+106 cases in 126.36 seconds. This rerun does not reconstruct the truncated original tracebacks or
+prove their individual causes. The subsequent full `uv run pytest -q --tb=short`, with the same
+isolated fixture, passed: 4208 passed and 4 deselected in 939.58 seconds. Both rerun logs were
+captured in the temporary test state; this is not a packaged-app or network-share validation.
 
 ## Open work and limitations
 
