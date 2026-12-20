@@ -25,6 +25,10 @@ def test_unsupported_platform_refuses_access(monkeypatch: pytest.MonkeyPatch) ->
         module["open_local_file"](Path("fixture"))
     with pytest.raises(ValueError, match="not supported"):
         module["ensure_absent"](0, ())
+    with pytest.raises(ValueError, match="not supported"):
+        module["open_local_directory"](Path("fixture"))
+    with pytest.raises(ValueError, match="not supported"):
+        module["open_child_directory"](0, "fixture")
 
 
 def test_native_reader_refuses_unreadable_attributes_and_non_disk_handle(

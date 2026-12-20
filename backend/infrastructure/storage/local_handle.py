@@ -25,6 +25,17 @@ class UnsafeLocalFileError(ValueError):
     """A path cannot be proven to name a plain local file."""
 
 
+def _directory_component(name: str) -> None:
+    if (
+        not name
+        or name in (".", "..")
+        or name[-1] in " ."
+        or any(ord(char) < 32 or char in "\\/" for char in name)
+        or is_device_component(name)
+    ):
+        raise UnsafeLocalFileError("A plain directory component is required.")
+
+
 if sys.platform == "win32":
     import ctypes
     import msvcrt
@@ -136,6 +147,53 @@ if sys.platform == "win32":
             raise UnsafeLocalFileError("Only disk files are supported.")
 
     @contextmanager
+    def open_local_directory(path: Path) -> Iterator[int]:
+        """Retain an experimental no-follow directory walk until the context exits.
+
+        This does not validate filesystem filters, recall or enumeration completeness.
+        Child contexts must finish before their parent context exits.
+        """
+        if (
+            _local_text(os.fspath(path)) is None
+            or not path.is_absolute()
+            or path.anchor.startswith("\\\\")
+        ):
+            raise UnsafeLocalFileError("An absolute local path is required.")
+        for part in path.parts[1:]:
+            _directory_component(part)
+        kind, device = classify_dos_device(_query_dos_device(path.drive))
+        if kind is not DosDevice.LOCAL:
+            raise UnsafeLocalFileError("A direct local volume is required.")
+        held: list[int] = []
+        try:
+            parent = _open(None, device + "\\", exclusive_write=False)
+            held.append(parent)
+            _plain(parent, directory=True)
+            for part in path.parts[1:]:
+                parent = _open(parent, part, exclusive_write=False)
+                held.append(parent)
+                _plain(parent, directory=True)
+            yield parent
+        finally:
+            for handle in reversed(held):
+                _close(handle)
+
+    @contextmanager
+    def open_child_directory(parent: int, name: str) -> Iterator[int]:
+        """Open one untrusted name relative to a live verified retained directory handle.
+
+        The caller must keep the parent context open until this context exits. An arbitrary
+        integer handle does not establish locality or the caller's ownership of the parent.
+        """
+        _directory_component(name)
+        child = _open(parent, name, exclusive_write=False)
+        try:
+            _plain(child, directory=True)
+            yield child
+        finally:
+            _close(child)
+
+    @contextmanager
     def open_local_file(path: Path) -> Iterator[tuple[BinaryIO, int]]:
         """Open a plain file and retain its parent handle; reject all links and nonlocal volumes."""
         text = _local_text(os.fspath(path))
@@ -191,6 +249,12 @@ if sys.platform == "win32":
             raise UnsafeLocalFileError("The database has a WAL, shared-memory or journal sidecar.")
 
 else:
+
+    def open_local_directory(path: Path) -> AbstractContextManager[int]:
+        raise UnsafeLocalFileError("Local-only directory access is not supported on this platform.")
+
+    def open_child_directory(parent: int, name: str) -> AbstractContextManager[int]:
+        raise UnsafeLocalFileError("Local-only directory access is not supported on this platform.")
 
     def open_local_file(path: Path) -> AbstractContextManager[tuple[BinaryIO, int]]:
         raise UnsafeLocalFileError("Local-only file access is not supported on this platform.")
