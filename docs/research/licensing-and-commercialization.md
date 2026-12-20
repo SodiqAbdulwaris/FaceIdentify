@@ -352,6 +352,14 @@ its Citation section supplies the reference but does not explicitly state that c
 of the agreement. The page also says the images are not MMLAB's property; its stated research scope
 does not establish clearance from the individual rights holders for this project's particular use.
 
+**Recheck 2026-12-20:** The [official CelebA agreement and citation](https://mmlab.ie.cuhk.edu.hk/projects/CelebA.html)
+were accessible and remain consistent with the restrictions and citation distinction below. The
+[LFW technical report](https://people.cs.umass.edu/~elm/papers/lfw.pdf) was accessible and describes
+the benchmark's source photographs; it does not establish permission for this project's use. The
+live LFW page and the archived snapshot were inaccessible through the web tool on this recheck;
+the 2026-11-14 archived reading below is historical evidence, not a verification of current terms.
+Neither LFW permission nor CelebA individual image-rights clearance has been established.
+
 **Class A: directly verified** (read by this project at the official page, or at the Internet Archive's copy of the official page where the row says so)
 
 | Fact | Source and access date |
@@ -397,6 +405,7 @@ does not establish clearance from the individual rights holders for this project
 | 2026-11-14 | `.../lfw/resources.html` via the archive | HTTP 404 |
 | 2026-11-14 | maintainers' published statements (the page's DISCLAIMER, the report) | no licence statement; see Class A |
 | 2026-12-13 | live `http://vis-www.cs.umass.edu/lfw/` through the web tool | inaccessible; no live terms read |
+| 2026-12-20 | live LFW page and archived snapshot through the web tool | inaccessible; no current live terms or archived text reverified |
 
 **Citations required or requested**
 
