@@ -11,6 +11,11 @@ malformed nested ZIP each returned inconclusive. The altered flag is a synthetic
 not a test using a real encrypted archive. Python 3.14 ran the script and `py_compile` successfully.
 Ruff was unavailable in this worktree; it was not run.
 
+The initial CI static job failed at Ruff formatting on a wrapped assertion. After formatting it,
+Ruff 0.16.8 also found import order and compound-assertion lint issues; those were fixed. The full
+repository Ruff format and lint checks then passed locally using the pinned version. See the PR's
+current-head checks for the CI rerun and mypy result.
+
 The prototype only follows names ending in `.zip`, checks a generated name rather than content,
 and trusts ZIP metadata for its byte budget. It has no isolation, timeout, robust decompression-bomb
 protection, real encrypted archive test, NSIS or PyInstaller reader, or renamed-container detection.
