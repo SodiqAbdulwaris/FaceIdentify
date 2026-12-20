@@ -34,7 +34,12 @@ These checks do not authenticate annotations or bind later image reads to prefli
 Flags (from `--help`, verified 2026-10-12): `--dataset`, `--local-state-root`, `--workdir`, `--report` (required: dataset, local state root,
 report); `--manifest` (a verified manifest from `label_review.py export`), `--people`, `--unknown`, `--minimum-photographs`.
 
-The labels are still Commons categories unless you pass a **verified manifest** ([next lesson](04-label-review-tool.md)); the report says which.
+Labels come from the supplied manifest. A manifest may declare itself verified (including one
+exported by the [review tool](04-label-review-tool.md)), but the gate cannot authenticate its
+exporter or confirm that a human reviewed it. It checks the verified-manifest schema and listed
+photo digests during preflight; subsequent reads reopen the paths and may see changed bytes.
+Both partial and final reports state these limits. An ordinary manifest's provenance record is a
+supplied claim, not independently checked ground truth.
 
 **What the recorded runs say, and do not say.** On the unverified labels the first run scored Recall@1 0.739; the owner then verified a subset of labels by eye and a
 second run on that subset scored 1.000 on 18 queries, which suggests much of the earlier gap was label noise and group photographs rather than the model. The entry
