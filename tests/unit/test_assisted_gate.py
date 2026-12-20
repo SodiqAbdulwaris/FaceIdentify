@@ -3,7 +3,11 @@
 import argparse
 import hashlib
 import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -278,6 +282,99 @@ def test_verified_digest_is_required_only_for_verified_manifests(tmp_path: Path)
     assert person["selected"][photo.resolve()] == [0.1, 0.1, 0.5, 0.5]
     assert choose_people({"A": [{"file": "a.jpg"}]}, tmp_path, 1, 1)
     assert choose_people({"A": [{"file": "missing.jpg"}]}, tmp_path, 1, 1) == []
+
+
+@pytest.mark.parametrize("kind", ["declared_verified", "ordinary", "ordinary_with_provenance"])
+async def test_gate_reports_input_claims_without_asserting_review(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    dataset = tmp_path / "dataset"
+    dataset.mkdir()
+    photo = dataset / "a.jpg"
+    photo.write_bytes(b"synthetic photo")
+    entry = {"file": photo.name, "sha256": hashlib.sha256(photo.read_bytes()).hexdigest()}
+    people = {"A": [entry]}
+    manifest: dict[str, Any] = people
+    if kind == "declared_verified":
+        manifest = {"kind": "verified-manifest", "schema_version": 2, "people": people}
+    if kind == "ordinary_with_provenance":
+        (dataset / "PROVENANCE.json").write_text(
+            json.dumps({"schema_version": 1, "dataset": "example", "labels_by": "supplier"}),
+            encoding="utf-8",
+        )
+    manifest_path = dataset / "input.json"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    state = tmp_path / "state"
+    (state / "runtime" / "packages").mkdir(parents=True)
+    (state / "policies").mkdir()
+    report_path = tmp_path / "report.json"
+    args = argparse.Namespace(
+        dataset=dataset,
+        workdir=tmp_path / "work",
+        report=report_path,
+        manifest=manifest_path,
+        local_state_root=state,
+        hard_negatives=0,
+        people=1,
+        minimum_photographs=1,
+        unknown=0,
+        run_timeout=1,
+    )
+    monkeypatch.setattr(assisted_recognition_gate, "DATASETS_ROOT", tmp_path.resolve())
+
+    class Response:
+        def json(self) -> dict[str, object]:
+            return {}
+
+    class FakeGate:
+        client = AsyncMock()
+
+        async def counts(self) -> dict[str, int]:
+            return {}
+
+        async def get(self, path: str, **kwargs: object) -> dict[str, object]:
+            return {"results": {"people": ["A"]}}
+
+    fake = FakeGate()
+    fake.client.get.return_value = Response()
+
+    @asynccontextmanager
+    async def running(*args: object) -> AsyncIterator[FakeGate]:
+        yield fake
+
+    async def fake_enrol(
+        gate: object, people: object, log: dict[str, Any], timeout: object
+    ) -> dict[str, Any]:
+        log["enrolment"] = {"excluded_photographs": [], "people": {}, "planned": {}}
+        return {}
+
+    partial: list[dict[str, Any]] = []
+
+    async def fake_workflow(*args: object) -> dict[str, bool]:
+        partial.append(json.loads(report_path.read_text(encoding="utf-8")))
+        return {"synthetic": True}
+
+    monkeypatch.setattr(assisted_recognition_gate, "running", running)
+    monkeypatch.setattr(assisted_recognition_gate, "enrol", fake_enrol)
+    monkeypatch.setattr(assisted_recognition_gate, "run_queries", AsyncMock(return_value=[]))
+    monkeypatch.setattr(assisted_recognition_gate, "workflow", fake_workflow)
+
+    assert await assisted_recognition_gate.main_async(args) == 0
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert partial[0]["partial"] is True
+    assert partial[0]["what"] == report["what"]
+    assert partial[0]["label_caveat"] == report["label_caveat"]
+    caveat = report["label_caveat"]
+    if kind == "declared_verified":
+        assert "manifest declares verified labels" in report["what"]
+        assert "during preflight" in caveat
+        assert "did not independently establish human review or the exporter" in caveat
+        assert "Later reads may use changed photograph bytes" in caveat
+    elif kind == "ordinary_with_provenance":
+        assert "supplier (example)" in caveat
+        assert "claims were not independently verified" in caveat
+    else:
+        assert "source was not established" in caveat
 
 
 def person(name: str, enrol: int, query: int = 1) -> dict[str, object]:

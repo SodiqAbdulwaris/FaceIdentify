@@ -36,16 +36,16 @@ still possible: the pool's labels are its creators'). The selection queries run 
 before/after count check. Their results get their own open-set table: they are chosen to be hard,
 so it is a deliberately pessimistic read, not an estimate of the rate for random strangers.
 
-The identity labels are the Commons categories of the photographs, a human-curated label that is NOT
-verified: a mislabelled photograph can make the numbers look better or worse, with no direction. The
-report says so and records the configuration, environment, exclusions and the dataset manifest hash.
+Identity labels come from the supplied manifest. The gate does not independently establish their
+source or review: a mislabelled photograph can move the numbers either way. The report records
+these limits, configuration, environment, exclusions and the dataset manifest hash.
 Exclusions are listed by rule (`log.exclusions`, issue 182): each enrolment photograph that placed
 no face, each known person those losses left with too few enrolled faces, and each query not
 evaluated, with why (from the first query pass); a photograph with several faces and no dominant
 one is "not evaluated (ambiguous subject)", not a loss of the pipeline.
-A verified manifest of schema 2 (`label_review.py`, issue 181) may carry, per photograph, the face
-a reviewer selected: a normalised box on the upright picture. That photograph's subject is then the
-one detected face that corresponds to the box (`face_boxes.match_face`: intersection over union of
+A manifest entry may carry a selected face: a normalised box on the upright picture. The gate does
+not establish who selected it or whether it was exported by the review tool. That photograph's
+subject is then the one detected face that corresponds to the box (`face_boxes.match_face`: intersection over union of
 at least 0.5, and no other face that close), whatever its size; if no detected face corresponds,
 the photograph is left out as "annotation mismatch" and no other face is taken instead. A
 photograph without a selected face keeps the rule above.
@@ -106,8 +106,8 @@ EXCLUSION_RULES = {
         "than the rest"
     ),
     "annotation_mismatch": (
-        "not evaluated (annotation mismatch): the reviewer selected a face (label_review.py, issue "
-        "181) and the detector found no one face that corresponds to it (intersection over union "
+        "not evaluated (annotation mismatch): the manifest supplied a selected face and the "
+        "detector found no one face that corresponds to it (intersection over union "
         "of at least 0.5, `face_boxes.MATCH_IOU`); no other face is taken instead"
     ),
     "too_few_enrolled_faces": (
@@ -280,12 +280,37 @@ def load_provenance(path: Path) -> dict[str, Any] | None:
     return value
 
 
+def label_description(verified: bool, provenance: dict[str, Any] | None) -> dict[str, str]:
+    """Describe input claims separately from the checks the gate actually performs."""
+    if verified:
+        return {
+            "what": "TST-057A assisted recognition and the M5 real-world gate "
+            "(manifest declares verified labels)",
+            "label_caveat": (
+                "The input declares a verified manifest; the gate checked its schema and each "
+                "listed photograph's digest during preflight. It did not independently establish "
+                "human review or the exporter. Later reads may use changed photograph bytes."
+            ),
+        }
+    source = (
+        f"The supplied provenance record describes labels as {provenance['labels_by']} "
+        f"({provenance['dataset']}); its claims were not independently verified. "
+        if provenance
+        else "The manifest supplies labels; their source was not established. "
+    )
+    return {
+        "what": "TST-057A assisted recognition and the M5 real-world gate (labels unverified)",
+        "label_caveat": source + "Mislabelled photographs can move the numbers either way. "
+        "Not ground truth.",
+    }
+
+
 def subject(
     faces: list[dict[str, Any]], box: str, selected: list[float] | None = None
 ) -> dict[str, Any] | None:
     """The one face a photograph is about.
 
-    With a face the reviewer selected (`selected`, a normalised [x1, y1, x2, y2] box): the one
+    With a supplied face selection (`selected`, a normalised [x1, y1, x2, y2] box): the one
     detected face that corresponds to it by geometry (`face_boxes.match_face`: intersection over
     union of at least 0.5 and no other face that close), else None. Never another face: not the
     largest, not the only one. Without a selection: the only face, or one DOMINANCE times larger
@@ -972,13 +997,14 @@ async def main_async(args: argparse.Namespace) -> int:
     provenance_path = dataset / "PROVENANCE.json"  # (an imported ready-labelled dataset)
     provenance = load_provenance(provenance_path)
     verified = manifest.get("kind") == "verified-manifest"
-    if verified:  # a verified manifest from label_review.py: its schema is checked, its digests too
+    if verified:  # the manifest declares this kind; its schema and digests are checked
         if manifest.get("schema_version") not in (1, 2) or not isinstance(
             manifest.get("people"), dict
         ):
             raise SystemExit("the verified manifest is not schema 1 or 2")
         manifest = manifest["people"]
     everyone = choose_people(manifest, dataset, 10**6, 1, verified=verified)
+    label_info = label_description(verified, provenance)
     state = workdir / "local-state"
     for part in (
         "runtime",
@@ -1075,6 +1101,7 @@ async def main_async(args: argparse.Namespace) -> int:
             json.dumps(
                 {
                     "partial": True,
+                    **label_info,
                     "configuration": {"run_timeout_seconds": args.run_timeout},
                     "log": log,
                 },
@@ -1124,30 +1151,17 @@ async def main_async(args: argparse.Namespace) -> int:
     ).hexdigest()
     log["finished"] = datetime.now(UTC).isoformat()
     report = {
-        "what": "TST-057A assisted recognition and the M5 real-world gate "
-        + ("(human-verified labels)" if verified else "(labels unverified)"),
-        "label_caveat": (
-            "Labels come from a manifest exported by label_review.py: each photograph was "
-            "verified by a human reviewer, and its digest was checked before use."
-            if verified
-            else (
-                f"Identity labels were {provenance['labels_by']} ({provenance['dataset']}); "
-                "this project has not verified them, and a mislabelled photograph can move the "
-                "numbers either way. Not ground truth."
-                if provenance
-                else "Identity labels are Commons categories, not verified; a mislabelled "
-                "photograph can move the numbers either way. Not ground truth."
-            )
-        ),
+        **label_info,
         "hard_negative_caveat": (
             "Hard negatives come from "
             + (
-                f"{pool_provenance['dataset']}, whose labels were {pool_provenance['labels_by']}"
+                f"a supplied record describing {pool_provenance['dataset']} labels as "
+                f"{pool_provenance['labels_by']}"
                 if pool_provenance
                 else "a pool without provenance"
             )
             + "; they are not verified by this project, so the same person under another name "
-            "is possible, and the main dataset's label verification does not extend to them."
+            "is possible, and any main-dataset review does not extend to them."
             if args.hard_negatives
             else None
         ),
@@ -1185,7 +1199,7 @@ def main() -> int:
     parser.add_argument("--local-state-root", required=True)
     parser.add_argument("--workdir", required=True)
     parser.add_argument("--report", required=True)
-    parser.add_argument("--manifest", help="a verified manifest (label_review.py export)")
+    parser.add_argument("--manifest", help="manifest path (for example, a label_review.py export)")
     parser.add_argument("--people", type=int, default=12)
     parser.add_argument(
         "--unknown",
