@@ -4,6 +4,10 @@ from io import BytesIO
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
 
+class InspectionLimit(Exception):
+    """An explicit synthetic inspection limit prevents a complete inventory."""
+
+
 def archive(entries: dict[str, bytes]) -> bytes:
     output = BytesIO()
     with ZipFile(output, "w", ZIP_DEFLATED) as container:
@@ -23,23 +27,23 @@ def inventory(
         with ZipFile(BytesIO(blob)) as container:
             for entry in container.infolist():
                 if len(paths) >= max_entries:
-                    raise ValueError("entry limit")
+                    raise InspectionLimit("entry limit")
                 name = prefix + entry.filename
                 paths.append(name)
                 if entry.is_dir():
                     continue
                 if entry.flag_bits & 1 or entry.file_size > remaining:
-                    raise ValueError("encrypted or over budget")
+                    raise InspectionLimit("encrypted flag or declared byte budget")
                 remaining -= entry.file_size
                 content = container.read(entry)
                 if entry.filename.lower().endswith(".zip"):
                     if depth >= max_depth:
-                        raise ValueError("nesting limit")
+                        raise InspectionLimit("nesting limit")
                     visit(content, name + "!", depth + 1)
 
     try:
         visit(data, "", 0)
-    except (BadZipFile, ValueError, RuntimeError, NotImplementedError, OSError, EOFError):
+    except (BadZipFile, EOFError, InspectionLimit, NotImplementedError):
         return paths, "inconclusive"
     return paths, "complete"
 
