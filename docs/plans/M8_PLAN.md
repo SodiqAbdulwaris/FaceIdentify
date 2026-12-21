@@ -1,6 +1,6 @@
 # M8 plan: packaging and release for personal use
 
-## Candidate artifact inspection plan (issue #183; 2026-12-20)
+## Candidate artifact inspection plan (2026-12-20)
 
 **Status: proposed, not run.** Goal: inspect the exact release candidate for unexpected payloads
 and document the limits of that inspection. This does not resolve LFW permissions, CelebA image
@@ -12,7 +12,9 @@ indexes or results are needed for the method-development phase.
    prohibited-path canary and a nested archive canary; also make a clean negative fixture. Record
    their expected inventories. Do not put canaries in a release candidate.
 2. Validate the inspection procedure on both fixtures: list paths and sizes, check the canaries are
-   found at every claimed nesting level, and ensure the clean fixture does not report them. Treat
+   found at every claimed nesting level, and ensure the clean fixture does not report them. Generic
+   archives only demonstrate their own formats; use representative NSIS and PyInstaller fixtures
+   before claiming coverage of those formats or the frozen backend. Treat
    unreadable, encrypted, unsupported or truncated content, extraction failure, traversal limits,
    and nonzero tool exit as **inconclusive**, not a pass. Bound depth, expanded bytes and file count;
    choose and record those limits before running. Never execute extracted content.
@@ -28,8 +30,8 @@ indexes or results are needed for the method-development phase.
    private paths or content. Passing means only that this defined procedure found no prohibited assets
    within its demonstrated coverage; filenames and extensions alone cannot identify renamed, cropped,
    transformed or embedded dataset content. A clean inventory is not proof of rights clearance or
-   complete absence. Repeat for every changed release artifact and keep #183 open until its separate
-   permissions and release requirements are resolved.
+   complete absence. Repeat for every changed release artifact; dataset permissions and release
+   requirements are separate questions and are not resolved by this plan.
 
 The existing installer workflow uses 7-Zip to extract only `faceidentify.exe` for an upgrade comparison;
 that check is not a complete payload inventory. The build assembles a PyInstaller onedir backend,
