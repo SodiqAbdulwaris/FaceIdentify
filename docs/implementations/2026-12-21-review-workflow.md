@@ -4,7 +4,7 @@
 - **Milestone / tracker IDs:** Review process; no tracker assigned
 - **Status:** partial; documentation written, review environment not verified
 - **Commits:** PR #356: `docs: permit isolated writable reviews`; `docs: record review workflow PR`;
-  `docs: clarify review execution boundaries`; `docs: distinguish inspection and execution`
+  `docs: distinguish inspection and execution`; `docs: correct review workflow record`
 
 ## What changed
 
