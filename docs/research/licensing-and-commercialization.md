@@ -463,6 +463,29 @@ inspected, see the note after the table). Run from the repository root; counts o
 build), so the installer's contents are reasoned from the configuration above, not listed. Repeat the
 listing on the first real installer build, before any release.
 
+### 10.5 Release evidence dependency check (2026-12-21)
+
+The owner reclassified #183 as a conditional public-release blocker: verify the candidate contains
+no LFW or CelebA assets or derived data, no release claims use their results, and release approval
+does not rely on their evaluation. If any condition is not met or cannot be verified, the issue
+remains a blocker pending appropriate resolution. This project decision does not grant permission or
+resolve separate model-weight and dependency licensing. No candidate or release claims were inspected.
+
+**Recorded dependency exists.** The [automatic-acceptance analysis](../implementations/2026-10-15-enable-automatic-acceptance.md#the-analysis)
+used LFW and CelebA gate results, alongside verified Commons results, in recommending the selected
+threshold and margin. Its options compare headroom to LFW and measured performance on both datasets.
+The [hard-negative record](../implementations/2026-10-15-m5-gate-hard-negatives.md#runs-2026-10-15)
+used LFW as the look-alike pool for the Commons evaluation. The [M5 audit](../plans/M5_DOD_AUDIT.md)
+records those runs among its gate evidence. These are historical decision inputs, not proof that a
+future release must rely on them, and do not by themselves establish an infringement.
+
+**Open before treating the condition as met:** identify the exact release candidate and approval
+record; inspect its full payload and intended claims; document a release evaluation rationale that
+stands independently of the two datasets, including a suitably sourced hard-negative assessment, or
+obtain appropriate rights/advice for the intended use. The historical Commons set is not automatically
+cleared for this purpose: its own provenance, image rights, labels, representativeness and use need
+review. No new recognition evaluation, threshold or policy decision was made in this check.
+
 ## 11. Before any release: checklist
 
 1. Choose the licence for our code and add `LICENSE`.

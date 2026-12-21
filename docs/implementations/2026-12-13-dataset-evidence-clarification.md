@@ -6,6 +6,8 @@
 
 > **Decision 2026-12-20:** The owner decided in the task conversation that #183 blocks public release only; the personal-use installer may proceed on this issue. Dataset permissions remain unverified and other release gates still apply.
 
+> **Decision 2026-12-21:** The owner reclassified #183 as conditional in the task conversation. Public release requires verification that the artifact contains no LFW or CelebA assets or derived data, release claims do not use their results, and release approval does not rely on their evaluation; otherwise the issue remains a blocker pending appropriate resolution. Other release gates and unresolved permissions remain.
+
 ## What and why
 
 The official CelebA page supplies a citation but does not explicitly state citation as a condition
@@ -41,3 +43,10 @@ The M8 plan distinguished personal use from public release while the status page
 #183 as an M8 release blocker. The owner decided in the task conversation that #183 blocks public
 release only; the personal-use installer may proceed on this issue. No permission was established,
 other release gates remain, and the historical statements are retained with decision notes.
+
+## Conditional release check 2026-12-21
+
+The owner reclassified #183 as conditional. Section 10.5 of the licensing record traces LFW and
+CelebA into the automatic-acceptance recommendation and LFW into hard-negative evidence; it does
+not establish that a future release can be approved independently of those results. No artifact,
+private dataset, result file, or release claim was inspected. Separate licensing gates remain.
