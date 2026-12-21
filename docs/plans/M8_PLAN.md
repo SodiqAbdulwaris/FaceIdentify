@@ -309,6 +309,8 @@ Sized as three PRs: (a) the on-demand installer build and silent install job; (b
 
 > **Decision 2026-12-20:** The owner decided in the task conversation that #183 blocks public release only; the personal-use installer may proceed on this issue. Dataset permissions remain unverified and other release gates still apply.
 
+> **Decision 2026-12-21:** The owner reclassified #183 as conditional in the task conversation. Public release requires verification that the artifact contains no LFW or CelebA assets or derived data, release claims do not use their results, and release approval does not rely on their evaluation; otherwise the issue remains a blocker pending appropriate resolution. Other release gates and unresolved permissions remain.
+
 | Blocker (source) | Personal-use build | Public release |
 |---|---|---|
 | The `buffalo_l` weights are research-only (licensing 1 and 2; PROGRESS 4) | **Ships without them**: the user installs them; the owner accepted the risk of using them for a personal application | **Blocks.** Needs a commercial licence or other weights whose licence and training-data terms allow it, and a new representation space with the evaluation redone |

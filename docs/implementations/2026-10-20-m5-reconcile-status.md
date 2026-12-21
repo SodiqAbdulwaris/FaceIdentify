@@ -48,6 +48,8 @@ tests), #176 (PDF query needs a product decision; not needed for M5), #180 and #
 
 > **Decision 2026-12-20:** The owner decided in the task conversation that #183 blocks public release only; the personal-use installer may proceed on this issue. Dataset permissions remain unverified and other release gates still apply.
 
+> **Decision 2026-12-21:** The owner reclassified #183 as conditional in the task conversation. Public release requires verification that the artifact contains no LFW or CelebA assets or derived data, release claims do not use their results, and release approval does not rely on their evaluation; otherwise the issue remains a blocker pending appropriate resolution. Other release gates and unresolved permissions remain.
+
 > **Decision 2026-12-20:** The owner confirmed the [locked #176 decision](https://github.com/SodiqAbdulwaris/FaceIdentify/issues/176#issuecomment-6164932125) as authoritative: all-page rendering plus embedded-image extraction. Detailed design and implementation remain open; the historical product-decision statement above is superseded.
 
 ## Issue #66 verdict: done as scoped (recommended close)
