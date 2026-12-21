@@ -90,6 +90,8 @@ description.
 | #181 which face carries a label | Open: workflow built 2026-11-14 (model suggests, reviewer confirms); nothing confirmed by a reviewer yet, evaluation not re-run |
 | #183 LFW and CelebA terms at source | M8 release blocker |
 
+> **Decision 2026-12-20:** The owner decided in the task conversation that #183 blocks public release only; the personal-use installer may proceed on this issue. Dataset permissions remain unverified and other release gates still apply.
+
 ## 4. Release blockers (M8)
 
 - The `buffalo_l` face weights are research-only. The owner accepted this for personal use; it blocks
