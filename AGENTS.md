@@ -14,7 +14,7 @@ authoritative, USearch is a rebuildable index, ONNX Runtime runs inference.
    authoritative. If code, tests or a request conflicts with a spec, stop and ask.
 4. Switching between agents (Claude Code and Codex share this repository): read
    [`docs/guides/AGENT_HANDOFF.md`](docs/guides/AGENT_HANDOFF.md) for where the work stands, the
-   traps that cost time and how reviews work when Codex wrote the change.
+   traps that cost time. Current review requirements are in [the branch rules](.agents/rules/branches.md).
 
 ## Non-negotiable rules
 

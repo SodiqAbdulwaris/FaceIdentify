@@ -38,6 +38,10 @@ step's spec text, and every merge. The owner removed those gates for this run.
 4. **Scope.** M6, then M7 (cameras) and M8 (a personal-use installer). M7 and M8 get a plan in
    `docs/plans/` before any code.
 
+> **Decision 2026-12-21 (owner):** The earlier merge delegation remains recorded above as history.
+> The owner confirmed their approval is required for each current merge. This does not change the
+> recorded historical actions or the distinct spec-decision delegation in item 2.
+
 Not delegated and unchanged: the research-only `buffalo_l` weights block any public release; the live
 policy file is installed only by the owner; biometric data and weights stay in their Git-ignored
 folders; tests are never weakened; the locked stack is not changed.

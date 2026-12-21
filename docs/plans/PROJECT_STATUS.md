@@ -3,7 +3,7 @@
 **Review workflow:** The writable-clone review procedure is described in the
 [plan](REVIEW_WORKFLOW_PLAN.md) and branch rules. It applies only after the rule-change PR satisfies
 the earlier procedure or actual owner review and is merged. Platform denials and private-data
-protections are unchanged.
+protections are unchanged; the owner confirmed approval is required for each merge.
 
 **Review process:** The owner requested an owner-review alternative to independent review.
 No blocked reviewer action has been retried.
