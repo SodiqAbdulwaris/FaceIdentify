@@ -11,7 +11,10 @@ of truth. See [branch rules](../../.agents/rules/branches.md) for the complete p
 Allow independent reviewers to run safe tests and propose patches without sharing the author's Git
 state or weakening protection of user data. This is a project review-process change; it does not
 alter application guards, platform policy, GitHub rules, owner merge authorization or earlier
-policy denials. Historical advisory inspections are not retroactively relabelled.
+policy denials. Inspection-only review remains distinct from execution: the verified PR-code
+execution boundary is required only before PR-controlled code or tests run. Network must be
+blocked for that code and its descendants; the reviewer may reach only its model. Historical
+advisory inspections are not retroactively relabelled.
 
 ## Steps and dependencies
 
@@ -30,6 +33,9 @@ policy denials. Historical advisory inspections are not retroactively relabelled
 > separate clone without hardlinks, remotes or push credentials. A fresh reviewer checks a
 > substantive reviewer-written patch; any new commit or diff-affecting base change requires at
 > least delta review. Only the owner can accept remaining non-blocking findings.
+
+> **Decision 2026-12-21:** The owner confirmed their approval is required for each merge; the
+> 2026-11-09 merge delegation remains historical and does not authorize a current merge by itself.
 
 Done means the rule and active references agree, the documentation checks pass, the bootstrap
 review and CI are complete and the owner authorizes the merge. Clone or test isolation is not
