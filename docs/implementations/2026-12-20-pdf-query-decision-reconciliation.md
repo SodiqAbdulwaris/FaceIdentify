@@ -8,7 +8,7 @@ The [locked owner decision](https://github.com/SodiqAbdulwaris/FaceIdentify/issu
 selects all-page rendering plus embedded-image extraction. The status page and historical M5 record
 still said the product decision was pending. In the 2026-12-20 task conversation, the owner confirmed that the locked issue
 decision governs this reconciliation; the task conversation is the source for that later confirmation,
-and the linked issue comment records the original decision, not the later confirmation. The [continuation plan](../plans/CONTINUATION_SECTIONS.md#pdf-query-decision-brief-176)
+which is [recorded on #176](https://github.com/SodiqAbdulwaris/FaceIdentify/issues/176#issuecomment-7923573912). The earlier issue comment records the original decision. The [continuation plan](../plans/CONTINUATION_SECTIONS.md#pdf-query-decision-brief-176)
 compares historical options and lists constraints and next steps. Superseded text is retained with
 decision notes. The existing image-only API spec describes current behavior and is unchanged.
 

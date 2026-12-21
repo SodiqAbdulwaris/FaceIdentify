@@ -49,7 +49,7 @@ local, and never remove a worktree with uncommitted changes.
 
 > **Decision 2026-12-20:** For #176, the owner's [locked 2026-10-14 decision](https://github.com/SodiqAbdulwaris/FaceIdentify/issues/176#issuecomment-6164932125)
 > selects all-page rendering plus embedded-image extraction. The owner confirmed this is authoritative
-> for reconciliation in the 2026-12-20 task conversation. PDF search remains unimplemented; detailed contracts and limits,
+> for reconciliation in the 2026-12-20 task conversation ([confirmation record](https://github.com/SodiqAbdulwaris/FaceIdentify/issues/176#issuecomment-7923573912)). PDF search remains unimplemented; detailed contracts and limits,
 > implementation and verification remain open.
 
 ### PDF query decision brief (#176)
