@@ -144,6 +144,9 @@ description.
    a time, each with an independent read-only review and green CI on its exact head before the
    owner's merge.
 
+> **Decision 2026-12-21:** This historical instruction retains the earlier review wording.
+> Current review procedure is in the [branch rules](../../.agents/rules/branches.md).
+
 ## 8. Prompt to resume
 
 Paste this into a new Claude Code (or Codex) session at the repository root:

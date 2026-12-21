@@ -53,8 +53,7 @@ keeping the history a straight line), after all required checks pass **on the ex
 `.agents/CONTEXT.md`). You resolve them by keeping both sides' meaning. Never `git push --force` to
 `main`; `--force-with-lease` on your own branch is the safe form.
 
-**Review**: every PR an agent opens gets an *independent, read-only* review (Codex CLI, or a read-only
-subagent) run in a disposable `git worktree` so the reviewer never touches your files. The full
+**Review**: agent-opened PRs use independent review or the owner's own review. The full
 procedure is in `.agents/rules/branches.md` and is summarised in
 [rules, branches and reviews](../../06-evaluation-and-operations/06-rules-branches-reviews.md).
 
@@ -90,16 +89,10 @@ GitHub login and was done through the GitHub tools, not repeated here).
    git diff --stat origin/main...HEAD | tail -3
    ```
 
-5. A disposable second checkout, as the review procedure uses (safe: it changes nothing in your files):
-
-   ```bash
-   T="$(mktemp -d)"; git worktree add --detach "$T/worktree" HEAD
-   git -C "$T/worktree" status --short          # prints nothing: a clean copy
-   git worktree list                            # shows both checkouts
-   git worktree remove --force "$T/worktree"; rm -rf "$T"
-   ```
-
-   PowerShell uses `New-TemporaryFile`-style paths instead of `mktemp` (*unverified here*).
+5. Before an independent review, prepare a separate clone under the
+   [branch rules](../../../../../.agents/rules/branches.md). A worktree shares repository state;
+   a clone without remotes is still not a filesystem or credential sandbox. Verify the specified
+   isolation and fail-closed synthetic test setup before running PR code.
 6. **Try a commit on `main` and see it refused** (safe: the hook stops it, so nothing is created).
    Switch to `main`, run `git commit --allow-empty -m "docs: test"`, and expect:
 
@@ -140,7 +133,7 @@ layers of the same rule is deliberate.
    Is it valid?
 3. Why rebase merge only?
 4. What must be true of the head commit before a PR can be merged?
-5. Why is the reviewer run in a separate worktree?
+5. Why does an independent reviewer use a separate clone and a verified execution boundary?
 
 **Answers**
 
@@ -150,7 +143,8 @@ layers of the same rule is deliberate.
 3. It keeps `main` a straight line where every small commit lands unchanged and stands on its own.
 4. All five required checks pass on that exact commit (a later push means waiting again), and review
    threads are resolved.
-5. So "read-only" is enforced rather than requested: the reviewer cannot touch your files.
+5. A separate clone avoids sharing Git state; the execution boundary protects live data and
+   credentials. Neither a clone nor a clean status alone proves filesystem isolation.
 
 ## 8. Related files
 

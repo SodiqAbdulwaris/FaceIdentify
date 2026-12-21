@@ -83,6 +83,9 @@ sections 5.4, 9, 10.4 and FR-003, FR-008, FR-009, FR-056 to FR-059, NFR-009,
 Each step is one or more small PRs, each with its own implementation entry and an independent
 read-only review, as in M5 and M6.
 
+> **Decision 2026-12-21:** The earlier read-only review method is superseded for current work by
+> the [branch review rules](../../.agents/rules/branches.md); historical results remain unchanged.
+
 ### Step 1. Spec text, schema and the camera source (no capture yet)
 
 > **Built 2026-11-11:** revision `0012` and the spec text as dated delegated decisions ([entry](../implementations/2026-11-11-m7-step1-camera-source-schema.md)).

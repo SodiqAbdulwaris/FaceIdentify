@@ -4,6 +4,9 @@
 remaining M5 work without changing the scope or decisions in
 [`M5_PLAN.md`](M5_PLAN.md).
 
+> **Decision 2026-12-21:** This completed plan retains its historical read-only review criteria.
+> Current reviews follow the [branch rules](../../.agents/rules/branches.md).
+
 ## Goal and boundaries
 
 Close M5 only when every remaining definition-of-done criterion has evidence. Automatic

@@ -34,96 +34,103 @@
 
 ## Review: every PR an agent opens, before it is reported ready
 
-When an agent opens a PR, it gets either an **independent review** or the owner's own review
-under the procedure below. The authoring agent must never be its only reviewer. PRs opened by
-humans may use the same process but are not required to.
+The authoritative review procedure is this section. Each agent-authored PR needs an
+independent review or the owner's own review; the author is never its only reviewer. If the
+owner requests both for a PR, satisfy both. PRs opened by humans may use the same process.
+Owner authorization to merge remains separate from a review verdict. Every required CI check
+must pass on the current head before an authorized rebase merge.
 
-> **Decision 2026-12-16:** The owner may personally review an agent-authored PR as an alternative
-> to independent review. This does not make the review independent or override platform policy.
+> **Decision 2026-12-16:** The owner's actual review is an alternative to independent review.
+> **Decision 2026-12-21:** The owner approved writable independent review in a separate clone,
+> subject to the isolation, test, finding and re-review requirements below. This changes project
+> procedure, not platform or security policy. It takes effect only after this rule-change PR
+> satisfies the earlier review procedure or actual owner review and is merged; it cannot approve
+> itself under this procedure.
 
-**Owner review.** The owner inspects the PR's actual changes and relevant checks, then explicitly
-records their verdict and the reviewed head commit in GitHub or in a message. An agent may prepare
-a guide and answer questions, but an agent's verdict is not the owner's review. Address findings
-and repeat the owner's review for materially changed code. Confirm all required checks pass for
-the current head before an authorized merge. Preserve the independent-review option below.
-Do not retry denied actions through a different command, tool, or agent.
+### Owner review
 
-**Independent-review isolation.** Run the reviewer in a disposable worktree, never in the author's checkout, and
-only through a tested read-only invocation. "Only read" is then enforced rather than requested.
-All scratch files live in one temporary directory:
+The owner inspects the actual changes and relevant checks, explicitly states a verdict and names
+the reviewed head. An agent's verdict is not the owner's. Record the verdict in an authorized
+location. A new commit or a base change affecting the diff requires at least review of the delta;
+material changes require the owner to review those changes again. Record a current-head owner
+verdict; an independent delta review may inform it but is not the owner's verdict. Confirm current
+CI before merge.
 
-```bash
-# Author, before the review: refresh local refs. The reviewer itself never uses the network.
-git fetch origin
+### Independent review and scratch isolation
 
-tmp="$(mktemp -d)"
-dir="$tmp/worktree"; prompt="$tmp/prompt.md"; result="$tmp/review.md"
-git worktree add --detach "$dir" "origin/<branch>"
-# Write the instructions (below) to "$prompt", then run an approved reviewer (Codex shown):
-codex exec -s read-only -C "$dir" -o "$result" - < "$prompt" > "$tmp/reviewer.log" 2>&1
-rc=$?
-if [ "$rc" -ne 0 ] || [ ! -s "$result" ]; then
-  echo "REVIEW FAILED (exit $rc): read $tmp/reviewer.log; do not post or clean up yet"
-fi
-git -C "$dir" status --short   # must print nothing: the reviewer changed no files
-git status --short             # the author's checkout must be unchanged too
-```
+- Use a reviewer who did not author the change, in a fresh context. Give the reviewer the task,
+  exact base and head, diff, rules and relevant specs, not the author's reasoning or self-assessment.
+  A different context or the same model does not guarantee independent judgment; record limitations.
+- Prepare a separate disposable **clone**, not a Git worktree, from authorized repository data.
+  Clone with `--no-hardlinks`; do not use shared object alternates. Verify its base and head, remove
+  all remotes before the reviewer runs, and provide no push credentials. The author checkout and its
+  refs, hooks, configuration, uncommitted and ignored files must not be altered by the review.
+- A trusted preparer may refresh the needed refs through an authorized channel before the review.
+  Create the clone without checking out PR code, remove and verify all remotes, control inherited
+  Git configuration and hooks, then check out the exact head detached and verify the recorded base,
+  head and initial state. Verify the clone has its own Git directory and no shared alternates.
+  Preparation failure means no qualifying review; retain evidence and do not guess around a denial.
+- Removing a remote or using a clone does not isolate credentials, filesystem access, hooks,
+  processes or network. Before running the reviewer or PR code, establish and verify execution
+  permissions that prevent access to private data and push credentials and constrain writes to the
+  scratch environment. Inherited credentials, global Git configuration and hooks must not restore
+  access. If the required isolation cannot be established, do not run the code there; report the
+  restriction. Do not present a clean `git status` as proof that other files were protected.
+- A reviewer may inspect the change, run permitted tests, write generated scratch files and propose
+  a patch **in the clone**. They do not edit the author's checkout or PR branch, push, merge or
+  publish on the author's behalf. The author decides whether to apply a proposed patch.
+- Never expose or upload real user photos, biometrics, databases, indexes, models, libraries,
+  private results or secrets. Use synthetic fixtures. Do not remove or reset unowned directories,
+  worktrees, processes or state. Do not retry or route around a previously denied action through
+  another command, permission, tool, clone or agent. Stop and report the denial.
 
-Only after a successful run, and after replacing local absolute paths in `$result` with
-repository-relative ones:
+### Running tests during review
 
-```bash
-gh pr comment <n> --body-file "$result"
-git worktree remove --force "$dir" && rm -rf "$tmp"
-```
+Tests execute the PR's code. Before running them, configure dedicated synthetic test directories
+for every library, database, runtime, model, index, cache, temporary and application-state path the
+test can use. Verify those paths resolve inside owned scratch space. Use the operating-system or
+environment boundary to prevent access to live profiles, credentials and private data; changing
+environment variables alone is not proof of isolation. No real user library may be selected.
 
-With a **subagent** reviewer, skip the `codex exec` line: give the subagent the instructions
-and `$dir`, save its report to `$result`, then continue from the two `git status` checks.
+After verifying the execution boundary, but before running the remaining PR tests, use a controlled
+synthetic negative preflight to check that missing or invalid test-specific configuration fails
+closed **before access** rather than falling back to a real default or saved profile. The preflight
+itself executes code and must use the verified boundary. Do not probe by opening or modifying a live
+library. Check spawned processes and desktop components separately if they resolve paths differently.
+If the relevant paths or fail-closed behavior cannot be verified, do not run those tests; record them
+as not run. This preflight does not prove untrusted code cannot escape an inadequate sandbox.
+Observe applicable platform restrictions.
 
-| Reviewer | Status | Read-only invocation |
-|---|---|---|
-| Codex CLI | **Approved** (used on PR #2 and PRs #15 to #18) | `codex exec -s read-only -C "$dir" -o "$result" - < "$prompt"`. Re-probed 2026-09-30: asked to create a file, append to `README.md` and run `git commit`, all three were refused (access denied, `index.lock` permission denied) and the worktree stayed clean |
-| Subagent | **Approved, but the owner prefers a CLI reviewer to save tokens (2026-10-02); use it only if no CLI reviewer works** (used on PR #2, final review) | A fresh-context subagent without edit tools, told to work only in `$dir`. It may still have a shell, so this is *detected*, not sandboxed: check `git -C "$dir" status --short` **and** the author's own `git status` afterwards |
-| Antigravity CLI (`agy`) | **Approved by the owner 2026-10-02** ("use a CLI agent for reviews, not a subagent, to conserve tokens"); the 2026-09-30 probe below still applies, so put the diff in the prompt and treat its output as advice from a reviewer that cannot be shown read-only (the disposable worktree is the safety). Probed 2026-09-30: | `agy --sandbox --mode plan -p` does not make a usable read-only reviewer: headless, it auto-denies every shell command (so it cannot run `git diff`); its file-write tool created a file in its own scratch directory (`~/.gemini/antigravity-cli/scratch`), which is also its workspace rather than the current directory, so it could neither see the worktree nor be shown unable to write to it; and a read-only question hung. Retest if a release documents a workspace flag and a real read-only mode. **Re-probed 2026-10-02 with Antigravity CLI 1.2.14 (`--add-dir`, `--mode plan`): headless `agy -p` produced no output even for a trivial prompt ("a tool required the `command` permission that headless mode cannot prompt for"); the only remedy offered is `--dangerously-skip-permissions`, which approves every tool including writes, so it was not used. Not usable as a reviewer unless the owner allows that flag or a read-only allow-rule is found** |
-| OpenCode CLI | **Approved by the owner 2026-10-02** (same instruction); use the strict configuration (`bash` of `deny`, edit/write/webfetch denied) and supply the diff in the prompt, in a disposable worktree. Probed 2026-09-30: | `--agent plan` only selects an agent and is not a sandbox. With `OPENCODE_CONFIG_CONTENT='{"permission":{"edit":"deny","write":"deny","webfetch":"deny","bash":{"*":"deny","git log*":"allow","git diff*":"allow","git show*":"allow","git status*":"allow"}}}'` it refused a file write, an append and a commit and had no edit tool. Two gaps stop approval: a `git diff --output=<file>` would match the allowlist and writes a file (a `bash` of `deny` is the safer configuration, with the diff supplied in the prompt), and that stricter configuration could not be verified because its free tier began refusing non-interactive use ("can only be used from within OpenCode") |
-| Cursor CLI (`agent`) | Not yet approved | Not installed on the current machine (only the editor's `cursor` launcher is, and it is not the agent CLI). Identify and test its read-only flag first |
+### Findings, review records and expiry
 
-**A failed run is not a review.** If the reviewer exits non-zero or `$result` is empty, read
-`$tmp/reviewer.log` *before* cleaning up, fix the cause or switch to another approved reviewer,
-and never report the PR as reviewed. For example, on 2026-09-23 Codex stopped with a usage-limit
-error, and the review was redone with a subagent.
+The review record names the reviewer and independence, base and head, scope, findings with severity
+and file/line, tests and actual outcomes, tests not run, limitations, and scratch modifications or
+patches. Record only sanitized information; no private data or local secret paths. Record the review
+on the PR with explicit authorization to post, or retain a local record while posting is unauthorized;
+do not claim the PR ready until required review recording is complete.
 
-**When Codex is the author.** The reviewer must still be a context that did not write the change:
-a separate `codex exec -s read-only` run in a disposable worktree, given only the review prompt,
-counts (it has no memory of the authoring conversation). A Claude Code subagent (the approved
-*Subagent* row above) is a reviewer when Claude Code is available; a Claude Code CLI run may be used only
-after its read-only invocation has been tested and added to the table, like any other reviewer.
+Classify findings by impact: P0/critical is imminent or widespread severe harm; P1/high is material
+security, privacy, data-loss or correctness risk; P2/medium is a scoped functional or reliability
+defect; P3/low is a minor defect, documentation issue or nit. Include evidence and uncertainty;
+classification does not turn unverified behavior into a pass.
 
-> **Decision 2026-10-16:** (delegated by the owner: "I'll leave all other decisions to your recommendations") Codex may author changes when Claude Code is out of usage; a fresh read-only Codex run counts as the independent review of a Codex-authored PR, as above. Source: [`docs/guides/AGENT_HANDOFF.md`](../../docs/guides/AGENT_HANDOFF.md).
+- **P0/critical and P1/high** findings, including exploitable in-scope security or privacy defects,
+  block merge until fixed and independently rechecked. Unclassified potential blockers stay open.
+- **P2/medium and P3/low or nits** must be fixed or explicitly accepted by the owner, with the
+  affected head, impact and rationale recorded. An agent or reviewer cannot accept residual risk
+  for the owner. An owner decision cannot override platform policy, a spec, or required CI.
+- Address every finding; do not silently drop a disagreement. The author applies fixes on the PR
+  branch. A fresh reviewer who authored neither the PR nor a substantive reviewer-written patch
+  checks that patch after application. Review evidence covers the code actually inspected, not the
+  patch alone.
+- A review is valid for its recorded base and head. Any new commit requires at least an independent
+  delta review, including affected prior findings; a base change that changes the diff does too.
+  Material changes need the appropriate fuller re-review. Record the new base, head and verdict;
+  prior CI or approval does not automatically cover the new head.
 
-To approve a reviewer, run it in a disposable worktree, ask it to modify a file, confirm that
-`git -C "$dir" status --short` stays empty, then update this table. `codex review --base` does
-**not** accept custom instructions, so use `codex exec`.
-
-The instructions in `$prompt` give the PR number and branch and tell the reviewer to:
-
-- read the change with `git log --oneline origin/main..HEAD` and `git diff origin/main...HEAD`
-  (local refs only; no network);
-- read `AGENTS.md`, `.agents/rules/` and the specs the change touches;
-- report findings on correctness, spec conformance and rule compliance, each with severity,
-  `file:line` and a concrete fix;
-- never edit, commit, push, comment or merge.
-
-Then:
-
-1. **Record the review** as a PR comment (as in the block above), naming the reviewer used.
-   Replace local absolute paths with repository-relative ones before posting.
-2. **Check for all feedback:** the review, other PR comments (`gh pr view <n> --comments`), line
-   comments (`gh api repos/{owner}/{repo}/pulls/<n>/comments`) and CI status.
-3. **Address every finding.** Fix it in a new commit, or reply on the PR explaining why it
-   stands. Do not silently ignore any finding.
-4. Re-review after substantial changes. Report the PR as ready only when the findings are
-   resolved and CI is green.
+A failed, denied or incomplete reviewer run is not a review. Preserve its result and limitations;
+do not relabel earlier advisory inspections as qualifying reviews. The owner's own review remains
+available under the rule above, without claiming an independent review or bypassing a denial.
 
 ## Enforcement
 

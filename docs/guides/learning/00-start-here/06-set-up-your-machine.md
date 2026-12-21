@@ -36,8 +36,7 @@ You install four tools, and each installs the rest by itself:
 | **Rust** (via `rustup`) plus, on Windows, the Microsoft C++ Build Tools and WebView2 | Builds the desktop shell | **only** `npm run tauri dev` and the shell's tests |
 
 You can learn, run and test the backend and front end without Rust. You need Rust only to open the
-desktop window. Optional: **GitHub CLI** (`gh`) for pull requests, and a read-only reviewer such as
-the **Codex CLI** (see [rules, branches and reviews](../06-evaluation-and-operations/06-rules-branches-reviews.md)).
+desktop window. Optional: **GitHub CLI** (`gh`) for pull requests and an independent reviewer that meets the current project rules (see [rules, branches and reviews](../06-evaluation-and-operations/06-rules-branches-reviews.md)).
 
 ## 4. Try it
 

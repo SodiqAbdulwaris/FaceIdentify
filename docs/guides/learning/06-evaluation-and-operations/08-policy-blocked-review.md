@@ -62,20 +62,15 @@ not automatically certify the new one. Confirm the current head and the required
 also heed GitHub's merge box: depending on configuration, required checks may be associated with a
 test merge commit. See [GitHub's explanation of required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
 
-**Independent review** means a reviewer who did not author the change examines its diff and context
-for defects, missing cases and rule or specification conflicts. FaceIdentify's rules require an
-approved read-only reviewer in a separate disposable **worktree** (another checkout of the same
-repository), findings addressed, and the review recorded. An approved CLI's read-only sandbox
-enforces a boundary; the rules describe a separate subagent route whose unchanged worktree is
-checked rather than sandbox-enforced. Independence also requires a fresh context. A worktree alone
-does not prove either. See the current [branch and review rules](../../../../.agents/rules/branches.md) and
-[agent handoff](../../AGENT_HANDOFF.md). A reviewer that could not inspect the change did not
-complete a review, even if it produced an error message or an advisory opinion.
+**Independent review** examines a change from a context that did not author it. The current
+[branch rules](../../../../.agents/rules/branches.md) define the separate-clone, test-isolation,
+findings and re-review requirements. A clone alone is not an access sandbox. A reviewer that could
+not inspect the change did not complete a review. The owner's own review is an alternative under
+those rules; it is not an independent review.
 
-> **Decision 2026-12-16:** The owner's own review is an alternative to the formerly mandatory
-> independent review. The owner inspects the actual changes and checks and records a verdict and
-> head; an agent may explain but cannot claim an agent verdict is the owner's. Independent
-> read-only review remains an option. The project rule does not override platform policy.
+> **Decision 2026-12-16:** The owner may personally review a named head instead of an independent
+> review. **Decision 2026-12-21:** Independent reviewers may work in a writable isolated clone under
+> the branch rules. Neither decision changes platform policy or permits retrying a denied action.
 
 ## 3. Permission, sandbox and policy
 

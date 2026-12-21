@@ -114,6 +114,9 @@ additionally need the research-only weights replaced or licensed, a code-signing
 
 Each step is one or more small PRs with an implementation entry and an independent read-only review.
 
+> **Decision 2026-12-21:** The earlier read-only review method is superseded for current work by
+> the [branch review rules](../../.agents/rules/branches.md); historical results remain unchanged.
+
 ### Step 1. The licence inventory and the notices file
 
 **Built 2026-11-10** ([entry](../implementations/2026-11-10-m8-step1-notices-inventory.md)): `scripts/generate_notices.py` (inventory, notices file, `--check`, run in CI). Left for M6: FFmpeg's `LICENSE.txt` and notices.
