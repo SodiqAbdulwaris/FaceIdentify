@@ -1,7 +1,7 @@
 # Dataset evidence clarification (issue 183)
 
 - **Date:** 2026-12-13
-- **Status:** partial; issue #183 remains open as a release blocker
+- **Status:** partial; issue #183 remains open as a conditional public-release blocker
 - **Change:** clarify the CelebA evidence without changing the project restrictions
 
 > **Decision 2026-12-20:** The owner decided in the task conversation that #183 blocks public release only; the personal-use installer may proceed on this issue. Dataset permissions remain unverified and other release gates still apply.
@@ -33,7 +33,8 @@ The historical implementation entry and the issue row in the status page point t
   CelebA restrictions and the distinction between the supplied citation and the project's citation
   requirement remain as recorded. Neither source clears individual image rights for this use.
 - The author’s web tool could not access the live LFW page; a parallel research check reported the archived snapshot inaccessible through its web tool. The earlier archived
-  reading remains historical; LFW permissions remain unverified and #183 remains an M8 release blocker.
+  reading remains historical; LFW permissions remain unverified. At that time #183 was an M8
+  release blocker; the later conditional public-release decision is recorded below.
 - Updated section 10.3 of the evidence record. No dataset or private material was accessed, and no
   release artifact was inspected. The installer inspection and rights questions remain open.
 
