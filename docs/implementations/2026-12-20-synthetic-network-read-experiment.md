@@ -53,6 +53,14 @@ Repository-wide Ruff format, Ruff lint and mypy checks also passed after the fol
 The injected receiver is not a stalled OS transport operation; endpoint closure is not proven to
 cancel every Windows receive. The full suite result above predates this follow-up.
 
+Further advisory follow-up: a receiver that remains stuck after endpoint closure leaves the
+controller's cleanup thread waiting and its single slot occupied; if the receiver exits later,
+the slot can be released. An unexpected exception escaping cleanup instead parks the guard thread
+indefinitely for that controller: recovery requires restarting its hosting process. A new owned
+subprocess test injects a post-close cleanup exception and checks timeout, busy and non-idle
+outcomes before the subprocess exits; the focused suite passed 12 tests. Neither test proves OS
+transport cancellation, process-tree cleanup or a global survivor bound.
+
 ## Open work and limitations
 
 The truncated application frame is delivered as a complete transport message: a blocked partial

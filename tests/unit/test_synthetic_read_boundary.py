@@ -13,6 +13,38 @@ def ready_event() -> object:
     return mp.get_context("spawn").Event()
 
 
+def exercise_cleanup_exception(report: Any) -> None:
+    def fail_after_close(pipe: Any) -> None:
+        pipe.close()
+        raise RuntimeError("synthetic cleanup failure")
+
+    controller = SyntheticController(close_receive=fail_after_close)
+    first = controller.read("ok", ready_event(), 2)
+    busy = controller.read("ok", ready_event(), 1)
+    report.send((first, busy, controller.wait_idle(0.1)))
+    report.close()
+
+
+def test_unexpected_cleanup_failure_retains_slot_in_owned_process() -> None:
+    ctx = mp.get_context("spawn")
+    receive, send = ctx.Pipe(duplex=False)
+    child = ctx.Process(target=exercise_cleanup_exception, args=(send,))
+    child.start()
+    send.close()
+    try:
+        assert receive.poll(15)
+        assert receive.recv() == (("timeout", b""), ("busy", b""), False)
+        child.join(10)
+        assert child.exitcode == 0
+    finally:
+        if child.is_alive():
+            child.terminate()
+            child.join(10)
+        receive.close()
+        if not child.is_alive():
+            child.close()
+
+
 @pytest.mark.parametrize("mode", ["malformed", "partial", "oversized", "crash"])
 def test_invalid_child_response_and_fresh_retry(mode: str) -> None:
     controller = SyntheticController()
