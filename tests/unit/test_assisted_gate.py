@@ -366,7 +366,12 @@ async def test_gate_reports_input_claims_without_asserting_review(
     assert partial[0]["label_caveat"] == report["label_caveat"]
     caveat = report["label_caveat"]
     if kind == "declared_verified":
-        assert "manifest declares verified labels" in report["what"]
+        expected_what = (
+            "TST-057A assisted recognition and the M5 real-world gate "
+            "(input declares verified-manifest kind)"
+        )
+        assert partial[0]["what"] == expected_what
+        assert report["what"] == expected_what
         assert "during preflight" in caveat
         assert "declared version against 1 and 2, that people is a mapping" in caveat
         assert "each listed photograph's digest" in caveat
