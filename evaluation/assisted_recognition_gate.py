@@ -286,7 +286,7 @@ def label_description(verified: bool, provenance: dict[str, Any] | None) -> dict
     if verified:
         return {
             "what": "TST-057A assisted recognition and the M5 real-world gate "
-            "(manifest declares verified labels)",
+            "(input declares verified-manifest kind)",
             "label_caveat": (
                 "The input declares a verified manifest; during preflight the gate checked the "
                 "declared version against 1 and 2, that people is a mapping, and each listed "

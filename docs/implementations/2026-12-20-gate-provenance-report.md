@@ -36,6 +36,9 @@ policy, labels, face selection or workflow guards.
   checked. The report, guide and synthetic assertions were narrowed to the checks performed.
   Afterward, Ruff format and lint, both mypy platform checks and all 61 focused tests passed.
   That advisory was not a qualifying independent review and ran no tests.
+- Another non-qualifying advisory noted that the report title alone could imply verified labels.
+  The title now identifies only the input's declared manifest kind; synthetic checks assert it
+  in both partial and final reports.
 - `uv run mypy` and `uv run mypy --platform linux`: passed (397 source files each).
 - Full suite and real-model evaluation were not run locally; CI and owner review remain required.
 
