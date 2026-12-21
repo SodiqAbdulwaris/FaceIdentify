@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-21: Gate workflow subject selection](2026-12-21-gate-workflow-subject.md)
+
 - [2026-12-21: Independent review workflow](2026-12-21-review-workflow.md)
 
 - [2026-12-20: Network read boundary design](2026-12-20-network-read-boundary-design.md)
