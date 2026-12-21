@@ -3,7 +3,7 @@
 ## 1. What this is and why it exists
 
 This repository is changed by people *and* by AI agents, and a mistake in a face-memory product is costly. So the way changes happen is itself
-specified: a branch per task, small Conventional Commits, a pull request, an independent review and checks that must pass. This lesson is the
+specified: a branch per task, small Conventional Commits, a pull request, a review and checks that must pass. This lesson is the
 workflow as a checklist, with the parts you can try locally. The rules themselves are in `AGENTS.md` and `.agents/rules/`; they are mandatory
 and this lesson only explains them.
 
@@ -28,7 +28,7 @@ and this lesson only explains them.
 4. **Check before you say done** (from `testing.md`): `uv run ruff format --check . && uv run ruff check . && uv run mypy`, `uv run pytest`, and `npm run typecheck && npm run lint -- --deny-warnings && npm test && npm run build`; changes under `desktop/` also `npx tauri build --debug --no-bundle`. Report the real output. Never delete, skip or weaken a test to get green.
 5. **Document**: an entry in `docs/implementations/` (the folder's template), `.agents/CONTEXT.md` updated and kept true, `docs/plans/PROJECT_STATUS.md` if what is built changed, the tracker with *verified* status only.
 6. **Push and open a PR** with a Conventional Commits title; the description says what changed and why, how it was verified (commands and results) and links the entry. PRs merge by **rebase merge** (one method), so every commit lands unchanged.
-7. **Independent review**: an agent-opened PR gets a read-only review (Codex CLI preferred; a read-only subagent if no CLI works) in a *disposable worktree*, posted as a PR comment; every finding is fixed in a new commit or answered; the PR is "ready" only when findings are resolved and CI is green.
+7. **Review**: use independent review or the owner review described in the [branch rules](../../../../.agents/rules/branches.md); address findings and check exact-head CI. The branch rules are the source of truth for isolation, records and re-review.
 8. **The owner merges.** Agents do not merge unless asked. Delete the branch after merging.
 
 ## 4. Try it

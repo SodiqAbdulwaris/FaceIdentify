@@ -26,7 +26,7 @@ authoritative, USearch is a rebuildable index, ONNX Runtime runs inference.
   [`docs/implementations/`](docs/implementations/), and `.agents/CONTEXT.md` is updated before you
   finish. See [`rules/documentation.md`](.agents/rules/documentation.md).
 - **Never commit to `main`.** Work on a `<type>/<short-kebab-description>` branch and open a pull
-  request. Each agent-authored PR needs either independent read-only review or an explicit
+  request. Each agent-authored PR needs either independent review or an explicit
   review by the owner, with feedback addressed before it is reported ready. See
   [`rules/branches.md`](.agents/rules/branches.md).
 - **Small, meaningfully scoped commits** in Conventional Commits format (`feat:`, `fix:`,

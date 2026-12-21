@@ -44,15 +44,10 @@ Never trust a summary over the repository. In this order:
   (`This branch can't be rebased`). To update a branch: `git rebase origin/main` (in a disposable
   worktree if the main checkout is busy), then
   `git push --force-with-lease=<branch>:<old sha>`. Never `git merge main` into a branch.
-- **Every agent-authored PR gets independent read-only review or the owner's own review**
-  (`.agents/rules/branches.md`). Owner review is not independent; record the owner's verdict and
-  reviewed head. An agent cannot submit its own review as the owner's.
-  When using independent review, the author is
-  never its only reviewer. When **Codex wrote the change**, the reviewer must be a fresh context that
-  did not write it: a separate `codex exec -s read-only` run in a disposable worktree with only the
-  review prompt counts (it starts with no memory of the authoring conversation); a Claude Code
-  subagent is a reviewer when Claude Code is available (a Claude Code CLI run only once its read-only
-  invocation is tested and added to the table in `.agents/rules/branches.md`). Post the review as a PR comment and answer every finding.
+- **Review each agent-authored PR** under the current [branch rules](../../.agents/rules/branches.md).
+  The owner may review instead of an independent reviewer; a verdict and reviewed head are required.
+  The rule-change PR itself must satisfy the earlier procedure or actual owner review. A scratch
+  clone is not an access sandbox; no previously denied action may be retried by another route.
 - **CI must be green on the exact head** before a merge:
   `gh pr view <n> --json headRefOid` then
   `gh api repos/SodiqAbdulwaris/FaceIdentify/commits/<sha>/check-runs`. The Desktop shell (TST-047)
