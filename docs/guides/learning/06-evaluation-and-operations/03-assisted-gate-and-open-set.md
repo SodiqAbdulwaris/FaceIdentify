@@ -26,6 +26,11 @@ measures the result of *assisted* recognition: how highly the right person is ra
 4. **Restart**: stop and start again on the same library; rankings and name search must be unchanged.
 5. **Open set** (`--unknown`): people never enrolled; their photographs must not be confidently attributed to anyone.
 
+For the workflow checks, the recycle and forget searches use each photograph's supplied face
+selection, when present. Split uses the occurrence enrolled for the selected face. A forget
+search with no corresponding subject fails that check rather than counting as a negative result.
+These checks do not authenticate annotations or bind later image reads to preflight bytes.
+
 Flags (from `--help`, verified 2026-10-12): `--dataset`, `--local-state-root`, `--workdir`, `--report` (required: dataset, local state root,
 report); `--manifest` (a verified manifest from `label_review.py export`), `--people`, `--unknown`, `--minimum-photographs`.
 

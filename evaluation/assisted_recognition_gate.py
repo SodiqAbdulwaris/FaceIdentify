@@ -412,6 +412,7 @@ async def enrol(
             "person_id": None,
             "sources": [],
             "photos": [],
+            "occurrences": [],
             "faces": 0,
         }
         for path in person["enrol"]:
@@ -431,8 +432,10 @@ async def enrol(
                     {"identity_id": record["identity_id"]},
                 )
                 identity_id = placed["identity_id"]
+                occurrence_id = placed["id"]
             else:  # the application already made an identity for it (an empty library does)
                 identity_id = chosen["occurrence"]["identity_id"]
+                occurrence_id = chosen["occurrence"]["id"]
                 if record["identity_id"] not in (None, identity_id):
                     await gate.post(
                         f"/occurrences/{chosen['occurrence']['id']}/reassign",
@@ -450,6 +453,7 @@ async def enrol(
                 record["person_id"] = named["id"]
             record["sources"].append(source_id)
             record["photos"].append(path)
+            record["occurrences"].append(occurrence_id)
             record["faces"] += 1
         enrolled[person["name"]] = record
     log["enrolment"] = {
@@ -901,7 +905,11 @@ async def workflow(
 
     checks["recycled_image_left_out_of_default_search"] = count(included) == count(default) + 1
     # the recycled image is itself the best witness: its own face is still in recognition memory
-    own = ranking(await ask(gate, one["photos"][0])) or []
+    recycled_photo = one["photos"][0]
+    own = (
+        ranking(await ask(gate, recycled_photo, first.get("selected", {}).get(recycled_photo)))
+        or []
+    )
     checks["recycled_image_still_recognises_the_person"] = bool(own) and (
         own[0]["person"] == first["name"] and own[0]["similarity"] > 0.99
     )
@@ -910,12 +918,10 @@ async def workflow(
     checks["restore_returns_it_to_normal_search"] = count(restored) == count(included)
 
     # merge a second identity made from one photograph into the person, then split it off again
-    spare = one["sources"][1]
-    face = (await gate.get(f"/sources/{spare}/occurrences"))["items"][0]
     detached = await gate.post(
         f"/identities/{one['identity_id']}/split",
         {
-            "occurrence_ids": [face["id"]],
+            "occurrence_ids": [one["occurrences"][1]],
             "expected_revision": (await gate.get(f"/identities/{one['identity_id']}"))["revision"],
         },
     )
@@ -939,9 +945,10 @@ async def workflow(
     checks["permanently_deleted_image_is_gone"] = gone.status_code == 404
 
     await gate.post(f"/people/{two['person_id']}/forget")
-    after = ranking(await ask(gate, second["query"][0]))
-    checks["forgotten_person_is_not_recognised"] = not any(
-        o["person"] == second["name"] for o in after or []
+    query_photo = second["query"][0]
+    after = ranking(await ask(gate, query_photo, second.get("selected", {}).get(query_photo)))
+    checks["forgotten_person_is_not_recognised"] = after is not None and not any(
+        o["person"] == second["name"] for o in after
     )
     named = await gate.get("/search", q=second["name"].lower())
     hit = [p for p in named["results"]["people"] if p["display_name"] == second["name"]]

@@ -659,7 +659,7 @@ async def test_enrolment_records_each_photograph_it_leaves_out_and_why() -> None
             if path.endswith("/process"):
                 return {"id": "run-" + path.split("/")[2]}
             if path.endswith("/resolve"):
-                return {"identity_id": "i1"}
+                return {"identity_id": "i1", "id": "o-" + path.split("/")[2]}
             return {"id": "p1"}  # /people
 
         async def get(self, path: str) -> dict[str, object]:
@@ -836,6 +836,186 @@ async def test_enrolment_leaves_out_a_photograph_whose_selected_face_was_not_fou
         {"person": "Ada", "file": "miss.jpg", "rule": "annotation_mismatch"}
     ]
     assert enrolment["skipped_photographs"]["annotation_mismatch"] == 1  # (the lone face stays out)
+
+
+async def test_enrolment_keeps_selected_occurrences_after_resolution_and_reassignment() -> None:
+    selected = [0.6, 0.6, 0.7, 0.7]
+    files = [Path("unplaced.jpg"), Path("placed.jpg")]
+    big = {"x": 0.0, "y": 0.0, "width": 0.5, "height": 0.5}
+    small = {"x": 0.6, "y": 0.6, "width": 0.1, "height": 0.1}
+
+    class Gate:
+        def __init__(self) -> None:
+            self.posts: list[tuple[str, dict[str, object] | None]] = []
+
+        async def post(self, path: str, body: dict[str, object] | None = None) -> dict[str, str]:
+            self.posts.append((path, body))
+            if path == "/sources/import":
+                return {"id": Path(str(body and body["path"])).stem}
+            if path.endswith("/process"):
+                return {"id": path.split("/")[2]}
+            if path.endswith("/resolve"):
+                return {"id": "resolved-subject", "identity_id": "identity"}
+            if path == "/people":
+                return {"id": "person"}
+            return {}
+
+        async def get(self, path: str) -> dict[str, object]:
+            if path.startswith("/processing-runs/"):
+                return {"state": "COMPLETED"}
+            if path == "/sources/unplaced/unresolved-faces":
+                return {
+                    "items": [
+                        {"bounding_box": big, "representation_id": "decoy"},
+                        {"bounding_box": small, "representation_id": "subject"},
+                    ]
+                }
+            if path == "/sources/placed/occurrences":
+                return {
+                    "items": [
+                        {
+                            "id": "decoy-occ",
+                            "identity_id": "other",
+                            "representative_observation": {"bounding_box": big},
+                        },
+                        {
+                            "id": "placed-subject",
+                            "identity_id": "other",
+                            "representative_observation": {"bounding_box": small},
+                        },
+                    ]
+                }
+            return {"items": []}
+
+    gate = Gate()
+    person = {"name": "Ada", "enrol": files, "selected": {f: selected for f in files}}
+    enrolled = await enrol(gate, [person], {})  # type: ignore[arg-type]
+
+    assert enrolled["Ada"]["sources"] == ["unplaced", "placed"]
+    assert enrolled["Ada"]["photos"] == files
+    assert enrolled["Ada"]["occurrences"] == ["resolved-subject", "placed-subject"]
+    assert ("/representations/subject/resolve", {"identity_id": None}) in gate.posts
+    assert (
+        "/occurrences/placed-subject/reassign",
+        {"expected_identity_id": "other", "identity_id": "identity"},
+    ) in gate.posts
+
+
+@pytest.mark.parametrize("mode", ["selected", "mismatch", "legacy"])
+async def test_workflow_uses_enrolled_subject_and_requires_a_subject_after_forget(
+    mode: str,
+) -> None:
+    big_box = {"x": 0.0, "y": 0.0, "width": 0.5, "height": 0.5}
+    small_box = {"x": 0.6, "y": 0.6, "width": 0.1, "height": 0.1}
+    selected = [0.6, 0.6, 0.7, 0.7]
+    query_box = [0.8, 0.0, 0.9, 0.1] if mode == "mismatch" else selected
+    first_photo, query_photo = Path("first.jpg"), Path("query.jpg")
+
+    def offered(name: str, score: float) -> dict[str, object]:
+        return {"identity": {"person": {"display_name": name}}, "similarity": score}
+
+    class Response:
+        status_code = 404
+
+        def __init__(self, faces: list[dict[str, object]]) -> None:
+            self.faces = faces
+
+        def raise_for_status(self) -> None:
+            pass
+
+        def json(self) -> dict[str, object]:
+            return {"faces": self.faces}
+
+    class Client:
+        async def post(self, path: str, json: dict[str, object]) -> Response:
+            if json["path"] == str(first_photo):
+                large: dict[str, object] = {
+                    "bounding_box": big_box,
+                    "possible_people": [offered("Wrong", 1.0)],
+                }
+                small: dict[str, object] = {
+                    "bounding_box": small_box,
+                    "possible_people": [offered("Ada", 1.0)],
+                }
+                if mode == "legacy":
+                    large["possible_people"] = [offered("Ada", 1.0)]
+                return Response([large, small])
+            large = {"bounding_box": big_box, "possible_people": [offered("Bob", 1.0)]}
+            small = {"bounding_box": small_box, "possible_people": []}
+            if mode == "legacy":
+                large["possible_people"] = []
+            return Response([large, small])
+
+        async def get(self, path: str) -> Response:
+            return Response([])
+
+    class Gate:
+        def __init__(self) -> None:
+            self.client = Client()
+            self.split_body: dict[str, object] | None = None
+            self.restored = False
+
+        async def get(self, path: str, **kwargs: object) -> dict[str, object]:
+            if path == "/search":
+                if kwargs.get("q") == "bob":
+                    return {
+                        "results": {
+                            "people": [{"display_name": "Bob", "biometric_memory_forgotten": True}],
+                            "occurrences": [],
+                        }
+                    }
+                occurrences = [1] if kwargs.get("recycled") == "include" or self.restored else []
+                return {
+                    "results": {"people": [{"display_name": "Ada"}], "occurrences": occurrences}
+                }
+            if path == "/identities/a":
+                return {"revision": 1, "occurrence_count": 3}
+            raise AssertionError(f"unexpected get: {path}")
+
+        async def post(self, path: str, body: dict[str, object] | None = None) -> dict[str, object]:
+            if path.endswith("/restore"):
+                self.restored = True
+            if path.endswith("/split"):
+                self.split_body = body
+                return {"id": "detached", "revision": 1}
+            return {}
+
+        async def delete(self, path: str) -> None:
+            pass
+
+    people = [
+        {"name": "Ada", "selected": {} if mode == "legacy" else {first_photo: selected}},
+        {
+            "name": "Bob",
+            "query": [query_photo],
+            "selected": {} if mode == "legacy" else {query_photo: query_box},
+        },
+    ]
+    enrolled = {
+        "Ada": {
+            "faces": 3,
+            "sources": ["s1", "s2", "s3"],
+            "photos": [first_photo],
+            "occurrences": ["o1", "selected-occurrence", "o3"],
+            "identity_id": "a",
+            "person_id": "pa",
+        },
+        "Bob": {
+            "faces": 3,
+            "sources": ["b1", "b2", "b3"],
+            "photos": [],
+            "occurrences": ["b-o1", "b-o2", "b-o3"],
+            "identity_id": "b",
+            "person_id": "pb",
+        },
+    }
+    gate = Gate()
+
+    checks = await assisted_recognition_gate.workflow(gate, people, enrolled, {})  # type: ignore[arg-type]
+
+    assert checks["recycled_image_still_recognises_the_person"] is True
+    assert checks["forgotten_person_is_not_recognised"] is (mode != "mismatch")
+    assert gate.split_body == {"occurrence_ids": ["selected-occurrence"], "expected_revision": 1}
 
 
 def test_two_manifests_in_sequence_never_share_a_selected_face(tmp_path: Path) -> None:
