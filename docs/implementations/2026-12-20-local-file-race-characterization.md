@@ -3,7 +3,7 @@
 - **Date:** 2026-12-20
 - **Milestone / tracker IDs:** folder remediation; no tracker ID
 - **Status:** partial; synthetic characterization
-- **Commits:** PR #350: `test(storage): characterize local handle races`
+- **Commits:** PR #350 commits (draft; see PR history)
 
 ## What changed and why
 
