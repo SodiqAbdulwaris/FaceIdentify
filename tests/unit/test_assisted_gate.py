@@ -368,7 +368,10 @@ async def test_gate_reports_input_claims_without_asserting_review(
     if kind == "declared_verified":
         assert "manifest declares verified labels" in report["what"]
         assert "during preflight" in caveat
-        assert "did not independently establish human review or the exporter" in caveat
+        assert "declared version against 1 and 2, that people is a mapping" in caveat
+        assert "each listed photograph's digest" in caveat
+        assert "did not validate the complete manifest schema" in caveat
+        assert "independently establish human review or the exporter" in caveat
         assert "Later reads may use changed photograph bytes" in caveat
     elif kind == "ordinary_with_provenance":
         assert "supplier (example)" in caveat

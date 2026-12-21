@@ -7,8 +7,9 @@
 ## What changed
 
 Partial and final assisted-gate reports distinguish a manifest's declaration from evidence
-the gate checked. A verified-kind manifest receives schema and per-entry photo digest checks
-at preflight, but the report no longer claims that the gate established human review or a
+the gate checked. For a verified-kind manifest it checks the declared version against 1 and 2,
+the `people` mapping and per-entry photo digests at preflight; it does not validate the complete
+manifest schema. The report no longer claims that the gate established human review or a
 particular exporter. It warns that later reads may see different bytes. Ordinary manifests no
 longer default to an assumed Commons source; any provenance record is described as a supplied
 claim. The annotation-mismatch description no longer asserts who selected the face. Existing
@@ -31,6 +32,10 @@ policy, labels, face selection or workflow guards.
 - The first PR head failed CI Ruff lint on a long docstring line introduced after the local lint
   run. After wrapping it, `uv run ruff format --check .` (427 files) and `uv run ruff check .`
   passed on the corrected source; the focused 61-test suite also passed again.
+- A subsequent advisory inspection identified an overstatement that the complete schema was
+  checked. The report, guide and synthetic assertions were narrowed to the checks performed.
+  Afterward, Ruff format and lint, both mypy platform checks and all 61 focused tests passed.
+  That advisory was not a qualifying independent review and ran no tests.
 - `uv run mypy` and `uv run mypy --platform linux`: passed (397 source files each).
 - Full suite and real-model evaluation were not run locally; CI and owner review remain required.
 

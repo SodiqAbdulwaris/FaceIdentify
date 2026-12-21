@@ -225,7 +225,7 @@ def choose_people(
             path = (dataset / entry["file"]).resolve()
             if root not in path.parents:
                 raise SystemExit(f"{entry['file']} is outside the dataset folder")
-            expected = entry.get("sha256")  # (a verified manifest records what was reviewed)
+            expected = entry.get("sha256")  # (the digest supplied by the manifest)
             if verified and (not isinstance(expected, str) or not expected):
                 raise SystemExit(f"{entry['file']} has no verified digest")
             face = entry.get("face")  # (the face the reviewer selected, if they selected one)
@@ -288,9 +288,11 @@ def label_description(verified: bool, provenance: dict[str, Any] | None) -> dict
             "what": "TST-057A assisted recognition and the M5 real-world gate "
             "(manifest declares verified labels)",
             "label_caveat": (
-                "The input declares a verified manifest; the gate checked its schema and each "
-                "listed photograph's digest during preflight. It did not independently establish "
-                "human review or the exporter. Later reads may use changed photograph bytes."
+                "The input declares a verified manifest; during preflight the gate checked the "
+                "declared version against 1 and 2, that people is a mapping, and each listed "
+                "photograph's digest. It did not validate the complete manifest schema or "
+                "independently establish human review or the exporter. Later reads may use "
+                "changed photograph bytes."
             ),
         }
     source = (
@@ -998,7 +1000,7 @@ async def main_async(args: argparse.Namespace) -> int:
     provenance_path = dataset / "PROVENANCE.json"  # (an imported ready-labelled dataset)
     provenance = load_provenance(provenance_path)
     verified = manifest.get("kind") == "verified-manifest"
-    if verified:  # the manifest declares this kind; its schema and digests are checked
+    if verified:  # check the declared version and people mapping, not the complete schema
         if manifest.get("schema_version") not in (1, 2) or not isinstance(
             manifest.get("people"), dict
         ):
