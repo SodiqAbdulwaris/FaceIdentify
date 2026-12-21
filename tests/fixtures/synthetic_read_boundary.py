@@ -63,10 +63,12 @@ class SyntheticController:
         launch: Callable[..., None] | None = None,
         receive: Callable[..., None] = _receive,
         terminate: Callable[..., None] | None = None,
+        close_receive: Callable[..., None] | None = None,
     ) -> None:
         self._launch = launch or (lambda process: process.start())
         self._receive = receive
         self._terminate = terminate or (lambda process: process.terminate())
+        self._close_receive = close_receive or (lambda pipe: pipe.close())
         self._lock = threading.Lock()
         self._active: threading.Thread | None = None
 
@@ -178,7 +180,7 @@ class SyntheticController:
                     threading.Event().wait(_CLEANUP_SECONDS)
             # Close before waiting for the receiver: a blocked receive may need cancellation.
             # If it still does not exit, keep the slot occupied until it does.
-            receive.close()
+            self._close_receive(receive)
             if receiver is not None:
                 receiver.join(_CLEANUP_SECONDS)
                 while receiver.is_alive():
