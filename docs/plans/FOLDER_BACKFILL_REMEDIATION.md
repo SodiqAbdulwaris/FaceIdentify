@@ -46,6 +46,8 @@ A synthetic [characterization](../implementations/2026-12-14-backfill-correction
 
 [Synthetic local-file race characterization](../implementations/2026-12-20-local-file-race-characterization.md) records both a plain substitution consumed before open and a benign parent attribute change visible on a retained handle. The tests do not establish the behavior of reparse mutation, filters, recall or full traversal.
 
+[Synthetic mapped-writer evidence](../implementations/2026-12-21-local-file-mapped-writer.md) records one NTFS case where a preexisting writable view prevented a local-file open until unmapped. It also records limits of file IDs for a future listing-identity design. Neither result establishes complete traversal safety or a workflow contract.
+
 On 2026-12-14 an [isolated experimental iterator](../implementations/2026-12-14-directory-handle-enumeration.md) was added for enumeration on a caller-owned handle. It does not validate the handle, safely open children or establish filter guarantees; the directory boundary and guarded workflows remain incomplete.
 
 - Candidate enumeration is `GetFileInformationByHandleEx` with `FileIdBothDirectoryRestartInfo` followed by `FileIdBothDirectoryInfo`, on the retained verified directory handle. Microsoft documents enumeration continuation on that handle and an eight-byte alignment requirement for the variable-length records: [information classes](https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ne-minwinbase-file_info_by_handle_class), [record layout](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_both_dir_info). This is a candidate, not a validated implementation.
