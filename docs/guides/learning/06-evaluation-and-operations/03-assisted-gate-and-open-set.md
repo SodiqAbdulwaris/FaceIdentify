@@ -36,8 +36,9 @@ report); `--manifest` (a verified manifest from `label_review.py export`), `--pe
 
 Labels come from the supplied manifest. A manifest may declare itself verified (including one
 exported by the [review tool](04-label-review-tool.md)), but the gate cannot authenticate its
-exporter or confirm that a human reviewed it. It checks the verified-manifest schema and listed
-photo digests during preflight; subsequent reads reopen the paths and may see changed bytes.
+exporter or confirm that a human reviewed it. During preflight it checks the declared version
+against 1 and 2, that `people` is a mapping, and listed photo digests; it does not validate the
+complete manifest schema. Subsequent reads reopen the paths and may see changed bytes.
 Both partial and final reports state these limits. An ordinary manifest's provenance record is a
 supplied claim, not independently checked ground truth.
 
