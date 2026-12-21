@@ -46,6 +46,8 @@ Both were `IN_PROGRESS` from 2026-10-01 and 2026-10-03. Verdict: **stale, now `P
 tests), #176 (PDF query needs a product decision; not needed for M5), #180 and #221 (M6), #181
 (evaluation-tool improvement, no M5 criterion), #183 (M8 release blocker), #66 (below).
 
+> **Decision 2026-12-20:** The owner decided in the task conversation that #183 blocks public release only; the personal-use installer may proceed on this issue. Dataset permissions remain unverified and other release gates still apply.
+
 > **Decision 2026-12-20:** The owner confirmed the [locked #176 decision](https://github.com/SodiqAbdulwaris/FaceIdentify/issues/176#issuecomment-6164932125) as authoritative: all-page rendering plus embedded-image extraction. Detailed design and implementation remain open; the historical product-decision statement above is superseded.
 
 ## Issue #66 verdict: done as scoped (recommended close)

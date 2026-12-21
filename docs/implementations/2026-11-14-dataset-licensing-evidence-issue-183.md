@@ -5,6 +5,8 @@
 - **Status:** partial (CelebA verified; LFW permission-unverified by evidence, as decided)
 - **Commits:** PR for #183: `docs(licensing): separate verified dataset terms from unknowns`
 
+> **Decision 2026-12-20:** The owner decided in the task conversation that #183 blocks public release only; the personal-use installer may proceed on this issue. Dataset permissions remain unverified and other release gates still apply.
+
 ## What changed
 
 - `docs/research/licensing-and-commercialization.md` section 10.3 rewritten as an evidence record in

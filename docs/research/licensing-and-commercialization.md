@@ -334,7 +334,7 @@ Honest limits of the Commons set, which matter for any claim built on it:
   and biometric data like the others.
 - The Commons set above is **parked**, not removed: its review log and exports stay for later.
 
-### 10.3 LFW and CelebA terms: evidence record (re-read 2026-11-14)
+### 10.3 LFW and CelebA terms: evidence record (rechecked 2026-12-20)
 
 This is a **reading of published terms by an engineer's assistant, not legal advice.** Quotes are kept
 to a few words; everything else is a summary. It covers the two **datasets** only. The licences of the
@@ -356,7 +356,7 @@ does not establish clearance from the individual rights holders for this project
 were accessible and remain consistent with the restrictions and citation distinction below. The
 [LFW technical report](https://people.cs.umass.edu/~elm/papers/lfw.pdf) was accessible and describes
 the benchmark's source photographs; it does not establish permission for this project's use. The
-live LFW page and the archived snapshot were inaccessible through the web tool on this recheck;
+live LFW page was inaccessible through the author’s web tool; a parallel research check reported the archived snapshot inaccessible through its web tool;
 the 2026-11-14 archived reading below is historical evidence, not a verification of current terms.
 Neither LFW permission nor CelebA individual image-rights clearance has been established.
 
@@ -405,7 +405,7 @@ Neither LFW permission nor CelebA individual image-rights clearance has been est
 | 2026-11-14 | `.../lfw/resources.html` via the archive | HTTP 404 |
 | 2026-11-14 | maintainers' published statements (the page's DISCLAIMER, the report) | no licence statement; see Class A |
 | 2026-12-13 | live `http://vis-www.cs.umass.edu/lfw/` through the web tool | inaccessible; no live terms read |
-| 2026-12-20 | live LFW page and archived snapshot through the web tool | inaccessible; no current live terms or archived text reverified |
+| 2026-12-20 | live LFW page through the author’s web tool; archived snapshot through a parallel research check | inaccessible through those tools; no current live terms or archived text reverified |
 
 **Citations required or requested**
 
