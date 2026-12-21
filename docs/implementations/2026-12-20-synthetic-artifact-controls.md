@@ -35,3 +35,10 @@ Do not use it on a release artifact or untrusted input. It demonstrates a small 
 not complete payload coverage or absence of dataset material. Tool selection and controls for the
 actual formats remain open, as do LFW permission and CelebA image rights. No dataset, private data,
 installer, model, database or index was accessed. No product or security policy changed.
+
+## Review follow-up
+
+The ZIP flag is only metadata and the byte budget trusts declared sizes. Explicit limit cases now
+use a dedicated exception; unexpected `ValueError`, `OSError` and `RuntimeError` are no longer
+converted to inconclusive. Malformed ZIP, EOF and unsupported compression remain explicit incomplete
+cases. The script remains synthetic-only and does not establish safe handling of untrusted archives.
