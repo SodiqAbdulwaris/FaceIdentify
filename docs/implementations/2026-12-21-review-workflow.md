@@ -3,7 +3,7 @@
 - **Date:** 2026-12-21
 - **Milestone / tracker IDs:** Review process; no tracker assigned
 - **Status:** partial; documentation written, review environment not verified
-- **Commits:** PR pending: `docs: permit isolated writable reviews`
+- **Commits:** PR #356: `docs: permit isolated writable reviews`; `docs: record review workflow PR`
 
 ## What changed
 
