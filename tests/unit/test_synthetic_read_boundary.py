@@ -2,6 +2,7 @@
 
 import multiprocessing as mp
 import threading
+from typing import Any
 
 import pytest
 
@@ -89,4 +90,63 @@ def test_launch_exception_after_start_reaps_owned_child() -> None:
 
     controller = SyntheticController(launch=launch)
     assert controller.read("ok", ready_event(), 10) == ("invalid", b"")
+    assert controller.read("ok", ready_event(), 10) == ("ok", b"generated image bytes")
+
+
+def test_stuck_receiver_keeps_slot_after_pipe_is_closed() -> None:
+    entered = threading.Event()
+    release = threading.Event()
+    pipes: list[Any] = []
+
+    def stuck_receive(pipe: Any, result: Any) -> None:
+        pipes.append(pipe)
+        entered.set()
+        release.wait()
+
+    controller = SyntheticController(receive=stuck_receive)
+    outcome: list[tuple[str, bytes]] = []
+    thread = threading.Thread(
+        target=lambda: outcome.append(controller.read("ok", ready_event(), 1))
+    )
+    thread.start()
+    try:
+        assert entered.wait(10)
+        thread.join(10)
+        assert outcome == [("timeout", b"")]
+        assert pipes[0].closed
+        assert not controller.wait_idle(0.1)
+        assert controller.read("ok", ready_event(), 1) == ("busy", b"")
+    finally:
+        release.set()
+        thread.join(10)
+    assert controller.wait_idle(10)
+
+
+def test_failed_termination_retains_slot_until_cleanup_succeeds() -> None:
+    entered = threading.Event()
+    release = threading.Event()
+
+    def terminate(process: Any) -> None:
+        entered.set()
+        if not release.is_set():
+            raise OSError("synthetic termination failure")
+        process.terminate()
+
+    controller = SyntheticController(terminate=terminate)
+    ready = ready_event()
+    outcome: list[tuple[str, bytes]] = []
+    thread = threading.Thread(
+        target=lambda: outcome.append(controller.read("read_stall", ready, 1))
+    )
+    thread.start()
+    try:
+        assert ready.wait(10)  # type: ignore[attr-defined]
+        assert entered.wait(10)
+        thread.join(10)
+        assert outcome == [("timeout", b"")]
+        assert controller.read("ok", ready_event(), 1) == ("busy", b"")
+    finally:
+        release.set()
+        thread.join(10)
+    assert controller.wait_idle(10)
     assert controller.read("ok", ready_event(), 10) == ("ok", b"generated image bytes")

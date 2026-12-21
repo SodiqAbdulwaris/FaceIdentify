@@ -45,6 +45,14 @@ prove their individual causes. The subsequent full `uv run pytest -q --tb=short`
 isolated fixture, passed: 4208 passed and 4 deselected in 939.58 seconds. Both rerun logs were
 captured in the temporary test state; this is not a packaged-app or network-share validation.
 
+Review follow-up: the controller now closes the receive endpoint before waiting for a receiver
+thread, while retaining its slot if that thread does not exit. Injected seams exercise a stuck
+receiver, endpoint closure and later release, and a termination failure followed by successful
+cleanup and retry. `uv run pytest -q tests/unit/test_synthetic_read_boundary.py` passed 11 tests.
+Repository-wide Ruff format, Ruff lint and mypy checks also passed after the follow-up.
+The injected receiver is not a stalled OS transport operation; endpoint closure is not proven to
+cancel every Windows receive. The full suite result above predates this follow-up.
+
 ## Open work and limitations
 
 The truncated application frame is delivered as a complete transport message: a blocked partial

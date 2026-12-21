@@ -51,15 +51,22 @@ def _receive(pipe: Connection, result: queue.Queue[tuple[str, bytes]]) -> None:
             result.put(("invalid", b""))
             return
         result.put(("ok", frame[4:]))
-    except (EOFError, OSError):
+    except (EOFError, OSError, ValueError):
         result.put(("invalid", b""))
 
 
 class SyntheticController:
     """One owned attempt including any unconfirmed cleanup; never a production policy."""
 
-    def __init__(self, launch: Callable[..., None] | None = None) -> None:
+    def __init__(
+        self,
+        launch: Callable[..., None] | None = None,
+        receive: Callable[..., None] = _receive,
+        terminate: Callable[..., None] | None = None,
+    ) -> None:
         self._launch = launch or (lambda process: process.start())
+        self._receive = receive
+        self._terminate = terminate or (lambda process: process.terminate())
         self._lock = threading.Lock()
         self._active: threading.Thread | None = None
 
@@ -141,7 +148,9 @@ class SyntheticController:
             self._launch(process)
             send.close()
             if not stop.is_set() and time.monotonic() < deadline:
-                receiver = threading.Thread(target=_receive, args=(receive, result), daemon=True)
+                receiver = threading.Thread(
+                    target=self._receive, args=(receive, result), daemon=True
+                )
                 receiver.start()
                 while not stop.is_set() and time.monotonic() < deadline:
                     try:
@@ -160,18 +169,20 @@ class SyntheticController:
                 try:
                     if process.pid is not None:
                         if process.is_alive():
-                            process.terminate()
+                            self._terminate(process)
                         process.join(_CLEANUP_SECONDS)
                         if process.is_alive():
                             continue
                     break
                 except (OSError, RuntimeError, ValueError, AssertionError):
                     threading.Event().wait(_CLEANUP_SECONDS)
+            # Close before waiting for the receiver: a blocked receive may need cancellation.
+            # If it still does not exit, keep the slot occupied until it does.
+            receive.close()
             if receiver is not None:
                 receiver.join(_CLEANUP_SECONDS)
                 while receiver.is_alive():
                     receiver.join(_CLEANUP_SECONDS)
-            receive.close()
             if process.pid is not None:
                 process.close()
             finished.put(outcome)
