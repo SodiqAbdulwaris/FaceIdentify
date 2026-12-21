@@ -28,7 +28,9 @@ policy, labels, face selection or workflow guards.
 - `uv run pytest -q tests/unit/test_assisted_gate.py`: 61 passed. Synthetic fake gate operations
   exercise partial and final report writing for a self-declared verified manifest and ordinary
   manifests with and without a provenance record; no inference or real photographs were used.
-- `uv run ruff format --check .`: 427 files already formatted; `uv run ruff check .`: passed.
+- The first PR head failed CI Ruff lint on a long docstring line introduced after the local lint
+  run. After wrapping it, `uv run ruff format --check .` (427 files) and `uv run ruff check .`
+  passed on the corrected source; the focused 61-test suite also passed again.
 - `uv run mypy` and `uv run mypy --platform linux`: passed (397 source files each).
 - Full suite and real-model evaluation were not run locally; CI and owner review remain required.
 
