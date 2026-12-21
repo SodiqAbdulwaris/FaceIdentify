@@ -45,8 +45,9 @@ evaluated, with why (from the first query pass); a photograph with several faces
 one is "not evaluated (ambiguous subject)", not a loss of the pipeline.
 A manifest entry may carry a selected face: a normalised box on the upright picture. The gate does
 not establish who selected it or whether it was exported by the review tool. That photograph's
-subject is then the one detected face that corresponds to the box (`face_boxes.match_face`: intersection over union of
-at least 0.5, and no other face that close), whatever its size; if no detected face corresponds,
+subject is then the one detected face that corresponds to the box (`face_boxes.match_face`:
+intersection over union of at least 0.5, and no other face that close), whatever its size; if no
+detected face corresponds,
 the photograph is left out as "annotation mismatch" and no other face is taken instead. A
 photograph without a selected face keeps the rule above.
 This is a local run (the weights are not in CI) and is recorded in the tracker with its evidence.
