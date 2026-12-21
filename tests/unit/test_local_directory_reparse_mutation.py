@@ -108,6 +108,17 @@ def test_retained_directory_can_gain_junction_reparse_point(
             held.append(parent)
             platform._plain(parent, directory=True)
 
+        positive = source / "fixture"
+        positive.write_bytes(b"control")
+        try:
+            control = platform._open(parent, "fixture", exclusive_write=False)
+            try:
+                platform._plain(control, directory=False)
+            finally:
+                platform._close(control)
+        finally:
+            positive.unlink()
+
         writer = kernel.CreateFileW(str(source), 0x100, 0x3, None, 3, 0x02200000, None)
         assert writer is not None
         assert writer != ctypes.c_void_p(-1).value
