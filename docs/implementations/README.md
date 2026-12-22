@@ -8,6 +8,8 @@
 
 - [2026-12-21: Local file mapped writer](2026-12-21-local-file-mapped-writer.md)
 
+- [2026-12-20: Synthetic network read experiment](2026-12-20-synthetic-network-read-experiment.md)
+
 - [2026-12-20: Synthetic artifact controls](2026-12-20-synthetic-artifact-controls.md)
 
 - [2026-12-20: Gate provenance report](2026-12-20-gate-provenance-report.md)
