@@ -36,7 +36,7 @@ Two clarifications the code enforces by habit rather than by tooling:
 | `AGENTS.md`, [engineering workflow](../../AGENT_HANDOFF.md) | Where contributors and agents start |
 | `docs/specs/` | **Authoritative** architecture and contracts. The schema comes from `PERSISTENCE_IMPLEMENTATION.md` |
 | `docs/plans/` | Plans, roadmap, the test tracker, and `PROJECT_STATUS.md` (the one-page status) |
-| `docs/implementations/` | One dated entry for every change that was made |
+| `docs/implementations/` | Dated implementation decisions and evidence |
 | `docs/guides/`, `docs/strategy/`, `docs/research/` | How-tos, test strategy, stack and model research |
 | `docs/guides/learning/` | This guide |
 | `backend/api/` | Routes (`routes/`), `host.py`, `startup.py` (lifespan), `scheduler.py`, `events.py`, `errors.py` |
