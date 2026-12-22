@@ -49,6 +49,8 @@ def inventory(
 
 
 def main() -> None:
+    if not __debug__:
+        raise RuntimeError("synthetic controls require Python without optimization")
     canary = "prohibited-path/SYNTHETIC-CANARY.txt"
     nested = archive({canary: b"synthetic nested canary"})
     positive = archive({canary: b"synthetic canary", "nested.zip": nested})
