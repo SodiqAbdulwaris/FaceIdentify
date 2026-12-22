@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-20: Retained directory reparse mutation](2026-12-20-retained-directory-reparse-mutation.md)
+
 - [2026-12-20: Synthetic artifact controls](2026-12-20-synthetic-artifact-controls.md)
 
 - [2026-12-20: Gate provenance report](2026-12-20-gate-provenance-report.md)
