@@ -42,7 +42,7 @@ A synthetic [characterization](../implementations/2026-12-14-backfill-correction
 
 [Synthetic retained-directory mutation](../implementations/2026-12-20-retained-directory-reparse-mutation.md) showed an empty NTFS directory becoming a junction after inspection while its handle was held. An explicit reinspection rejected it and a later relative open failed in that fixture; this is not a guarantee for other environments or a completed traversal boundary.
 
-[Filter and recall evidence](../implementations/2026-12-20-local-directory-filter-evidence.md) records why the present checks and a one-time filter inventory do not by themselves establish locality for subsequent operations. It proposes synthetic mutation tests and an explicit supported-environment model; neither has been completed.
+[Filter and recall evidence](../implementations/2026-12-20-local-directory-filter-evidence.md) records why the present checks and a one-time filter inventory do not by themselves establish locality for subsequent operations. The retained-directory mutation fixture above covers one proposed case; broader tests and the supported-environment model remain incomplete.
 
 On 2026-12-14 an [isolated experimental iterator](../implementations/2026-12-14-directory-handle-enumeration.md) was added for enumeration on a caller-owned handle. It does not validate the handle, safely open children or establish filter guarantees; the directory boundary and guarded workflows remain incomplete.
 
