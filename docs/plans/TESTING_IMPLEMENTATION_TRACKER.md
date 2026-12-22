@@ -182,7 +182,7 @@ started.
 
 **Milestone gate:** A single image can be imported, processed, represented, recognised and persisted.
 
-**M3 status** (started 2026-10-02; plan in `.agents/CONTEXT.md` item 7):
+**M3 status** (started 2026-10-02; plan in item 7 of the [historical context](https://github.com/SodiqAbdulwaris/FaceIdentify/blob/a8a836ea68a09f63859c1ec3af6d9c6cc9ad081d/.agents/CONTEXT.md)):
 
 | ID | Status | Evidence / remaining work |
 |---|---|---|

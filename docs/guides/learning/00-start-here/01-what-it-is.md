@@ -26,7 +26,7 @@ that is currently switched off until its quality has been measured on verified d
 |---|---|
 | What is built, what is not, right now | [`docs/plans/PROJECT_STATUS.md`](../../../plans/PROJECT_STATUS.md) |
 | The product requirements | [`docs/specs/product-definition-and-requirements-v1.md`](../../../specs/product-definition-and-requirements-v1.md) |
-| The decisions the owner has made | [`.agents/CONTEXT.md`](../../../../.agents/CONTEXT.md) (dated `Decision` notes) |
+| Product decisions | The affected spec or plan. See [Milestones and decisions](../06-evaluation-and-operations/07-milestones-tracker-decisions.md) for the map. |
 | The locked technology choices | [`docs/research/tech-stack.md`](../../../research/tech-stack.md) |
 
 ## 3. How it works (the product, in four sentences)

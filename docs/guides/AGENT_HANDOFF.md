@@ -97,8 +97,9 @@ shell behavior. Record owner testing of the installed app as separate acceptance
 - Before removing an owned worktree, check for local changes and linked directories. A Windows
   junction may point at a live library or model state. Preserve pending work and shared data.
 - Record the change, why it matters, checks and remaining risk in the PR. Resolve material
-  findings, verify required checks and resolved threads on the current PR, then rebase-merge
-  with the owner's authorization. Re-run affected checks when integration changes the diff.
+  findings, confirm required checks and resolved threads on the current PR, then rebase-merge
+  with the owner's authorization. When a later commit or base update materially changes the
+  reviewed diff, re-run affected checks and have a fresh reviewer or the owner review that delta.
 
 Name the branch for the change using a work type and a lowercase description. The allowed
 types are `feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`, `perf`, `style`
