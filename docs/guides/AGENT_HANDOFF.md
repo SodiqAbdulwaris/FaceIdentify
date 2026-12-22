@@ -62,6 +62,16 @@ Open gaps and next owner:
 | Installer | The [installer workflow](../../.github/workflows/installer.yml) and a dedicated scratch install when needed |
 | Recognition or performance | Synthetic regressions first. Follow the [evaluation protocol](../strategy/ML_BENCHMARKS_AND_EVALUATION_PROTOCOL.md) for measured claims. |
 
+To check the frontend and real backend together with generated images and stand-in model files,
+run this from the repository root after setup.
+
+```powershell
+npm run test:e2e --workspace frontend -- e2e/workflow.e2e.tsx e2e/setup.e2e.tsx
+```
+
+These tests use a simulated DOM and replace native shell calls. Use the Windows desktop checks
+when the native shell or installed app is in scope.
+
 Use the [testing guide](TESTING_GUIDE.md) for fixtures and the pinned FFmpeg setup. Run the checks
 for the affected boundaries and add a regression test when existing coverage misses the failure.
 For measured claims, record the workload, build, baseline, relevant model, provider or hardware,

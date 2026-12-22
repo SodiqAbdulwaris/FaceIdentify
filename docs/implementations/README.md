@@ -59,9 +59,9 @@
 - [2026-12-09: Pairwise recognition diagnostic](2026-12-09-pairwise-diagnostic.md)
 - [2026-12-10: System FFmpeg and fallback](2026-12-10-system-ffmpeg.md)
 
-Every implemented change gets one entry here (see `.agents/rules/documentation.md`). Entries are
-the project's history of what was built, why, and how it was verified. Specs say what *should*
-exist; this log says what *does*.
+Use an entry here for significant implementation decisions and evidence that should outlast the
+pull request. Routine progress and verification can live in the PR. See the
+[engineering workflow](../guides/AGENT_HANDOFF.md) for handoff and review guidance.
 
 ## Naming
 
