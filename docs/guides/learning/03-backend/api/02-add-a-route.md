@@ -7,10 +7,9 @@ registration, a test, and the generated contract the front end is typed from. Th
 complete, tiny route end to end, exactly as it was done in a **scratch checkout on 2026-10-12** (everything was
 discarded afterwards: this guide's pull request commits no route), including what fails if you skip a step.
 
-> **First, the rules.** `.agents/rules/scope.md` forbids inventing API contracts the specs do not define, and
-> specs are not edited without the owner's approval. A real new route needs: the requirement, an entry in
-> `docs/specs/API and Contracts.md` (agreed with the owner), and a plan or implementation entry. The route below is
-> a **practice route** to learn the mechanics, never to be merged.
+> **Confirm the contract.** Use `docs/specs/API and Contracts.md` to align the route with its callers.
+> Resolve material behavior or compatibility decisions before implementation. The route below is a
+> practice exercise for a scratch checkout.
 
 ## 2. Where it lives
 
@@ -129,7 +128,7 @@ clean afterwards). Do it in a branch you will throw away.
    covers the same query).
 8. **Throw the practice away:** `git restore` the three edited files, delete the two new ones. The commit-ready
    version of a real route also needs: the spec entry, the front-end use, an implementation entry in
-   `docs/implementations/`, and `PROJECT_STATUS.md`/`CONTEXT.md` if what is built changes.
+   the relevant API contract and PR. Update project status if the milestone moves.
 
 ## 5. Change it
 

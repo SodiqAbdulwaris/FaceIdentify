@@ -126,7 +126,7 @@ show nothing from `tests/`.
 
 To change a *real* test, find the rule's own test file, make the code change, and run that file and its
 neighbours first, then the whole folder (`tests/unit`, then `tests/integration`). The rule for bugs is
-fixed in `.agents/rules/testing.md`: **a bug fix gets a test that fails without the fix**; and you never
+described in the [testing guide](../../../TESTING_GUIDE.md): a regression test should fail before the fix; never
 delete, skip, or weaken a test to get green.
 
 ## 6. Break it on purpose
@@ -157,5 +157,5 @@ deliberate: a misspelling or a new deprecation fails loudly rather than scrollin
 ## 8. Related files
 
 - Previous: [02 uv](02-uv-and-dependencies.md) · Next: [04 ruff and mypy](04-ruff-and-mypy.md)
-- [`docs/guides/TESTING_GUIDE.md`](../../../TESTING_GUIDE.md), [`.agents/rules/testing.md`](../../../../../.agents/rules/testing.md)
+- [`docs/guides/TESTING_GUIDE.md`](../../../TESTING_GUIDE.md)
 - [`tests/conftest.py`](../../../../../tests/conftest.py)

@@ -5,36 +5,31 @@
 **Git** records every version of every file as a chain of **commits**, each with a message, an author
 and a parent. A **branch** is a movable name for a line of commits. `main` is the shared, protected
 line. A **pull request** (PR) asks to merge a branch into `main`; GitHub shows the difference, runs the
-checks and records the review. This project has an unusually strict version of that workflow because
-it is built with an AI assistant and checked by independent reviewers. This lesson is the workflow, as
-commands you can run.
+checks and records the review. This lesson walks through the repository's branch, commit and pull request checks.
 
 ## 2. Where it lives
 
 | Rule or tool | Where |
 |---|---|
-| The non-negotiable rules | `AGENTS.md`; details in `.agents/rules/branches.md`, `commits.md`, `documentation.md` |
+| Project guidance | [AGENTS.md](../../../../../AGENTS.md) and the [engineering workflow](../../../AGENT_HANDOFF.md) |
 | The local hooks | `.githooks/commit-msg`, `pre-commit`, `pre-push`, `check-branch-name`; enabled by `git config core.hooksPath .githooks` |
 | The server-side protection of `main` | `.github/rulesets/main.json` (a PR is required; rebase merge only; five required checks; no bypass) |
 | CI | `.github/workflows/ci.yml` (see [CI](06-ci.md)) |
 
 ## 3. How it works
 
-**Branch names** are `<type>/<short-kebab-description>` where the type is one of `feat fix docs chore
-refactor test ci build perf style revert`: `feat/identity-merge-service`, `docs/learning-guide-restructure`.
-Only one `/`; lowercase words joined by single hyphens.
+**Branch names** use a work type and a lowercase kebab-case task description, such as
+`feat/identity-merge-service`, `docs/learning-guide` and `fix/sqlite-busy-retry`.
 
 **Commit messages** are [Conventional Commits](https://www.conventionalcommits.org/):
-`type(scope): subject`. The header is at most **72 characters**, in the imperative ("add", not "added"),
-with no trailing period; the body explains **why**, not what. Small commits, one logical change each,
-every commit leaving the tests passing. Lockfiles and generated files go in the same commit as the
-change that caused them.
+`type(scope): subject`. Keep the header concise and use the body for the rationale when needed.
+Keep commits focused, with lockfiles and generated files alongside the change that caused them.
 
 **The daily loop**:
 
 ```bash
-git switch main && git pull                   # start from an up-to-date main
-git switch -c docs/short-description          # one branch per task
+git fetch origin main
+git switch -c docs/short-description origin/main
 # ... edit files ...
 git status                                    # what changed?
 git diff                                      # exactly how?
@@ -45,17 +40,16 @@ gh pr create ...                              # open the pull request
 ```
 
 **The pull request**: a title in the same Conventional Commits form; a description saying what changed
-and why, how it was verified (commands *and* results), and a link to the `docs/implementations/` entry.
+and why, how it was verified (commands and results), and any remaining gaps.
 `main` takes only **rebase merges** (a rebase replays the branch's commits on top of the current `main`,
 keeping the history a straight line), after all required checks pass **on the exact head commit**.
 
-**Rebase conflicts** happen when two branches edited the same lines (often `PROJECT_STATUS.md` or
-`.agents/CONTEXT.md`). You resolve them by keeping both sides' meaning. Never `git push --force` to
-`main`; `--force-with-lease` on your own branch is the safe form.
+**Rebase conflicts** happen when branches edit the same lines. Preserve both changes where they
+still apply. If you need to update your own published branch after a rebase, use an explicit
+`--force-with-lease` against the previously observed remote head.
 
-**Review**: agent-opened PRs use independent review or the owner's own review. The full
-procedure is in `.agents/rules/branches.md` and is summarised in
-[rules, branches and reviews](../../06-evaluation-and-operations/06-rules-branches-reviews.md).
+**Review**: use the [engineering workflow](../../../AGENT_HANDOFF.md#review-and-integrate) to
+review material changes, verify the integrated result and record outstanding findings.
 
 ## 4. Try it
 
@@ -74,7 +68,7 @@ GitHub login and was done through the GitHub tools, not repeated here).
 
    Expected: `commit-msg: header does not follow Conventional Commits`, the header it saw, the expected
    form, the type list, and `exit=1`. Now `echo "docs(learning): add the thing" > /tmp/m3.txt` and run it
-   on that: no output, `exit=0`. A header of 86 characters says `header is 86 chars; keep it <= 72`.
+   on that. It exits successfully with no output.
 3. **Test the branch-name rule:**
 
    ```bash
@@ -89,10 +83,8 @@ GitHub login and was done through the GitHub tools, not repeated here).
    git diff --stat origin/main...HEAD | tail -3
    ```
 
-5. Before an independent review, prepare a separate clone under the
-   [branch rules](../../../../../.agents/rules/branches.md). A worktree shares repository state;
-   a clone without remotes is still not a filesystem or credential sandbox. Verify the specified
-   isolation and fail-closed synthetic test setup before running PR code.
+5. Before executing code during review, see the
+   [review execution guidance](../../../AGENT_HANDOFF.md#review-and-integrate).
 6. **Try a commit on `main` and see it refused** (safe: the hook stops it, so nothing is created).
    Switch to `main`, run `git commit --allow-empty -m "docs: test"`, and expect:
 
@@ -133,21 +125,20 @@ layers of the same rule is deliberate.
    Is it valid?
 3. Why rebase merge only?
 4. What must be true of the head commit before a PR can be merged?
-5. Why does an independent reviewer use a separate clone and a verified execution boundary?
+5. What boundary should you consider before running untrusted PR code?
 
 **Answers**
 
 1. No (uppercase); yes.
-2. It has the right shape but is 80 characters, over the 72 limit: shorten it ("retry the whole
-   transaction on a busy database").
+2. Yes. It has a valid Conventional Commit header.
 3. It keeps `main` a straight line where every small commit lands unchanged and stands on its own.
 4. All five required checks pass on that exact commit (a later push means waiting again), and review
    threads are resolved.
-5. A separate clone avoids sharing Git state; the execution boundary protects live data and
-   credentials. Neither a clone nor a clean status alone proves filesystem isolation.
+5. Use CI or an isolated runner that limits access to live data and credentials. A separate Git
+   checkout alone does not provide this protection.
 
 ## 8. Related files
 
 - Previous: [04 ruff and mypy](04-ruff-and-mypy.md) · Next: [06 CI](06-ci.md)
-- [`.agents/rules/branches.md`](../../../../../.agents/rules/branches.md), [`.agents/rules/commits.md`](../../../../../.agents/rules/commits.md)
+- [Engineering workflow](../../../AGENT_HANDOFF.md)
 - [Rules, branches and reviews](../../06-evaluation-and-operations/06-rules-branches-reviews.md)

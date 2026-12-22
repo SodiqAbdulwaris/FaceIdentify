@@ -1,41 +1,37 @@
-# AGENTS.md
+# FaceIdentify
 
-FaceIdentify is a local Windows desktop application for visual identity recognition and
-persistent face memory. Tauri → FastAPI → one persistent Python ML worker; SQLite (WAL) is
-authoritative, USearch is a rebuildable index, ONNX Runtime runs inference.
+Windows desktop face memory. React and TypeScript run in Tauri, backed by FastAPI and one
+persistent ONNX Runtime worker. SQLite is authoritative. USearch is a rebuildable index.
 
-## Start here
+## Start with the task
 
-1. Read [`.agents/CONTEXT.md`](.agents/CONTEXT.md): current milestone, repository map, commands,
-   known conflicts and what to do next.
-2. Read every file in [`.agents/rules/`](.agents/rules/) before changing anything. They are
-   mandatory.
-3. Read the specs in [`docs/specs/`](docs/specs/) that cover the area you are touching. They are
-   authoritative. If code, tests or a request conflicts with a spec, stop and ask.
-4. Switching between agents (Claude Code and Codex share this repository): read
-   [`docs/guides/AGENT_HANDOFF.md`](docs/guides/AGENT_HANDOFF.md) for where the work stands, the
-   traps that cost time. Current review requirements are in [the branch rules](.agents/rules/branches.md).
+- Check the working tree and current branch. Read the affected code, tests and
+  [product contracts](docs/specs/) as needed. Use [project status](docs/plans/PROJECT_STATUS.md)
+  for orientation and GitHub for current issues, PRs and checks.
+- Keep changes focused and preserve work you don't own. Make reversible implementation decisions
+  and keep moving. Ask when a material product, compatibility or data-handling decision needs the
+  owner's input. Include a recommendation.
+- Use the [engineering workflow](docs/guides/AGENT_HANDOFF.md) for setup, delegation, verification,
+  evaluation and integration. A single agent can do the work end to end. Split independent work
+  when delegation is available and worthwhile.
 
-## Non-negotiable rules
+## Build and verify
 
-- **Plan in `docs/plans/`, keep the status page true.** Implementation plans live in
-  [`docs/plans/`](docs/plans/), and [`docs/plans/PROJECT_STATUS.md`](docs/plans/PROJECT_STATUS.md)
-  is the one-page "what is built and where are we" overview, updated with every change that moves
-  it. See [`rules/documentation.md`](.agents/rules/documentation.md).
-- **Document everything you do.** Every change gets an entry in
-  [`docs/implementations/`](docs/implementations/), and `.agents/CONTEXT.md` is updated before you
-  finish. See [`rules/documentation.md`](.agents/rules/documentation.md).
-- **Never commit to `main`.** Work on a `<type>/<short-kebab-description>` branch and open a pull
-  request. Each agent-authored PR needs either independent review or an explicit
-  review by the owner, with feedback addressed before it is reported ready. See
-  [`rules/branches.md`](.agents/rules/branches.md).
-- **Small, meaningfully scoped commits** in Conventional Commits format (`feat:`, `fix:`,
-  `docs:`, `chore:` …). See [`rules/commits.md`](.agents/rules/commits.md).
-- **Stay in scope.** Do not add features, models, dependencies or abstractions the task does not
-  need, and never change the locked stack. See [`rules/scope.md`](.agents/rules/scope.md).
-- **Verify before claiming.** Run the checks, report real results, and never weaken a test to
-  get a pass. See [`rules/testing.md`](.agents/rules/testing.md).
-- **Ask when unsure.** A question is cheaper than a wrong assumption baked into the codebase.
-- **Docs conflict? Ask, with a recommendation.** When documents disagree, ask the user to decide,
-  give your recommendation, then update every affected doc to match the decision. See
-  [`rules/documentation.md`](.agents/rules/documentation.md#when-documents-conflict).
+- Use `uv sync --locked` and `npm ci` for the layers you need. Start with focused tests, then
+  verify affected boundaries through the normal app entry points. Use the
+  [testing guide](docs/guides/TESTING_GUIDE.md) and [CI](.github/workflows/ci.yml) for commands.
+- Use synthetic fixtures and dedicated scratch app state. Keep real media, biometrics, model
+  weights, libraries, private evaluation results and credentials out of Git, PRs and agent prompts.
+  Obtain authorization before running against live data or hardware.
+- Report checks you ran, their results and important gaps. Document durable decisions in the
+  relevant spec or guide and leave task progress in the issue, PR or handoff.
+
+## Deliver
+
+- Use a task branch named for the change, such as `fix/camera-preview-stall` or
+  `feat/image-import`. Use focused Conventional Commits and a pull request.
+- Review in proportion to risk. Request a fresh reviewer for material behavior, persistence,
+  recognition, privacy or release changes. Reviewers can run relevant checks in scratch
+  space. Record findings, results and gaps.
+- Resolve blocking findings and confirm required checks for the current PR head. The repository
+  uses rebase merges. Get the owner's authorization for each merge.

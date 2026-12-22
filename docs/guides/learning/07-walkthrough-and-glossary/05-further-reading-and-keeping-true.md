@@ -80,4 +80,4 @@ pull request that touches these folders.
 ## 8. Related files
 
 - Previous: [04 Glossary](04-glossary.md) · Up: [Walkthrough and glossary](README.md)
-- [`docs/guides/learning/README.md`](../README.md), [`.agents/rules/documentation.md`](../../../../.agents/rules/documentation.md)
+- [`docs/guides/learning/README.md`](../README.md), [engineering workflow](../../AGENT_HANDOFF.md)

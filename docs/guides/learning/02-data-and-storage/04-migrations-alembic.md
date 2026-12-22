@@ -90,10 +90,8 @@ artifact may have no location, the `SOURCE_PERMANENTLY_DELETED` evidence kind.
 This is the real procedure. In the verified dry run for this guide the steps were followed with a throwaway
 `nickname` column on `Person`, the generated file was inspected, and everything was discarded.
 
-1. **Get the decision first.** A new column is a schema change. The rules (`.agents/rules/scope.md`) forbid
-   inventing tables, models or contracts the specs do not define, and specs are not edited without the owner's
-   approval. Record the decision, update `docs/specs/PERSISTENCE_IMPLEMENTATION.md` (with a dated `Decision` note),
-   and have a plan or implementation entry for it.
+1. **Confirm the contract.** Check the persistence spec for the affected models and compatibility.
+   Resolve material data or compatibility decisions with the owner and record them in the relevant spec.
 2. **Edit the model**, e.g. in `backend/app/people/models.py`:
    `nickname: Mapped[str | None] = mapped_column(String)`.
 3. **See the drift.** With `FACEIDENTIFY_LIBRARY_ROOT` pointing at a scratch library at head,
@@ -122,7 +120,7 @@ This is the real procedure. In the verified dry run for this guide the steps wer
    `test_a_populated_library_is_refused_at_every_revision_before_anything_changes[0011]`).
 7. **Use the column**: the use case, the route's response model, `npm run generate:api`
    ([OpenAPI and the contract](../03-backend/api/03-openapi-and-contract.md)), tests, docs.
-8. **Record it**: implementation entry, `CONTEXT.md`, and (if status moves) `PROJECT_STATUS.md`. The revision and
+8. **Record it** in the migration and pull request. Update project status if the milestone moves. The revision and
    its model change go in **one commit**.
 
 ## 6. Break it on purpose

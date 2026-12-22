@@ -20,7 +20,7 @@ because CI runs them all.
 | **Cargo** | Rust's build tool and package manager (`cargo build`, `test`, `fmt`, `clippy`) | `desktop/src-tauri/Cargo.toml`, `Cargo.lock` |
 | **Tauri CLI** | `@tauri-apps/cli` installed by npm; `npm run tauri dev` opens the desktop app | `desktop/src-tauri/tauri.conf.json` |
 | **gh** | GitHub's command line (`gh pr create`, `gh pr checks`) | |
-| **codex** | An agent tool; review eligibility and isolation follow the [branch rules](../../../../../.agents/rules/branches.md) | |
+| **codex** | An agent tool; review eligibility and isolation follow the [engineering workflow](../../../AGENT_HANDOFF.md) | |
 
 `.npmrc` sets `legacy-peer-deps=true`: a *documented temporary exception* because `openapi-typescript`
 declares a peer range for TypeScript 5 while the app uses TypeScript 6. It is repository-wide, so it
