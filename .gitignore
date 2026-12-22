@@ -33,3 +33,7 @@ LFW/
 CelebA/
 MyFaces/
 build/
+
+# Claude Code local state
+/.claude/settings.local.json
+/.claude/worktrees/
