@@ -1,10 +1,8 @@
 # Independent review workflow
 
-**Status:** Written; review-environment verification remains future work. The new procedure takes
-effect only after its rule-change PR meets the earlier review procedure or actual owner review and
-is merged. The PR cannot review itself under the proposal. The owner explicitly requested a separate clone, protected scratch tests,
-fresh review of substantive reviewer-written patches, review expiry, severity gates and one source
-of truth. See [branch rules](../../.agents/rules/branches.md) for the complete procedure.
+**Historical plan** for the procedure merged in [PR #356](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/356).
+See the [recorded branch rules](https://github.com/SodiqAbdulwaris/FaceIdentify/blob/a8a836ea68a09f63859c1ec3af6d9c6cc9ad081d/.agents/rules/branches.md) for that procedure and the
+[engineering workflow](../guides/AGENT_HANDOFF.md#review-and-integrate) for current guidance.
 
 ## Goal and scope
 

@@ -1,11 +1,7 @@
 # Owner's pull request review guide
 
-This is a historical review queue, not evidence that the pull requests were inspected or approved.
-The owner-review alternative was merged in [#341](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/341).
-For current requirements, including any proposed changes, use the
-[branch review rules](../../.agents/rules/branches.md) and check whether their rule-change PR has
-merged. Titles and links below were checked on 2026-12-16 and can become stale. Recheck the current
-head, changed files, discussion, review threads and CI before each decision.
+Use the [engineering workflow](AGENT_HANDOFF.md#review-and-integrate) for current review and
+merge guidance. The dated queue below preserves earlier review questions.
 
 ## How to review one pull request
 
@@ -18,19 +14,11 @@ head, changed files, discussion, review threads and CI before each decision.
    explicitly accepted and whether the remaining verification is appropriate.
 4. Give your verdict yourself, naming the full head commit and any open questions. If changes
    are required, state them. An agent may explain the diff but its verdict is not your verdict.
-5. Before any authorized merge, follow the current branch rules for changed heads or bases,
-   findings, and CI. After a merge, update the next PR against main and reassess its changes and
+5. Before any authorized merge, recheck changes to the diff, findings and required CI. After a merge, update the next PR against main and reassess its changes and
    checks. An owner review verdict is not permission to merge unless the owner authorizes it.
 
 Never submit private images, biometric data, model weights, databases or private results in a PR.
 Do not repeat a policy-denied read using another tool or agent.
-
-## Current rule-change PR
-
-[#356 — independent review workflow](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/356)
-must meet the review procedure that applies before it merges, or the owner's actual review. It
-cannot qualify itself using its proposed rules. Check the current head and CI before a verdict;
-the owner's explicit approval is required before any merge.
 
 ## Historical queue and questions (2026-12-16)
 
@@ -71,5 +59,4 @@ the owner's explicit approval is required before any merge.
     Is the branch current and consistent with the approved policy? Check handle/path safety,
     time-bounded remote reads, UI behavior and real-share evidence before considering a merge.
 
-This order is a starting point, not a dependency guarantee. Resolve dependencies and any changed
-scope before reviewing a PR. Add the rule-change PR to the queue once it exists.
+Use current PR state and dependencies when applying these questions.

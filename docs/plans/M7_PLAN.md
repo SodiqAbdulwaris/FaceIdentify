@@ -58,7 +58,7 @@ sections 5.4, 9, 10.4 and FR-003, FR-008, FR-009, FR-056 to FR-059, NFR-009,
 
 ## 3. Constraints that shape the order
 
-- **Locked stack** (`.agents/rules/scope.md`): no new package manager, no second worker, no OpenCV as a
+- **Stack for this milestone**: no new package manager, no second worker, no OpenCV as a
   baseline (decision 2026-10-02; C1 needs none); FFmpeg is the media foundation.
 - **One worker** (`docs/research/tech-stack.md` section 10): live work shares it with movie processing
   and searches through the lease. The spec's escape hatch (a second specialised worker) is taken only
@@ -84,7 +84,7 @@ Each step is one or more small PRs, each with its own implementation entry and a
 read-only review, as in M5 and M6.
 
 > **Decision 2026-12-21:** The earlier read-only review method is superseded for current work by
-> the [branch review rules](../../.agents/rules/branches.md); historical results remain unchanged.
+> the [engineering workflow](../guides/AGENT_HANDOFF.md); historical results remain unchanged.
 
 ### Step 1. Spec text, schema and the camera source (no capture yet)
 

@@ -4,7 +4,6 @@
 # CI runs this same script against every commit in a pull request.
 
 TYPES='feat|fix|docs|chore|refactor|test|ci|build|perf|style|revert'
-MAX_HEADER=72
 
 # First line that is not a git comment is the header.
 header=$(grep -v '^#' "$1" | head -n 1)
@@ -24,7 +23,5 @@ fail() {
 
 echo "$header" | grep -Eq "^($TYPES)(\([a-z0-9][a-z0-9._/-]*\))?!?: [^ ]" \
   || fail "header does not follow Conventional Commits"
-
-[ "${#header}" -le "$MAX_HEADER" ] || fail "header is ${#header} chars; keep it <= $MAX_HEADER"
 
 exit 0

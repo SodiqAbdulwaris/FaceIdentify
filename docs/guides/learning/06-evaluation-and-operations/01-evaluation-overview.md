@@ -59,7 +59,7 @@ models.
 
 Never "improve a number" by changing the protocol after seeing a result; the project rule is that rules are declared *before* a run (the
 conservative rule's floor was written down first, and a review found a version that had read the final half, which was then corrected). A
-protocol change is a decision recorded in `docs/research/measured-operating-point.md` and `CONTEXT.md`, with the owner.
+protocol change is a decision recorded in `docs/research/measured-operating-point.md`, with the owner.
 
 ## 6. Break it on purpose
 

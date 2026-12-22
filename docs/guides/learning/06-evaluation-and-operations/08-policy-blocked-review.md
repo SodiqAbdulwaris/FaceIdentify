@@ -52,7 +52,7 @@ task -> branch and commits -> draft PR -> independent review + automated checks
 ```
 
 > **Decision 2026-12-16:** The owner may instead personally review an agent-authored PR under the
-> [branch and review rules](../../../../.agents/rules/branches.md). This is owner review, not
+> [branch and review rules at the time](https://github.com/SodiqAbdulwaris/FaceIdentify/blob/a8a836ea68a09f63859c1ec3af6d9c6cc9ad081d/.agents/rules/branches.md). This is owner review, not
 > independent review; automated checks and a verdict tied to the reviewed head remain required.
 
 **Continuous integration (CI)** runs automated checks, such as tests and code checks, against a
@@ -62,8 +62,7 @@ not automatically certify the new one. Confirm the current head and the required
 also heed GitHub's merge box: depending on configuration, required checks may be associated with a
 test merge commit. See [GitHub's explanation of required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
 
-**Independent review** examines a change from a context that did not author it. The current
-[branch rules](../../../../.agents/rules/branches.md) define the separate-clone, test-isolation,
+**Independent review** examines a change from a context that did not author it. The [December 2026 procedure](https://github.com/SodiqAbdulwaris/FaceIdentify/blob/a8a836ea68a09f63859c1ec3af6d9c6cc9ad081d/.agents/rules/branches.md) defined the separate-clone, test-isolation,
 findings and re-review requirements. A clone alone is not an access sandbox. A reviewer that could
 not inspect the change did not complete a review. The owner's own review is an alternative under
 those rules; it is not an independent review.
@@ -162,7 +161,7 @@ trying to get around a denial. A setting described in an issue may also change w
    Merge only with the required authorization and gates satisfied.
 
 > **Decision 2026-12-16:** Step 4's independent-only gate is superseded by the owner's review
-> alternative under the current [rules](../../../../.agents/rules/branches.md). The owner must
+> alternative under the [rules at the time](https://github.com/SodiqAbdulwaris/FaceIdentify/blob/a8a836ea68a09f63859c1ec3af6d9c6cc9ad081d/.agents/rules/branches.md). The owner must
 > inspect the changes and checks and give an explicit verdict on the reviewed head. Neither an
 > agent's advisory report nor an empty or failed review is an owner verdict.
 
@@ -207,4 +206,4 @@ not identify the decision mechanism. Record the evidence and seek an authorized 
 
 Continue with [Git and pull requests](../01-basics/tools/05-git-and-pull-requests.md),
 [CI](../01-basics/tools/06-ci.md), and [project rules and reviews](06-rules-branches-reviews.md).
-The repository rules and authoritative specs take precedence over this explanatory lesson.
+See the [engineering workflow](../../AGENT_HANDOFF.md#review-and-integrate) for current review guidance.

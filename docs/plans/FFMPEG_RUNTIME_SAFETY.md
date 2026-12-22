@@ -170,7 +170,7 @@ task with a cross-process lifetime protocol; do not remove active generations or
   gates hold. If code or base changes, repeat affected checks and required independent review.
 
 > **Decision 2026-12-21:** The earlier read-only worktree method above is superseded by the current
-> [branch review rules](../../.agents/rules/branches.md). This changes the review environment, not
+> [engineering workflow](../guides/AGENT_HANDOFF.md). This changes the review environment, not
 > this plan's threat-model coverage, two independent rounds, P0/P1 blockers or other safety gates;
 > remaining non-blocking findings require the owner's explicit acceptance under those rules.
 

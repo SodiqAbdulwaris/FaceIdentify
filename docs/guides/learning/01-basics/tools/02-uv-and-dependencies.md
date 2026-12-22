@@ -29,9 +29,8 @@ checking it needs): `httpx`, `hypothesis`, `mypy`, `onnx`, `pytest`, `pytest-asy
 - **`uv run <command>`** runs a command inside that environment: `uv run pytest`, `uv run python`,
   `uv run python -m backend.api.host`, `uv run ruff check .`.
 - **`uv tree`** shows the dependency tree; **`uv lock --check`** checks the lock matches `pyproject.toml`.
-- The project's rule (`.agents/rules/scope.md`) is that **uv is the only Python package manager** and
-  **npm the only JavaScript one**. A new dependency needs a reason, an entry in the implementation
-  entry and a row in `docs/research/licensing-and-commercialization.md`.
+- FaceIdentify uses uv for Python and npm for JavaScript. Explain new dependencies in the PR
+  and update the licensing inventory when shipped components change.
 - `pyproject.toml` also says: no `build-system` (the backend is imported from the repository root,
   because `pytest` has `pythonpath = ["."]` and commands run from there); the warning filter is
   `error` (a warning fails a test); and markers are strict (a misspelled marker fails the run).
@@ -98,5 +97,5 @@ behaviour of `uv run`.)
 ## 8. Related files
 
 - Previous: [01 Terminal](01-terminal-and-environment.md) · Next: [03 pytest](03-pytest.md)
-- [`pyproject.toml`](../../../../../pyproject.toml), [`.agents/rules/scope.md`](../../../../../.agents/rules/scope.md)
+- [`pyproject.toml`](../../../../../pyproject.toml)
 - [Set up your machine](../../00-start-here/06-set-up-your-machine.md)

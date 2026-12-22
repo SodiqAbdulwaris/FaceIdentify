@@ -115,7 +115,7 @@ additionally need the research-only weights replaced or licensed, a code-signing
 Each step is one or more small PRs with an implementation entry and an independent read-only review.
 
 > **Decision 2026-12-21:** The earlier read-only review method is superseded for current work by
-> the [branch review rules](../../.agents/rules/branches.md); historical results remain unchanged.
+> the [engineering workflow](../guides/AGENT_HANDOFF.md); historical results remain unchanged.
 
 ### Step 1. The licence inventory and the notices file
 

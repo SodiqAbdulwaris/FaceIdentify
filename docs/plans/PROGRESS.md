@@ -132,32 +132,5 @@ description.
   repository in `Projects/` or `S.A Stuffs/` was touched.
 - The main checkout is on `main`, fast-forwarded to `origin/main`.
 
-## 7. How to resume
-
-1. Read `AGENTS.md`, `docs/guides/AGENT_HANDOFF.md`, `.agents/CONTEXT.md` (its dated decisions and
-   "Next steps"), every file in `.agents/rules/`, this page and [`M6_PLAN.md`](M6_PLAN.md).
-2. Run `git fetch`, `git log --oneline -5 origin/main`, `gh pr list --state open` and
-   `gh issue list`, and check them against this page.
-3. Rebase PR #229 onto `origin/main` if `main` has moved, re-review its exact head, and bring the
-   spec text and its eleven questions to the owner.
-4. Only after the owner approves the spec: build M6 step 1 (phase 2 in the PR's plan), one small PR at
-   a time, each with an independent read-only review and green CI on its exact head before the
-   owner's merge.
-
-> **Decision 2026-12-21:** This historical instruction retains the earlier review wording.
-> Current review procedure is in the [branch rules](../../.agents/rules/branches.md).
-
-## 8. Prompt to resume
-
-Paste this into a new Claude Code (or Codex) session at the repository root:
-
-```text
-Resume FaceIdentify after the pause. Read AGENTS.md, docs/guides/AGENT_HANDOFF.md,
-.agents/CONTEXT.md, every file in .agents/rules/, docs/plans/PROGRESS.md and
-docs/plans/M6_PLAN.md. Then run git fetch, git status, git log --oneline -5 origin/main,
-gh pr list --state open and gh issue list, and tell me in a few lines where things stand
-and anything that differs from PROGRESS.md. Then follow PROGRESS.md section 7: rebase
-draft PR #229 if main has moved, re-review its exact head, and bring me its spec text and
-its eleven open questions with your recommendations. Do not write any M6 code until I
-approve the spec. Merges need my own message. Start any side sessions on Sonnet.
-```
+For the current workflow, use [AGENTS.md](../../AGENTS.md). The original resume instructions
+are in the [historical snapshot](https://github.com/SodiqAbdulwaris/FaceIdentify/blob/a8a836ea68a09f63859c1ec3af6d9c6cc9ad081d/docs/plans/PROGRESS.md#7-how-to-resume).

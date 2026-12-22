@@ -13,7 +13,7 @@ Files named in the table; the [guide index](../README.md) has the lesson-by-less
 
 | # | Read | Look for | Prepare with |
 |---|---|---|---|
-| 1 | `AGENTS.md`, then skim `.agents/CONTEXT.md`, then `docs/plans/PROJECT_STATUS.md` | the rules and where the project stands | [milestones and decisions](../06-evaluation-and-operations/07-milestones-tracker-decisions.md) |
+| 1 | `AGENTS.md`, then `docs/plans/PROJECT_STATUS.md` | the rules and where the project stands | [milestones and decisions](../06-evaluation-and-operations/07-milestones-tracker-decisions.md) |
 | 2 | `docs/research/tech-stack.md` (sections 1 to 5, 15, 19) | why each technology | [the four programs](../00-start-here/02-the-four-programs.md) |
 | 3 | `backend/app/recognition/reasoner.py` (188 lines) | the three outcomes and the first-match-wins rules | [decision policy](../03-backend/recognition/03-decision-policy.md) |
 | 4 | `backend/infrastructure/db/unit_of_work.py` and `backend/app/people/use_cases.py` | a transaction, and a small use case that uses it | [transactions](../02-data-and-storage/03-transactions-and-unit-of-work.md) |

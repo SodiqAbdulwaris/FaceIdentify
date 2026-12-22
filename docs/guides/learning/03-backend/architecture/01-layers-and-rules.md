@@ -12,13 +12,13 @@ merge must be atomic" lives in exactly one place, so fixing or auditing it is on
 | Rule | Source of the rule | Enforced by |
 |---|---|---|
 | `api` calls `app`, `app` uses `infrastructure`; never the other way | `docs/specs/IMPLEMENTATION_ARCHITECTURE.md`, `AGENTS.md` | review and the `grep` checks below (no tool forbids it) |
-| Routes are thin: validate, call a use case, shape the answer | `.agents/rules/scope.md`, route module docstrings | review; `tests/integration/test_api_*.py` |
+| Routes are thin: validate, call a use case, shape the answer | Implementation architecture, route module docstrings | review; `tests/integration/test_api_*.py` |
 | Use cases flush but never commit; the caller owns the transaction | `PERSISTENCE_IMPLEMENTATION.md` section 26 | `tests/integration/test_transaction_rollback.py` |
-| The ML worker never touches SQLite | `.agents/rules/scope.md` | the worker imports nothing from `backend.app` (grep) |
+| The ML worker never touches SQLite | Implementation architecture | the worker imports nothing from `backend.app` (grep) |
 | USearch never decides identity truth; SQLite revalidates every candidate | `PERSISTENCE_IMPLEMENTATION.md` section 23 | `tests/integration/test_ann_candidate_revalidation.py` |
 | ML runs outside database transactions | `backend/app/processing/execute_job.py` | `tests/integration/test_execute_processing_job.py` |
 | Each side effect is recorded as intent first (outbox) | `PERSISTENCE_IMPLEMENTATION.md` section 17 | `tests/integration/test_index_coordinator.py` |
-| Time and ids are injected (`clock`, `new_id`) | `.agents/rules/testing.md` | tests use `FrozenClock` and `SeededUUIDs` |
+| Time and ids are injected (`clock`, `new_id`) | Testing guide | tests use `FrozenClock` and `SeededUUIDs` |
 | Fail closed at trust boundaries | module docstrings (`validate_launch_token`, `require_approved_policy`, safe storage keys) | the tests named in each |
 
 ## 3. How it works
@@ -100,5 +100,5 @@ to read `AGENTS.md` and the rules. (Revert with `git restore`.)
 ## 8. Related files
 
 - Previous: [Architecture index](README.md) · Next: [02 HTTP and FastAPI](02-http-and-fastapi.md)
-- [`docs/specs/IMPLEMENTATION_ARCHITECTURE.md`](../../../../specs/IMPLEMENTATION_ARCHITECTURE.md), [`.agents/rules/scope.md`](../../../../../.agents/rules/scope.md)
+- [`docs/specs/IMPLEMENTATION_ARCHITECTURE.md`](../../../../specs/IMPLEMENTATION_ARCHITECTURE.md)
 - [Layers and the repository map](../../00-start-here/04-layers-and-repository-map.md)

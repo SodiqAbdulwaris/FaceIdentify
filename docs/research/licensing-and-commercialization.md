@@ -7,7 +7,7 @@ starts from a list instead of an archaeology project. It is **not legal advice**
 *not verified* has not been read at source.
 
 Keep it true: whoever adds a dependency, a model, a dataset, a font, an icon set or a build tool adds
-a row here in the same change (`.agents/rules/documentation.md`).
+a row here in the same change.
 
 ## 1. What would block a commercial release today
 
