@@ -13,6 +13,25 @@ from backend.infrastructure.storage.local_handle import UnsafeLocalFileError
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows handle boundary")
 
 
+def _skip_if_symlink_unavailable(error: OSError) -> None:
+    if getattr(error, "winerror", None) in (1, 5, 50, 1314):
+        pytest.skip(f"Creating a file symlink is unavailable: {error}")
+    raise error
+
+
+@pytest.mark.parametrize("code", [1, 5, 50, 1314])
+def test_symlink_capability_errors_skip(code: int) -> None:
+    with pytest.raises(pytest.skip.Exception):
+        _skip_if_symlink_unavailable(OSError(0, "fixture", None, code))
+
+
+def test_unexpected_symlink_error_fails() -> None:
+    error = OSError(0, "fixture", None, 3)
+    with pytest.raises(OSError, match="fixture") as caught:
+        _skip_if_symlink_unavailable(error)
+    assert caught.value is error
+
+
 def test_leaf_replaced_with_symlink_before_open_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -26,7 +45,7 @@ def test_leaf_replaced_with_symlink_before_open_is_refused(
     try:
         link.symlink_to(target)
     except OSError as error:
-        pytest.skip(f"Creating a file symlink is unavailable: {error}")
+        _skip_if_symlink_unavailable(error)
     platform: Any = local_handle
     original_open = platform._open
     replaced = False
