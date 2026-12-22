@@ -32,7 +32,7 @@ search with no corresponding subject fails that check rather than counting as a 
 These checks do not authenticate annotations or bind later image reads to preflight bytes.
 
 Flags (from `--help`, verified 2026-10-12): `--dataset`, `--local-state-root`, `--workdir`, `--report` (required: dataset, local state root,
-report); `--manifest` (a verified manifest from `label_review.py export`), `--people`, `--unknown`, `--minimum-photographs`.
+report); `--manifest` (a supplied manifest, which may declare itself verified), `--people`, `--unknown`, `--minimum-photographs`.
 
 Labels come from the supplied manifest. A manifest may declare itself verified (including one
 exported by the [review tool](04-label-review-tool.md)), but the gate cannot authenticate its
