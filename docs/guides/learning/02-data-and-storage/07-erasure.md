@@ -97,7 +97,8 @@ Expected: `HTTP/1.1 204 No Content`. Then:
 The safe change is to *read*, not alter, the erasure code: open `backend/app/memory/erasure.py`, find `ERASABLE`
 (`ACTIVE`, `PENDING`, `SUPERSEDED`) and the report dataclass `ErasureReport` (`erased`, `pending`, `ignored`,
 `blocked`). The decisions it encodes are the owner's and are in `docs/implementations/2026-10-01-decide-q25-q26-erasure-and-recovery.md`
-and `.agents/CONTEXT.md` (open questions 25 and 30). To add a new reason to erase (a new feature), do not touch
+and the [historical decision notes](https://github.com/SodiqAbdulwaris/FaceIdentify/blob/a8a836ea68a09f63859c1ec3af6d9c6cc9ad081d/.agents/CONTEXT.md) (questions 25 and 30).
+To add a new reason to erase (a new feature), do not touch
 the procedure; call `RepresentationEraser.erase(ids)` from your use case after your own transaction, as
 `forget.py` does, and add a test in the style of `test_forget_identity.py`.
 

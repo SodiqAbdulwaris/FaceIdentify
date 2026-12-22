@@ -81,7 +81,7 @@ Run on 2026-10-12: change `or len(members) < 2` in `merge` to `or len(members) <
 `tests/integration/test_api_identity_changes.py`: it fails at
 `test_a_merge_is_refused_when_it_is_malformed_stale_or_names_nobody` (a one-member "merge" is no longer refused).
 Restore with `git restore`. The rules behind a merge/split change (atomicity, Evidence, lineage, who wins the Person link,
-what a split conflict is) are owner decisions recorded in `.agents/CONTEXT.md` (2026-10-07, "merge and split also move
+what a split conflict is) are owner decisions recorded in the [historical decision notes](https://github.com/SodiqAbdulwaris/FaceIdentify/blob/a8a836ea68a09f63859c1ec3af6d9c6cc9ad081d/.agents/CONTEXT.md) (2026-10-07, "merge and split also move
 `Occurrence.identity_id`") and the identity model spec; a behaviour change needs the owner first.
 
 ## 6. Break it on purpose

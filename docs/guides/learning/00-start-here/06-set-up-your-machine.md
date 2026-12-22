@@ -122,8 +122,7 @@ marked.
    *Unverified here: the writing environment has no display.* It starts the front end's dev server
    (`npm run dev` via `beforeDevCommand`), builds the Rust shell, opens a window titled
    "FaceIdentify" and, because it is a debug build, starts the backend on the development profile.
-   The cold build takes minutes. `npx tauri build --debug --no-bundle` is the "does it compile" check
-   (about 3 minutes cold, per `.agents/CONTEXT.md`; also unverified here).
+   To compile the debug shell without an installer, run `npx tauri build --debug --no-bundle`.
 
 ## 5. Change it
 

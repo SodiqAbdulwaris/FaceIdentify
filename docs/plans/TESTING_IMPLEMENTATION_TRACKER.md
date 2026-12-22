@@ -1,7 +1,9 @@
 # FaceIdentify — Testing Implementation Tracker
 
-**Version:** 1.0  
-**Status:** M0 complete (TST-008 factories, PR #5); M1 complete (TST-011 through TST-020, PR #10); M2 complete (TST-030 closed by M3 step 12, issue 34); M3 started 2026-10-02 (see the M2 status table and `.agents/CONTEXT.md`)  
+**Version:** 1.0
+
+**Status:** M0 complete (TST-008 factories, PR #5); M1 complete (TST-011 through TST-020, PR #10); M2 complete (TST-030 closed by M3 step 12, issue 34); M3 started 2026-10-02 (see the M2 status table and the M3 status below)
+
 **Related document:** `TESTING_STRATEGY.md`
 
 ## 1. Tracking conventions
