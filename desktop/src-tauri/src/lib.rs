@@ -30,6 +30,8 @@ struct Backend {
     status: Mutex<BackendStatus>,
     sidecar: Mutex<Option<Sidecar>>,
     library_root: PathBuf,
+    /// Nobody chose the folder: it is one of the default places.
+    is_default: bool,
     config_dir: PathBuf,
 }
 
@@ -179,6 +181,11 @@ fn start_backend(app: &AppHandle) {
             });
         match outcome {
             Ok(sidecar) => {
+                if backend.is_default {
+                    // Only now is it a library that opened. Best effort: without the note the
+                    // default places are tried in order.
+                    let _ = config::save_last_default(&backend.config_dir, &backend.library_root);
+                }
                 *backend.status.lock().expect("status lock") = BackendStatus::Ready {
                     connection: sidecar.connection().clone(),
                 };
@@ -224,6 +231,8 @@ pub fn run() {
             let config_dir = app.path().app_config_dir()?;
             let from_environment = std::env::var(config::LIBRARY_ROOT_ENV).ok();
             let saved = config::load_saved_library_root(&config_dir);
+            let is_default =
+                saved.is_none() && from_environment.as_deref().unwrap_or_default().is_empty();
             let default_root = config::default_library_root(
                 config::load_last_default(&config_dir),
                 app.path().document_dir().ok(),
@@ -231,16 +240,12 @@ pub fn run() {
                 app.path().app_data_dir()?.join("library"),
                 &config::onedrive_roots(),
             );
-            let library_root =
-                config::resolve_library_root(from_environment, saved, default_root.clone());
-            if library_root == default_root {
-                // Best effort: without the record the older default places are tried in order.
-                let _ = config::save_last_default(&config_dir, &default_root);
-            }
+            let library_root = config::resolve_library_root(from_environment, saved, default_root);
             app.manage(Backend {
                 status: Mutex::new(BackendStatus::Starting),
                 sidecar: Mutex::new(None),
                 library_root,
+                is_default,
                 config_dir,
             });
             start_backend(app.handle());
