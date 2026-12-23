@@ -21,7 +21,7 @@ Backfill remains blocked: synthetic correction-timing characterization is record
 
 **FFmpeg repair marker:** An inspection found a marker consistent with the PR #318 test incident; current marker state and safe attribution are unverified, and the investigation made no reset. [Details](../implementations/2026-12-13-ffmpeg-repair-marker-investigation.md); [reset decision](FFMPEG_RUNTIME_SAFETY.md).
 
-**Camera check:** The preview is smooth, a black picture is named, fast movement stays one visit, and a stopped backend always releases the library. Named visit, camera search and restart passed with the owner; unknown visitor, reconnection and deletion on the screen remain (TST-071). [Details](../implementations/2026-12-23-camera-preview-and-visits.md).
+**Camera check:** The preview is smooth, a black picture is named, fast movement stays one visit, and a stopped backend no longer hangs on its closed listener (a request still running, such as a download, still delays it). Named visit, camera search and restart passed with the owner; unknown visitor, reconnection and deletion on the screen remain (TST-071). [Details](../implementations/2026-12-23-camera-preview-and-visits.md).
 
 **Camera preview profiling:** A synthetic scratch benchmark measures part of the backend preview path using an independently paced producer and reports reader-buffer replacements; installed-app behavior and the cause of reported lag remain unverified. [Details](../implementations/2026-12-13-camera-preview-freshness.md).
 

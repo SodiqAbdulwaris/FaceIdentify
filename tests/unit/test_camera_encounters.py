@@ -1,5 +1,7 @@
 """Encounters from tracked faces, without the worker or the database (M7 step 4; plan C3, C8)."""
 
+from collections.abc import Callable
+
 import numpy as np
 import pytest
 
@@ -72,13 +74,13 @@ def test_the_rate_the_gap_and_the_pool_must_be_positive(fps: float, gap: float, 
         Encounters(fps=fps, gap_seconds=gap, pool=pool)
 
 
-def walk(encounters: Encounters, *xs: float | None, same: bool) -> list[object]:
+def walk(encounters: Encounters, *xs: float | None, alike: float) -> list[object]:
     """A face at each x in turn (None: nobody in the frame), 5 frames a second."""
     closed: list[object] = []
     for n, x in enumerate(xs):
         closed += encounters.see(
             elapsed=n / 5, sequence=n + 1, at_ms=200 * n, pixels=PIXELS,
-            detections=[] if x is None else [face(x)], same=lambda _before, _now: same,
+            detections=[] if x is None else [face(x)], alike=lambda _before, _now: alike,
         )  # fmt: skip
     return closed
 
@@ -86,7 +88,7 @@ def walk(encounters: Encounters, *xs: float | None, same: bool) -> list[object]:
 def test_a_face_that_jumps_across_the_picture_is_still_one_visit() -> None:
     encounters = Encounters(fps=5, gap_seconds=1)
 
-    assert walk(encounters, 0.0, 0.7, 0.1, 0.7, same=True) == []  # nowhere overlapping
+    assert walk(encounters, 0.0, 0.7, 0.1, 0.7, alike=0.45) == []  # nowhere overlapping
     assert encounters.open == 1
 
     (visit,) = encounters.close_all()
@@ -98,34 +100,76 @@ def test_a_face_that_jumps_across_the_picture_is_still_one_visit() -> None:
 def test_someone_else_right_after_is_another_visit() -> None:
     encounters = Encounters(fps=5, gap_seconds=1)
 
-    walk(encounters, 0.0, 0.7, same=False)
+    walk(encounters, 0.0, 0.7, alike=0.44)
 
     assert encounters.open == 2
 
 
-def test_faces_are_compared_only_while_one_is_new_and_the_other_is_out_of_view() -> None:
-    encounters = Encounters(fps=5, gap_seconds=1)
+def scene(
+    encounters: Encounters, *frames: tuple[float, ...], alike: Callable[[Sighting, Sighting], float]
+) -> None:
+    for n, xs in enumerate(frames):
+        encounters.see(elapsed=n / 5, sequence=n + 1, at_ms=200 * n, pixels=PIXELS,
+                       detections=[face(x) for x in xs], alike=alike)  # fmt: skip
+
+
+def test_a_new_face_is_compared_in_its_first_frames_only() -> None:
     asked: list[tuple[int, int]] = []
 
-    def same(before: Sighting, now: Sighting) -> bool:
+    def alike(before: Sighting, now: Sighting) -> float:
         asked.append((before.sequence, now.sequence))
-        return False
+        return 0.0
 
-    def see(n: int, *xs: float) -> None:
-        encounters.see(elapsed=n / 5, sequence=n + 1, at_ms=200 * n, pixels=PIXELS,
-                       detections=[face(x) for x in xs], same=same)  # fmt: skip
+    scene(Encounters(fps=5, gap_seconds=2), (0.0,), *[(0.7,)] * 6, alike=alike)
 
-    see(0, 0.0, 0.7)  # two people at once: nobody is out of view
-    assert asked == []
-    for n in range(1, 6):  # one leaves; the other is new for two more frames only
-        see(n, 0.7)
-    assert len(asked) == 2
+    assert len(asked) == 3
+
+
+def test_two_people_seen_together_are_never_joined_however_alike() -> None:
+    encounters = Encounters(fps=5, gap_seconds=2)
+
+    scene(encounters, (0.0, 0.7), (0.7,), (0.7,), alike=lambda _before, _now: 1.0)
+
+    assert encounters.open == 2
+
+
+def test_who_was_seen_together_is_remembered_when_a_visit_is_carried_on() -> None:
+    encounters = Encounters(fps=5, gap_seconds=2)
+    # two people; one jumps to the middle and is joined; the other, back in view, is still not them
+    scene(encounters, (0.0, 0.75), (0.4,), (0.75,), alike=lambda _before, _now: 1.0)
+
+    assert encounters.open == 2
+
+
+def test_the_most_alike_visit_is_the_one_carried_on() -> None:
+    encounters = Encounters(fps=5, gap_seconds=2)
+    scores = {1: 0.9, 2: 0.5}  # by the frame the earlier face was seen in
+
+    def alike(before: Sighting, now: Sighting) -> float:
+        return scores.get(before.sequence, 0.0) if now.sequence == 3 else 0.0
+
+    scene(encounters, (0.0,), (0.75,), (0.4,), alike=alike)
+
+    starts = sorted(e.start_ms for e in encounters.close_all())
+    assert starts == [0, 200]  # the first one went on; the second stays on its own
+
+
+def test_a_joined_visit_starts_when_the_first_of_the_two_did() -> None:
+    encounters = Encounters(fps=5, gap_seconds=2)
+
+    def alike(before: Sighting, _now: Sighting) -> float:
+        return 1.0 if before.sequence == 2 else 0.0  # (asked once the older one is back)
+
+    scene(encounters, (0.0,), (0.7,), (0.0,), alike=alike)  # the older track comes back
+
+    (visit,) = encounters.close_all()
+    assert (visit.start_ms, visit.start_sequence, visit.end_ms) == (0, 1, 400)
 
 
 def test_a_joined_visit_keeps_no_more_than_its_pool() -> None:
     encounters = Encounters(fps=5, gap_seconds=1, pool=2)
 
-    walk(encounters, 0.0, 0.01, 0.7, 0.71, same=True)
+    walk(encounters, 0.0, 0.01, 0.7, 0.71, alike=1.0)
 
     (visit,) = encounters.close_all()
     assert len(visit.pool) == 2

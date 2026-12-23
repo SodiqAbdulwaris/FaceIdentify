@@ -29,6 +29,7 @@ import sys
 import threading
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -53,11 +54,7 @@ LAUNCH_TOKEN_ENV: Final = "FACEIDENTIFY_LAUNCH_TOKEN"
 LOOPBACK: Final = "127.0.0.1"  # the only address this host ever binds
 HANDSHAKE_SCHEMA_VERSION: Final = 1
 PARENT_POLL_SECONDS: Final = 1.0
-# How long a stop waits for requests and connections before it goes on to close the library. Without
-# a limit it can wait for ever: on Windows, asyncio's `Server.wait_closed()` may never return after
-# a client was killed, and a backend stuck there keeps the library locked against the next start.
-# (Shorter than the shell's own grace of 10 seconds.)
-DRAIN_SECONDS: Final = 5
+CLOSE_SECONDS: Final = 5  # how long a stop waits for the closed listener to say so (`_Listener`)
 
 # Provisional operational limits (see the module docstring): not measured, not product defaults.
 PROVISIONAL_INDEX_RETRY: Final = RetryPolicy(max_attempts=3, backoff=lambda n: timedelta(minutes=n))
@@ -233,6 +230,23 @@ def _loopback_listener() -> socket.socket:
     return listener
 
 
+class _Listener:
+    """A server uvicorn closes and waits for, with that wait limited. By then every connection and
+    request has finished; but on Windows asyncio's `wait_closed()` may never return after a client
+    was killed, and a backend stuck there keeps the library locked against the next start. Requests
+    themselves are waited for without a limit: one may still be writing to the library."""
+
+    def __init__(self, server: asyncio.Server) -> None:
+        self._server = server
+
+    def close(self) -> None:
+        self._server.close()
+
+    async def wait_closed(self) -> None:
+        with suppress(TimeoutError):
+            await asyncio.wait_for(self._server.wait_closed(), CLOSE_SECONDS)
+
+
 async def serve(
     options: HostOptions,
     token: str,
@@ -272,7 +286,6 @@ async def serve(
             log_level="warning",
             access_log=False,
             lifespan="on",
-            timeout_graceful_shutdown=DRAIN_SECONDS,
         )
     )
     bound_host, port = listener.getsockname()[:2]
@@ -281,6 +294,7 @@ async def serve(
         while not server.started and not serving.done():
             await asyncio.sleep(0.01)
         if server.started:
+            server.servers = [_Listener(listening) for listening in server.servers]  # type: ignore[misc]
             print(handshake_line(bound_host, port, os.getpid()), file=out, flush=True)
             while not serving.done():
                 gone = options.parent_pid is not None and not parent_alive_check(options.parent_pid)

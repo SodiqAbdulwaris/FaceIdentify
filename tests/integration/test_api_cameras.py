@@ -308,18 +308,37 @@ async def test_a_camera_that_shows_only_black_says_so(api: Api, cameras: Cameras
     assert opened["dark"] is False  # the shutter was opened
 
 
+async def test_a_break_in_the_stream_forgets_the_boxes_and_the_black_pictures(
+    api: Api, cameras: Cameras
+) -> None:
+    camera = await configure(api)
+    planted = Planted([picture(("green", 20, 40))] * 10, then=CameraStreamError("broke"))
+    cameras.next["Integrated Camera"] = planted
+    await api.client.post(f"/api/v1/cameras/{camera}/start")
+    broken = await eventually(
+        lambda: _when(status(api, camera), lambda s: s["state"] == "RECONNECTING" and s)
+    )
+
+    assert broken["dark"] is False
+    assert api.backend.cameras is not None
+    session = api.backend.cameras._sessions[uuid.UUID(camera)]
+    assert (session.boxes, session.dark_frames) == ([], 0)
+
+
 async def test_the_preview_shows_the_newest_picture_read_not_the_last_one_examined(
     api: Api, cameras: Cameras
 ) -> None:
     camera = await configure(api)
-    planted = Planted([picture()])
+    planted = Planted([])  # nothing examined yet: the picture is shown all the same
     planted.view = np.full((120, 160, 3), 200, dtype=np.uint8)  # type: ignore[attr-defined]
     cameras.next["Integrated Camera"] = planted
     await api.client.post(f"/api/v1/cameras/{camera}/start")
-    await eventually(lambda: _when(status(api, camera), lambda s: s["frames"] == 1 and s))
 
-    preview = await api.client.get(f"/api/v1/cameras/{camera}/preview")
+    async def shown_now() -> Any:
+        answer = await api.client.get(f"/api/v1/cameras/{camera}/preview")
+        return answer if answer.status_code == 200 else None
 
+    preview = await eventually(shown_now)
     shown = np.asarray(Image.open(io.BytesIO(preview.content)))
     assert shown.mean() > 190
 

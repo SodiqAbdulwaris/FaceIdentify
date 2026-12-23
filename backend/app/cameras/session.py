@@ -92,10 +92,6 @@ from backend.ml.supervisor.lease import live
 CAMERA_OWNER = "camera"
 LEASE_FOR_SECONDS = 365 * 24 * 3600  # a session's claim lasts as long as the session (no expiry)
 CROP_QUALITY = 90
-# Two sightings at least this alike (cosine) are one person who moved, so one visit goes on. It is
-# the approved policy's match threshold, but not an identity decision: it only joins two tracks a
-# few seconds apart, and the visit's faces are still decided by the frozen policy.
-SAME_VISIT = 0.45
 
 
 class CameraSessionError(Exception):
@@ -310,9 +306,7 @@ class CameraSessionExecutor(ExecuteProcessingJob):
                         pixels=item.pixels,
                         detections=detected.detections,
                         detector=detected.ran,
-                        same=lambda before, now: self._same_face(
-                            state, source, client, before, now
-                        ),
+                        alike=lambda before, now: self._alike(state, source, client, before, now),
                     ):
                         closed(self._record(state, source, frozen, settings, client, encounter))
                     seen(Seen(item, detected, encounters.open))
@@ -363,20 +357,24 @@ class CameraSessionExecutor(ExecuteProcessingJob):
             run.source_id, run.id, snapshot.canonical_json, "", None, None, kind=SourceKind.CAMERA
         )
 
-    def _same_face(
+    def _alike(
         self, state: "_State", source: _Input, client: Any, before: Sighting, now: Sighting
-    ) -> bool:
-        """Whether two sightings are one person's face (their embeddings, kept nowhere)."""
-        with live(), client.turn():
-            answers: list[Represented] = [
-                client.represent(sighting.crop, (sighting.detection,)) for sighting in (before, now)
-            ]
-        for answer in answers:
+    ) -> float:
+        """The cosine of two sightings' faces (their embeddings are kept nowhere). 0 when either
+        cannot be embedded: joining two visits is a nicety, so it never ends a session; a worker
+        that really failed says so at the next frame."""
+        vectors = []
+        for sighting in (before, now):
+            try:
+                with live(), client.turn():
+                    answer: Represented = client.represent(sighting.crop, (sighting.detection,))
+            except Exception:  # noqa: BLE001 - see above
+                return 0.0
             state.started = self._advance_after_fallbacks(source, state.started, answer.fallbacks)
-        if any(len(answer.vectors) != 1 for answer in answers):
-            return False  # (a face that cannot be embedded is not joined to anyone)
-        first, second = (answer.vectors[0].vector for answer in answers)
-        return float(first @ second) >= SAME_VISIT
+            if len(answer.vectors) != 1:
+                return 0.0
+            vectors.append(answer.vectors[0].vector)
+        return float(vectors[0] @ vectors[1])
 
     def _record(
         self,

@@ -448,3 +448,19 @@ def test_a_face_that_cannot_be_embedded_is_joined_to_no_one(
 
     with pytest.raises(ProcessingExecutionError, match="did not settle"):  # (when it is recorded)
         camera.run(*jumping("red", "red"), *empty(0.4, 1.6))
+
+
+def test_a_comparison_that_fails_leaves_two_visits_and_the_session_running(
+    pipeline: Pipeline, red: uuid.UUID, camera: Camera, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    represent, calls = camera.perception.represent, iter(range(1000))
+
+    def fails_first(*args: Any) -> Any:
+        if next(calls) == 0:  # the comparison, before either visit is recorded
+            raise RuntimeError("one bad answer")
+        return represent(*args)
+
+    monkeypatch.setattr(camera.perception, "represent", fails_first)
+    camera.run((0.0, picture(("red", 10, 40))), (0.2, picture(("red", 120, 40))), *empty(0.4, 1.6))
+
+    assert len(rows(pipeline, Occurrence, Occurrence.source_id == camera.id)) == 2
