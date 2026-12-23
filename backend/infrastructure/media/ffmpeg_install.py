@@ -122,13 +122,13 @@ def _download_archive(archive: Path) -> None:
             outcome.set_exception(error)
 
     def run() -> None:
+        failure: BaseException | None = None
         try:
             anyio.run(fetch)
         except BaseException as error:
-            outcome.set_exception(error)
-        else:
-            if not outcome.done():
-                outcome.set_result(None)
+            failure = error
+        if not outcome.done():  # (a stopped download has already said so)
+            outcome.set_exception(failure)  # (None: it succeeded)
 
     threading.Thread(target=run, name="ffmpeg-download", daemon=True).start()
     try:
