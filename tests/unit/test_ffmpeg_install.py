@@ -1,10 +1,12 @@
 """The on-demand runtime is checked before it becomes available."""
 
+import asyncio
 import hashlib
 import io
 import stat
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -568,19 +570,24 @@ def test_non_windows_installer_does_not_use_windows_path_checks(
 def test_a_download_stopped_by_shutdown_ends_at_once_and_is_not_a_failed_attempt(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, earlier_failures: int
 ) -> None:
+    lookup = threading.Event()
+
     async def stalled(_archive: Path) -> None:
-        ffmpeg_install.stopping.set()  # the app closes while the download is running
-        await anyio.sleep_forever()
+        ffmpeg_install.stopping.set()  # the app closes during a DNS lookup, which cannot be stopped
+        await asyncio.get_running_loop().run_in_executor(None, lookup.wait, 15)
 
     monkeypatch.setattr(ffmpeg_install, "_fetch_archive", stalled)
     with ffmpeg_install.installation_lock(tmp_path):
         for _ in range(earlier_failures):
             claim_repair(tmp_path / "runtime")
     started = time.monotonic()
-    for _ in range(3):  # more often than the two automatic attempts allow
-        with pytest.raises(ffmpeg_install.DownloadStoppedError):
-            ffmpeg_install.download_and_install(tmp_path)
-    assert time.monotonic() - started < 10
+    try:
+        for _ in range(3):  # more often than the two automatic attempts allow
+            with pytest.raises(ffmpeg_install.DownloadStoppedError):
+                ffmpeg_install.download_and_install(tmp_path)
+            assert time.monotonic() - started < 10
+    finally:
+        lookup.set()
     budget = tmp_path / "runtime" / "ffmpeg-repair-attempts"
     assert (budget.read_text() if budget.exists() else "0") == str(earlier_failures)
     assert not list(tmp_path.glob("faceidentify-ffmpeg-*"))

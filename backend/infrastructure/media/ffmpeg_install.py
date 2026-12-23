@@ -9,7 +9,7 @@ import threading
 import time
 import zipfile
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from urllib.parse import urljoin, urlsplit
@@ -112,9 +112,27 @@ async def _fetch_unless_stopping(archive: Path) -> None:
 
 def _download_archive(archive: Path) -> None:
     # The resolver has synchronous callers, including code already on an event loop.
+    outcome: Future[None] = Future()
+
+    async def fetch() -> None:
+        try:
+            await _fetch_unless_stopping(archive)
+        except DownloadStoppedError as error:
+            # Told now: the event loop does not end until a DNS lookup in progress does.
+            outcome.set_exception(error)
+
+    def run() -> None:
+        try:
+            anyio.run(fetch)
+        except BaseException as error:
+            outcome.set_exception(error)
+        else:
+            if not outcome.done():
+                outcome.set_result(None)
+
+    threading.Thread(target=run, name="ffmpeg-download", daemon=True).start()
     try:
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            executor.submit(anyio.run, _fetch_unless_stopping, archive).result()
+        outcome.result()
     except httpx.HTTPError as error:
         raise OSError("FFmpeg download failed") from error
 
