@@ -4,17 +4,30 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Reply, apiError, failure, page, renderApp, run, source } from '@/test/harness'
 
 const chooseImages = vi.hoisted(() => vi.fn<() => Promise<string[]>>())
+const libraryInOneDrive = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
 vi.mock('@/native/backend', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/native/backend')>()),
   chooseImages,
+  libraryInOneDrive,
 }))
 
 const SOURCES = '/api/v1/sources'
 const media = { path: /\/api\/v1\/sources\/[^/]+\/media/, respond: 'bytes' }
 
-beforeEach(() => chooseImages.mockReset())
+beforeEach(() => {
+  chooseImages.mockReset()
+  libraryInOneDrive.mockReset().mockResolvedValue(false)
+})
 
 describe('the library', () => {
+  it('warns when OneDrive uploads it and leads to where the folder is chosen', async () => {
+    libraryInOneDrive.mockResolvedValue(true)
+    renderApp('/library', [{ path: SOURCES, respond: page([]) }])
+
+    const warning = await screen.findByRole('note', { name: 'Library in OneDrive' })
+    expect(within(warning).getByRole('link', { name: /Setup/ })).toHaveAttribute('href', '/setup')
+  })
+
   it('offers explicit retry after video import reports missing media tools', async () => {
     chooseImages.mockResolvedValue(['C:\\clips\\video.mp4'])
     const { calls } = renderApp('/library', [

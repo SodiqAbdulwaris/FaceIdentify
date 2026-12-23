@@ -68,3 +68,9 @@ export async function libraryRoot(): Promise<string> {
   const info = await invoke<{ library_root: string }>('library_info')
   return info.library_root
 }
+
+/** Whether the library's folder is one that OneDrive uploads (false outside the shell). */
+export async function libraryInOneDrive(): Promise<boolean> {
+  if (!inShell()) return false
+  return (await invoke<{ in_onedrive: boolean }>('library_info')).in_onedrive
+}

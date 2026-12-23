@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-23: The library stays out of OneDrive](2026-12-23-library-outside-onedrive.md)
+
 - [2026-12-23: FFmpeg download stops with the app](2026-12-23-ffmpeg-download-stop.md)
 
 - [2026-12-20: Local file race characterization](2026-12-20-local-file-race-characterization.md)

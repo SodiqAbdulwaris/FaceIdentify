@@ -6,6 +6,7 @@ import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { chooseLibrary, chooseModels, inShell, libraryRoot } from '@/native/backend'
 import { errorMessage } from '../library/messages'
+import { OneDriveWarning } from '../OneDriveWarning'
 
 const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`
 const modeName = (mode: string) => (mode === 'ASSISTED' ? 'Assisted' : 'Automatic')
@@ -56,6 +57,7 @@ function LibraryStep() {
         ) : null}
         . You can keep it as it is or choose another folder.
       </p>
+      <OneDriveWarning />
       {inShell() ? (
         <div>
           <Button variant="outline" onClick={() => void choose()}>

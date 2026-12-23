@@ -5,11 +5,13 @@ import { apiError, failure, renderApp, type Handler } from '@/test/harness'
 
 const chooseModels = vi.hoisted(() => vi.fn<(kind: 'zip' | 'folder') => Promise<string | null>>())
 const chooseLibrary = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
+const libraryInOneDrive = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
 vi.mock('@/native/backend', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/native/backend')>()),
   inShell: () => true,
   chooseModels,
   chooseLibrary,
+  libraryInOneDrive,
   libraryRoot: async () => 'C:\\Users\\me\\Documents\\FaceIdentify',
 }))
 
@@ -52,6 +54,7 @@ function setup(extra: Handler[] = [], installed = false, mode = 'NONE') {
 beforeEach(() => {
   chooseModels.mockReset()
   chooseLibrary.mockReset()
+  libraryInOneDrive.mockReset().mockResolvedValue(false)
 })
 
 describe('first-run setup', () => {
@@ -83,6 +86,19 @@ describe('first-run setup', () => {
 
     expect(await screen.findByText('D:\\Pictures\\FaceIdentify')).toBeInTheDocument()
     expect(screen.getByText(/used after you restart/)).toBeInTheDocument()
+  })
+
+  it('warns when OneDrive uploads the library, and only then', async () => {
+    const first = setup()
+    await screen.findByText('C:\\Users\\me\\Documents\\FaceIdentify')
+    expect(screen.queryByRole('note', { name: 'Library in OneDrive' })).toBeNull()
+    first.unmount()
+
+    libraryInOneDrive.mockResolvedValue(true)
+    setup()
+    expect(await screen.findByRole('note', { name: 'Library in OneDrive' })).toHaveTextContent(
+      'may be uploaded to Microsoft',
+    )
   })
 
   it('keeps the library as it is when the dialog is cancelled, and says when it cannot open', async () => {

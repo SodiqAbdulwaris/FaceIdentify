@@ -1,12 +1,13 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useLocation } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { keys } from '@/api/keys'
 import { ApiError } from '@/api/client'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { chooseImages } from '@/native/backend'
 import { FfmpegRetry } from '../FfmpegRetry'
+import { OneDriveWarning } from '../OneDriveWarning'
 import { SourceCard } from './SourceCard'
 import { errorMessage, importSummary, type ImportOutcome } from './messages'
 
@@ -87,6 +88,11 @@ export function LibraryPage() {
         )}
       </div>
 
+      <OneDriveWarning>
+        <Link className="underline" to="/setup">
+          Choose another folder in Setup
+        </Link>
+      </OneDriveWarning>
       {notice ? (
         <p
           role="status"
