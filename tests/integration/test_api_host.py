@@ -495,7 +495,7 @@ async def test_a_listener_that_never_reports_closed_does_not_keep_the_library_lo
         await asyncio.Event().wait()
 
     monkeypatch.setattr(asyncio.base_events.Server, "wait_closed", never)
-    monkeypatch.setattr(host, "DRAIN_SECONDS", 1)
+    monkeypatch.setattr(host, "CLOSE_SECONDS", 0.2)
     options, out, held = options_for(tmp_path), io.StringIO(), True
     task = asyncio.create_task(
         serve(options, token(), out=out, poll_seconds=0.02, lifeline=lambda: held)

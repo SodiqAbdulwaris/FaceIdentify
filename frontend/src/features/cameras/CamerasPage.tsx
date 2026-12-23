@@ -208,11 +208,12 @@ function Preview({ cameraId, name }: { cameraId: string; name: string }) {
   const picture = useQuery({
     queryKey: keys.cameraPreview(cameraId),
     queryFn: () => endpoints.cameraPreview(cameraId),
-    refetchInterval: PREVIEW_MS,
+    // (no picture yet, or none any more: ask at the pace of the status, not of the video)
+    refetchInterval: (query) => (query.state.status === 'error' ? POLL_MS : PREVIEW_MS),
     retry: false,
     gcTime: 0,
   })
-  const url = useObjectUrl(picture.data)
+  const url = useObjectUrl(picture.isError ? undefined : picture.data)
   return url ? (
     <img src={url} alt={`What ${name} sees now`} className="max-w-lg rounded-md border" />
   ) : (

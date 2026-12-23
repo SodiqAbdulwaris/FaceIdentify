@@ -15,7 +15,7 @@ shutdown) stops a running session, which then records its open encounters and en
 import io
 import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -27,7 +27,7 @@ from PIL import Image, ImageDraw
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.app.cameras.capture import FrameSource, LiveCamera
+from backend.app.cameras.capture import FrameSource, Gap, LiveCamera
 from backend.app.cameras.models import CameraSourceMetadata
 from backend.app.cameras.session import (
     CameraBusyError,
@@ -40,7 +40,12 @@ from backend.app.cameras.session import (
 )
 from backend.app.sources.models import Source, SourceKind, SourceState
 from backend.infrastructure.db.unit_of_work import UnitOfWork
-from backend.infrastructure.media.camera import CameraError, CameraStreamError, CaptureDevice
+from backend.infrastructure.media.camera import (
+    CameraError,
+    CameraStreamError,
+    CaptureDevice,
+    LiveFrame,
+)
 
 PREVIEW_MAX_SIDE = 640
 CAPTURE_SECONDS = 10.0  # the longest a search waits for a camera's first picture
@@ -85,6 +90,7 @@ class _Session:
     ended: SessionState | None = None
     failure_code: str | None = None
     last: Seen | None = None
+    boxes: list[tuple[float, float, float, float]] = field(default_factory=list)  # last detected
     dark_frames: int = 0  # black sampled frames in a row
     lock: threading.Lock = field(default_factory=threading.Lock)
     # set by the first frame, or by the end of the session (a search waiting for a picture)
@@ -251,12 +257,13 @@ class CameraService:
         if running is None:
             return None
         with running.lock:
-            last = running.last if running.ended is None else None
-        if last is None:
-            return None
-        newest = running.live.view
-        pixels = last.frame.pixels if newest is None else newest
-        return _annotated(pixels, [d.box for d in last.detected.detections])
+            if running.ended is not None:
+                return None
+            last, boxes = running.last, running.boxes
+        pixels = running.live.view
+        if pixels is None and last is not None:
+            pixels = last.frame.pixels
+        return None if pixels is None else _annotated(pixels, boxes)
 
     def capture(self, camera_id: uuid.UUID) -> bytes:
         """One picture from the camera, as a PNG held in memory, for a search (spec 10.4; plan C10):
@@ -293,6 +300,7 @@ class CameraService:
                 running.frames += 1
                 running.open_encounters = item.open_encounters
                 running.last = item
+                running.boxes = [d.box for d in item.detected.detections]
             running.pictured.set()
 
         def closed(occurrence: uuid.UUID | None) -> None:
@@ -304,9 +312,16 @@ class CameraService:
                 {"occurrence_id": None if occurrence is None else str(occurrence)},
             )
 
+        def frames() -> Iterator[LiveFrame | Gap]:
+            for item in running.live.frames():
+                if isinstance(item, Gap):  # (what was seen before it says nothing about after it)
+                    with running.lock:
+                        running.boxes, running.dark_frames = [], 0
+                yield item
+
         ended, code = SessionState.STOPPED, None
         try:
-            self._executor().run(started, running.live.frames(), seen=seen, closed=closed)
+            self._executor().run(started, frames(), seen=seen, closed=closed)
         except CameraError as error:
             ended, code = SessionState.FAILED, error.code
         except Exception as error:  # noqa: BLE001 - the session is settled FAILED by the executor
