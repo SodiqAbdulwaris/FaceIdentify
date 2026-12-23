@@ -1,5 +1,6 @@
 """Encounters from tracked faces, without the worker or the database (M7 step 4; plan C3, C8)."""
 
+import itertools
 from collections.abc import Callable
 
 import numpy as np
@@ -188,19 +189,29 @@ def test_an_unsure_join_is_refused_when_a_part_would_go_unrecorded() -> None:
     assert max(len(v.chosen(keep=3, min_score=0.5)) for v in encounters.close_all()) == 3
 
 
-def test_a_sure_join_never_crowds_out_the_part_in_view() -> None:
-    encounters = Encounters(fps=5, gap_seconds=2)
-    scores = iter([0.3, 0.3, 0.3, 0.3, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9])
+def test_whatever_the_joins_a_face_of_every_part_is_recorded() -> None:
+    """Every order of refused, doubtful and sure answers over a face that jumps, then stays."""
+    small = np.zeros((20, 40, 3), dtype=np.uint8)
+    for answers in itertools.product((0.0, 0.3, 0.9), repeat=6):
+        encounters, given = Encounters(fps=5, gap_seconds=9), list(answers)
 
-    for n, x in enumerate([0.0, 0.7, 0.1, 0.75, 0.0, 0.7, 0.1]):
-        encounters.see(elapsed=n / 5, sequence=n + 1, at_ms=200 * n, pixels=PIXELS,
-                       detections=[face(x)], alike=lambda _b, _n: next(scores, 0.9))  # fmt: skip
+        def alike(_before: Sighting, _now: Sighting, given: list[float] = given) -> float:
+            return given.pop(0) if given else 0.0
 
-    for visit in encounters.close_all():
-        assert len(visit.parts) + 1 <= 3
-        chosen = [s.sequence for s in visit.chosen(keep=3, min_score=0.5)]
-        assert len(chosen) <= 3
-        assert set(chosen) & {c.key.sequence for c in visit.pool}  # a face of the latest part
+        for n, x in enumerate((0.0, 0.25, 0.5, 0.75, 0.0, 0.0)):
+            encounters.see(
+                elapsed=n / 5,
+                sequence=n + 1,
+                at_ms=n,
+                pixels=small,
+                detections=[face(x)],
+                alike=alike,
+            )
+        for visit in encounters.close_all():
+            chosen = {s.sequence for s in visit.chosen(keep=3, min_score=0.5)}
+            assert len(chosen) <= 3
+            for part in (*visit.parts, visit.pool):
+                assert chosen & {candidate.key.sequence for candidate in part}, answers
 
 
 def test_the_face_of_a_part_is_chosen_by_the_same_quality_rule() -> None:
