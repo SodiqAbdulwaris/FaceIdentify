@@ -94,8 +94,12 @@ its host-death, launcher-stall, nested-job, breakaway, restart and redirector-I/
 unverified. A synthetic model or a request timeout cannot establish those OS outcomes.
 
 Sandboxie Plus 5.74.1 and its service/driver were found running, and D: reported as a healthy fixed
-NTFS volume. Only read-only volume and candidate executable-path metadata were queried; no D: file
-was read or modified and no existing box was entered. Sandboxie was not
+NTFS volume. A user-provided historical log shows repeated box-root creation failures
+(`SBIE1212`, `C000003B`) and subsequent initialization failures. Read-only inspection found the
+configured box-root directories present now; this does not establish why creation failed earlier
+or whether a launch would succeed now. Volume, executable-path and box-root directory metadata,
+selected box settings and the supplied log were inspected; no D: file contents were read or
+modified and no existing box was launched. Sandboxie was not
 used for the process checks: box membership and redirected files alone do not establish host-file
 or network isolation, and the project [scratch MCP guide](../guides/FACEIDENTIFY_MCP_SANDBOX.md)
 explicitly limits its guarantees. No host firewall, sandbox configuration, share, credentials or
