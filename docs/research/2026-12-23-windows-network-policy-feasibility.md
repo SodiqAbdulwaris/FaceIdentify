@@ -9,7 +9,7 @@
 
 The [locked #174 decision](https://github.com/SodiqAbdulwaris/FaceIdentify/issues/174#issuecomment-6164874318) calls for explicitly approved conventional UNC and mapped network paths, including local symlinks and junctions whose effective target satisfies the same policy. It requires unapproved remote host/share denial before outbound access, bounded acquisition and reads, local trusted-desktop authorization, transient queries and no collected SMB credentials. The [network roots plan](../plans/NETWORK_ROOTS_PLAN.md) keeps reads denied until bounded isolation is ready. PR #293 does not meet that gate. The [bounded-read proposal in #358](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/358) and [feasibility assessment in #359](https://github.com/SodiqAbdulwaris/FaceIdentify/pull/359) are drafts, not existing production contracts.
 
-The existing approval store is a machine-local, text-only list of server/share or folder names. It is useful for intent but is not evidence of a remote server's identity, Windows provider choice, a remote share's filesystem behavior, an enforceable root boundary, or a zero-contact guarantee. Process/job ownership bounds a workload; it does not restrict the network destinations that the OS, redirector or filter may contact.
+The existing approval store is a machine-local, text-only list of server/share or folder names. It is useful for intent but is not evidence of a remote server's identity, Windows provider choice, a remote share's filesystem behavior, an enforceable root boundary, or a zero-contact guarantee. Process/job ownership can help bound a workload only with verified lifecycle and global accounting; it does not restrict the network destinations that the OS, redirector or filter may contact.
 
 ## Candidate environment to investigate
 
@@ -34,6 +34,62 @@ Apply authorization to the same attempt and approved-root generation throughout.
 - **OS filesystem policy.** Per-component, no-follow handle-relative inspection and final handle/type checks are necessary candidates for preventing path substitution and deciding what data is consumed. [Reparse points](https://learn.microsoft.com/en-us/windows/win32/fileio/reparse-points) are interpreted by associated filesystem filters; no-follow flags and one-time identity checks do not establish arbitrary-filter or remote-server semantics. Prove local swaps, intermediate directory mutation, existing mappings, final identity and same-server escapes under a stated trust model; do not claim the current implementation solves them.
 - **Authentication and transport.** [UNC hardening](https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-interception-defense) can require server authentication and message protection for configured UNC patterns, with compatibility requirements. This is a candidate environment prerequisite, not evidence that it was configured, applies to every redirector or proves pre-contact denial. It does not by itself constrain a root or justify a new credential flow. Name/identity validation must happen at a point that respects the pre-contact policy; rejected authentication may already have caused contact. The relationship of existing cached sessions, alternate names and configuration changes to the proposed authorization requires explicit evidence.
 - **Containment.** An isolated owned child with a bounded deadline is required for availability, but neither a job object nor a process timeout is an endpoint/share authorization boundary. AppContainer, Windows Sandbox or Sandboxie may be useful controlled test environments, but their network controls, token/credential compatibility, provider attribution, kernel-mediated traffic and persistence cannot be assumed; establish them with positive and negative controls in the exact setup. A test worktree alone is not access isolation.
+
+### Candidate enforcement architectures
+
+| Candidate | Destination control | Share and root control | Disposition |
+| --- | --- | --- | --- |
+| Host Windows SMB redirector plus helper-scoped firewall | Not established: MUP, DFS, cached sessions, service/kernel attribution and name-resolution traffic can escape a rule tied only to the helper. | A host/port rule does not select a share or directory; no-follow and final-handle checks need a verified server/filter trust model. | Reject as a sufficient boundary until all relevant contacting paths and mediation are established. |
+| Dedicated isolated network environment with an independently enforced egress broker | Potentially limits first contact if *every* network path is mediated, including DNS/authentication, IPv6, referrals, alternate transports and host integration. VM or sandbox use alone does not demonstrate this. | The broker still needs authenticated server and per-share/component-root enforcement; endpoint permission alone is insufficient. A host-mounted share can bypass the proposed mediation. | Research candidate only; deployment, isolation, credentials and #174 compatibility are unverified. Do not modify the user's host firewall or sandbox configuration to make it appear viable. |
+| Dedicated direct SMB client with an explicitly controlled transport | May make connection and referral decisions visible to a client-controlled network boundary, but an authenticated identity is not necessarily known before a first packet. Other DNS/authentication contacts still require authority. | Requires a reviewed SMB implementation and root-relative operations that cannot escape through redirects, links or concurrent changes; server identity and current-user authentication need separate proof. | Research candidate only; existing Windows mappings and local links cannot be assumed to work, and client selection, licensing, security and maintenance are unresolved. Do not implement a new SMB stack as part of this assessment. |
+
+The candidate allow rule is **deny by default**: a request may proceed only if a currently valid
+approval binds an explicitly permitted contact set, an authenticated server identity, a specific
+share and a component-bounded root; every required operation has a demonstrated enforcement point
+before it can exceed the relevant authority. Redirects, aliases, referrals, unknown providers and
+unverifiable target changes are denied before contact with a new target unless a separately approved
+rule safely covers them. Revocation, response acceptance and cleanup follow a reviewed atomic
+contract. These are required properties, not evidence that any Windows implementation achieves
+them. In particular, the model must state how the initial connection and any DNS/authentication
+bootstrap contacts are authorized *before* authenticated server identity is available; if this
+cannot be enforced in the supported environment, network reads stay disabled.
+
+A transport-only broker cannot infer a share or subroot merely from an encrypted SMB stream.
+That layer needs a trusted SMB-aware endpoint or a separately verified filesystem boundary, with
+its own authentication, encryption, privacy and credential-handling review.
+
+## Launch ownership and crash-recovery evidence
+
+On Windows NT 10.0.26300.0 / CPython 3.12.14, a separate detached scratch worktree at draft #359
+head `3abc7d5b` ran `uv run --locked pytest -q tests/unit/test_owned_job_probe_synthetic.py
+tests/unit/test_synthetic_read_boundary.py`: **13 passed in 20.46s**. The first test observes one
+owned child assigned to a private kill-on-close job, a readiness marker, and the child's handle
+signaling after the job handle closes. The other 12 are the existing generated-child controller
+tests, including a simulated child crash and fresh retry, delayed launch and injected cleanup
+failure. They are not a test of application-host crash, process-tree recovery or real SMB.
+
+Two additional crash-probe drafts were independently reviewed **before execution and not run**.
+One created a suspended guardian and only then assigned it to a job; the outer supervisor could
+die between those calls and leave an unowned suspended process. The other exercised a direct child
+exit and retry but did not address host death or production ownership, and had an unbounded
+launcher and timing-sensitive readiness. Neither is included in CI or used as positive evidence.
+
+Windows documents [creation-time job-list assignment](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute)
+and Microsoft explains that the job association occurs before the child's initial thread runs,
+avoiding a separate post-creation job-assignment step before the child runs ([source](https://devblogs.microsoft.com/oldnewthing/20230209-00/?p=107812)).
+That does **not** establish ownership or rollback if the outer creator itself dies inside a stuck
+`CreateProcessW` before receiving a handle. An external supervisor that retains a non-inheritable
+kill-on-close job and exact process handles is a candidate after confirmed creation and containment;
+its host-death, launcher-stall, nested-job, breakaway, restart and redirector-I/O guarantees remain
+unverified. A synthetic model or a request timeout cannot establish those OS outcomes.
+
+Sandboxie Plus 5.74.1 and its service/driver were found running, and D: reported as a healthy fixed
+NTFS volume. Only read-only volume and candidate executable-path metadata were queried; no D: file
+was read or modified and no existing box was entered. Sandboxie was not
+used for the process checks: box membership and redirected files alone do not establish host-file
+or network isolation, and the project [scratch MCP guide](../guides/FACEIDENTIFY_MCP_SANDBOX.md)
+explicitly limits its guarantees. No host firewall, sandbox configuration, share, credentials or
+private library was changed or contacted.
 
 ## Acceptance evidence and unresolved gates
 
