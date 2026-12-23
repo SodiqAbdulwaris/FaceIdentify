@@ -360,4 +360,4 @@ Blocked items, spec conflicts, out-of-scope issues noticed.
 
 - [2026-12-11: Packaged installer and library recovery](2026-12-11-packaged-installer-recovery.md)
 - [2026-12-11: Optional model download](2026-12-11-optional-model-download.md)
-- [2026-12-23: Camera preview, black picture, joined visits and a stop that finishes](2026-12-23-camera-preview-and-visits.md)
+- [2026-12-23: Camera preview, black picture, joined visits and a stop that does not hang](2026-12-23-camera-preview-and-visits.md)

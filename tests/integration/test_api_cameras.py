@@ -287,14 +287,16 @@ async def test_a_camera_face_placed_under_a_person_is_shown_by_its_kept_picture(
 
 async def test_a_camera_that_shows_only_black_says_so(api: Api, cameras: Cameras) -> None:
     camera = await configure(api)
-    lit = np.full((120, 160, 3), 90, dtype=np.uint8)
-    planted = cameras.next["Integrated Camera"] = Planted([picture()] * 9)
+    shut = np.full((120, 160, 3), (4, 4, 3), dtype=np.uint8)  # as the owner's closed shutter gives
+    lamp = shut.copy()
+    lamp[:40, :40] = 60  # a dark room with something in it
+    planted = cameras.next["Integrated Camera"] = Planted([shut] * 9)
     await api.client.post(f"/api/v1/cameras/{camera}/start")
     await eventually(lambda: _when(status(api, camera), lambda s: s["frames"] == 9 and s))
     assert (await status(api, camera))["dark"] is False  # not yet two seconds of it
     await api.client.post(f"/api/v1/cameras/{camera}/stop")
 
-    planted = cameras.next["Integrated Camera"] = Planted([picture()] * 10)
+    planted = cameras.next["Integrated Camera"] = Planted([shut] * 10)
     await api.client.post(f"/api/v1/cameras/{camera}/start")
     dark = await eventually(lambda: _when(status(api, camera), lambda s: s["frames"] == 10 and s))
     assert (dark["state"], dark["dark"]) == ("RUNNING", True)
@@ -302,14 +304,14 @@ async def test_a_camera_that_shows_only_black_says_so(api: Api, cameras: Cameras
     await api.client.post(f"/api/v1/cameras/{camera}/stop")
     assert (await status(api, camera))["dark"] is False  # it is off, not dark
 
-    cameras.next["Integrated Camera"] = Planted([*[picture()] * 10, lit])
+    cameras.next["Integrated Camera"] = Planted([*[shut] * 10, lamp])
     await api.client.post(f"/api/v1/cameras/{camera}/start")
     opened = await eventually(lambda: _when(status(api, camera), lambda s: s["frames"] == 11 and s))
     assert opened["dark"] is False  # the shutter was opened
 
 
-async def test_a_break_in_the_stream_forgets_the_boxes_and_the_black_pictures(
-    api: Api, cameras: Cameras
+async def test_a_break_in_the_stream_forgets_what_was_seen_before_it(
+    api: Api, cameras: Cameras, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     camera = await configure(api)
     planted = Planted([picture(("green", 20, 40))] * 10, then=CameraStreamError("broke"))
@@ -322,7 +324,12 @@ async def test_a_break_in_the_stream_forgets_the_boxes_and_the_black_pictures(
     assert broken["dark"] is False
     assert api.backend.cameras is not None
     session = api.backend.cameras._sessions[uuid.UUID(camera)]
-    assert (session.boxes, session.dark_frames) == ([], 0)
+    assert (session.last, session.boxes, session.dark_frames) == (None, [], 0)
+    # a picture from before the break is not what the camera sees now
+    error(await api.client.get(f"/api/v1/cameras/{camera}/preview"), 404, "MEDIA_NOT_FOUND")
+    monkeypatch.setattr("backend.app.cameras.service.CAPTURE_SECONDS", 0.05)
+    refused = await api.client.post(f"/api/v1/cameras/{camera}/search")
+    assert refused.status_code >= 400
 
 
 async def test_the_preview_shows_the_newest_picture_read_not_the_last_one_examined(

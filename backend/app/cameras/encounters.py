@@ -37,10 +37,13 @@ MIN_IOU = 0.2  # as for videos
 # A new visit is compared with the ones just out of view in its first frames only (the first may be
 # blurred by the movement that lost the track), so the cost of comparing is bounded.
 JOIN_FRAMES = 3
-# Two faces at least this alike (cosine) are one person who moved. It is the approved policy's match
-# threshold, but not an identity decision: it only joins two tracks a few seconds apart, and the
-# visit's faces are still decided by the frozen policy.
-SAME_VISIT = 0.45
+# Two faces at least this alike (cosine) are one person who moved. Lower than the policy's match
+# threshold on purpose: the movement that loses a track blurs the face (on a real camera one person
+# scored 0.28 to 0.42 against themselves), and this is no identity decision. It asks whether whoever
+# was here a moment ago is still here, and 99 in 100 pairs of different people score under 0.164 and
+# 999 in 1,000 under 0.326 (docs/research/measured-operating-point.md). A wrong join names nobody:
+# the visit's faces are still decided by the frozen policy, and faces that disagree abstain.
+SAME_VISIT = 0.25
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +168,8 @@ class Encounters:
             )
         self._join(tracks, alike)
         live = {track[0] for track in self._tracker.state()["live"]}
+        for encounter in self._open.values():
+            encounter.apart &= live  # (a track that ended is never compared again)
         # (the tracker forgets a track at its next update after the gap: an empty frame ends it)
         ended = [track for track in self._open if track not in live]
         return [self._open.pop(track) for track in ended]
