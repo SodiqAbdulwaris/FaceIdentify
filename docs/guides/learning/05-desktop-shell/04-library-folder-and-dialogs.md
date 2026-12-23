@@ -9,7 +9,7 @@ library folder and the private state folder, and it fences the page with a Conte
 
 | Thing | Where |
 |---|---|
-| Library root choice (environment, saved choice, default) | `config::resolve_library_root`, `load_saved_library_root`, `save_library_root` in `config.rs` |
+| Library root choice (environment, saved choice, default) | `config::chosen_library_root`, `default_library_root`, `load_saved_library_root`, `save_library_root` in `config.rs` |
 | The saved choice | `shell.json` in the app config directory (one small JSON file, written atomically) |
 | The local state root | `FACEIDENTIFY_LOCAL_STATE_ROOT`, else `<app local data dir>/state` (`resolve_local_state_root`, used by `start_backend` in `lib.rs`) |
 | Environment overrides | `FACEIDENTIFY_LIBRARY_ROOT`, `FACEIDENTIFY_LOCAL_STATE_ROOT`, `FACEIDENTIFY_PYTHON`, `FACEIDENTIFY_DEVELOPMENT_PROFILE` (constants in `config.rs`) |

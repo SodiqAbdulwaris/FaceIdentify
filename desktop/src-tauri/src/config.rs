@@ -66,17 +66,15 @@ pub fn save_last_default(config_dir: &Path, root: &Path) -> io::Result<()> {
     save_root(config_dir, LAST_DEFAULT_FILE, root)
 }
 
-/// Which root to use: the environment, then the saved choice, then the default.
-pub fn resolve_library_root(
+/// The root somebody chose: the environment, then the saved choice. `None` means the default.
+pub fn chosen_library_root(
     from_environment: Option<String>,
     saved: Option<PathBuf>,
-    default: PathBuf,
-) -> PathBuf {
+) -> Option<PathBuf> {
     from_environment
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .or(saved)
-        .unwrap_or(default)
 }
 
 /// The machine-local state root (models, policies, indexes): `FACEIDENTIFY_LOCAL_STATE_ROOT` when
@@ -313,23 +311,22 @@ mod tests {
 
     #[test]
     fn the_environment_beats_the_saved_choice_which_beats_the_default() {
-        let default = PathBuf::from("default");
         let saved = Some(PathBuf::from("saved"));
 
         assert_eq!(
-            resolve_library_root(Some("env".into()), saved.clone(), default.clone()),
-            PathBuf::from("env")
+            chosen_library_root(Some("env".into()), saved.clone()),
+            Some(PathBuf::from("env"))
         );
         assert_eq!(
-            resolve_library_root(None, saved.clone(), default.clone()),
-            PathBuf::from("saved")
+            chosen_library_root(None, saved.clone()),
+            Some(PathBuf::from("saved"))
         );
         assert_eq!(
-            resolve_library_root(Some(String::new()), saved, default.clone()),
-            PathBuf::from("saved"),
+            chosen_library_root(Some(String::new()), saved),
+            Some(PathBuf::from("saved")),
             "an empty variable is not a choice"
         );
-        assert_eq!(resolve_library_root(None, None, default.clone()), default);
+        assert_eq!(chosen_library_root(None, None), None);
     }
 
     #[test]
