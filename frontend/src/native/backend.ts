@@ -74,3 +74,9 @@ export async function libraryInOneDrive(): Promise<boolean> {
   if (!inShell()) return false
   return (await invoke<{ in_onedrive: boolean }>('library_info')).in_onedrive
 }
+
+/** Whether FACEIDENTIFY_LIBRARY_ROOT names the folder, which wins over a choice made in the app. */
+export async function librarySetByEnvironment(): Promise<boolean> {
+  if (!inShell()) return false
+  return (await invoke<{ set_by_environment: boolean }>('library_info')).set_by_environment
+}

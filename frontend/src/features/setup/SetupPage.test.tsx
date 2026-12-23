@@ -6,12 +6,14 @@ import { apiError, failure, renderApp, type Handler } from '@/test/harness'
 const chooseModels = vi.hoisted(() => vi.fn<(kind: 'zip' | 'folder') => Promise<string | null>>())
 const chooseLibrary = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
 const libraryInOneDrive = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
+const librarySetByEnvironment = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
 vi.mock('@/native/backend', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/native/backend')>()),
   inShell: () => true,
   chooseModels,
   chooseLibrary,
   libraryInOneDrive,
+  librarySetByEnvironment,
   libraryRoot: async () => 'C:\\Users\\me\\Documents\\FaceIdentify',
 }))
 
@@ -55,6 +57,7 @@ beforeEach(() => {
   chooseModels.mockReset()
   chooseLibrary.mockReset()
   libraryInOneDrive.mockReset().mockResolvedValue(false)
+  librarySetByEnvironment.mockReset().mockResolvedValue(false)
 })
 
 describe('first-run setup', () => {
@@ -99,6 +102,14 @@ describe('first-run setup', () => {
     expect(await screen.findByRole('status', { name: 'Library in OneDrive' })).toHaveTextContent(
       'may be uploaded to Microsoft',
     )
+  })
+
+  it('offers no other folder while the environment names it, as the choice would not be used', async () => {
+    librarySetByEnvironment.mockResolvedValue(true)
+    setup()
+
+    expect(await screen.findByText(/FACEIDENTIFY_LIBRARY_ROOT/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Choose another folder…' })).toBeNull()
   })
 
   it('keeps the library as it is when the dialog is cancelled, and says when it cannot open', async () => {
