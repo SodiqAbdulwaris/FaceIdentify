@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 import zipfile
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from pathlib import Path
 
 import anyio
@@ -429,6 +429,27 @@ def test_download_follows_approved_redirect_and_limits_size(
     monkeypatch.setattr(ffmpeg_install, "MAX_DOWNLOAD", 1)
     with pytest.raises(ValueError, match="size limit"):
         ffmpeg_install._download_archive(archive)
+
+
+def test_a_failure_after_the_stop_was_reported_is_not_reported_twice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = anyio.run
+    unhandled: list[object] = []
+    monkeypatch.setattr(threading, "excepthook", unhandled.append)
+
+    def run_then_fail(function: Callable[[], Awaitable[None]]) -> None:
+        run(function)
+        raise RuntimeError("the event loop did not close")
+
+    monkeypatch.setattr(anyio, "run", run_then_fail)
+    ffmpeg_install.stopping.set()
+    with pytest.raises(ffmpeg_install.DownloadStoppedError):
+        ffmpeg_install._download_archive(tmp_path / "archive")
+    for thread in threading.enumerate():
+        if thread.name == "ffmpeg-download":
+            thread.join(10)
+    assert unhandled == []
 
 
 def test_download_cancels_stalled_response(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
