@@ -53,6 +53,11 @@ LAUNCH_TOKEN_ENV: Final = "FACEIDENTIFY_LAUNCH_TOKEN"
 LOOPBACK: Final = "127.0.0.1"  # the only address this host ever binds
 HANDSHAKE_SCHEMA_VERSION: Final = 1
 PARENT_POLL_SECONDS: Final = 1.0
+# How long a stop waits for requests and connections before it goes on to close the library. Without
+# a limit it can wait for ever: on Windows, asyncio's `Server.wait_closed()` may never return after
+# a client was killed, and a backend stuck there keeps the library locked against the next start.
+# (Shorter than the shell's own grace of 10 seconds.)
+DRAIN_SECONDS: Final = 5
 
 # Provisional operational limits (see the module docstring): not measured, not product defaults.
 PROVISIONAL_INDEX_RETRY: Final = RetryPolicy(max_attempts=3, backoff=lambda n: timedelta(minutes=n))
@@ -261,7 +266,14 @@ async def serve(
     )
     listener = _loopback_listener()  # from here on, whatever happens, it is closed below
     server = uvicorn.Server(
-        uvicorn.Config(app, log_config=None, log_level="warning", access_log=False, lifespan="on")
+        uvicorn.Config(
+            app,
+            log_config=None,
+            log_level="warning",
+            access_log=False,
+            lifespan="on",
+            timeout_graceful_shutdown=DRAIN_SECONDS,
+        )
     )
     bound_host, port = listener.getsockname()[:2]
     serving = asyncio.create_task(server.serve(sockets=[listener]))

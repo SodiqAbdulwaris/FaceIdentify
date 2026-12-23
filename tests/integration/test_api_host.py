@@ -485,6 +485,31 @@ async def test_the_host_stops_gracefully_when_its_lifeline_is_cut(tmp_path: Path
     assert lock_is_free(options.library_root)  # graceful: the lifespan released the library
 
 
+async def test_a_listener_that_never_reports_closed_does_not_keep_the_library_locked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seen on 2026-12-23: the app window was killed, no connection or request was left, and the
+    backend stayed for ever in `Server.wait_closed()` with the library locked."""
+
+    async def never(_server: object) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(asyncio.base_events.Server, "wait_closed", never)
+    monkeypatch.setattr(host, "DRAIN_SECONDS", 1)
+    options, out, held = options_for(tmp_path), io.StringIO(), True
+    task = asyncio.create_task(
+        serve(options, token(), out=out, poll_seconds=0.02, lifeline=lambda: held)
+    )
+    await until(lambda: out.getvalue().endswith("\n") or task.done())
+    await until(lambda: not lock_is_free(options.library_root))
+
+    held = False
+    async with asyncio.timeout(30):
+        await task
+
+    assert lock_is_free(options.library_root)  # free for the next start
+
+
 async def test_lifeline_shutdown_cancels_stalled_model_download(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
