@@ -49,6 +49,7 @@ from backend.api.startup import (
 )
 from backend.app.memory.index_coordinator import RetryPolicy
 from backend.infrastructure.db.unit_of_work import TransactionRetry
+from backend.infrastructure.media import ffmpeg_install
 
 LAUNCH_TOKEN_ENV: Final = "FACEIDENTIFY_LAUNCH_TOKEN"
 LOOPBACK: Final = "127.0.0.1"  # the only address this host ever binds
@@ -278,6 +279,7 @@ async def serve(
         MediaLimits(PROVISIONAL_MAX_PIXELS, PROVISIONAL_MAX_BYTES),
         options.allowed_origins,
     )
+    ffmpeg_install.stopping.clear()
     listener = _loopback_listener()  # from here on, whatever happens, it is closed below
     server = uvicorn.Server(
         uvicorn.Config(
@@ -300,10 +302,12 @@ async def serve(
                 gone = options.parent_pid is not None and not parent_alive_check(options.parent_pid)
                 if gone or (lifeline is not None and not lifeline()) or server.should_exit:
                     app.state.backend.model_downloads.stop()
+                    ffmpeg_install.stopping.set()
                     server.should_exit = True  # the shell is gone or let go: shut down gracefully
                 await asyncio.sleep(poll_seconds)
         await serving
     finally:
+        ffmpeg_install.stopping.set()
         if server.started:
             app.state.backend.model_downloads.stop()
         server.should_exit = True

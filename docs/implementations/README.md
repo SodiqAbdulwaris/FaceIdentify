@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-23: FFmpeg download stops with the app](2026-12-23-ffmpeg-download-stop.md)
+
 - [2026-12-20: Local file race characterization](2026-12-20-local-file-race-characterization.md)
 
 - [2026-12-20: Retained directory reparse mutation](2026-12-20-retained-directory-reparse-mutation.md)

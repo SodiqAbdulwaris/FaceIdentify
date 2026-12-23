@@ -177,12 +177,9 @@ async def devices(library: Library) -> list[CaptureDeviceModel]:
     try:
         tools = await anyio.to_thread.run_sync(media_tools, library.roots.local_state_root)
         found = await anyio.to_thread.run_sync(list_devices, tools)
-    except MediaToolsMissingError:
+    except MediaToolsMissingError as error:
         raise ApiError(
-            503,
-            "MEDIA_TOOLS_UNAVAILABLE",
-            "Camera support is unavailable. Check your connection or security software, "
-            "then retry.",
+            503, "MEDIA_TOOLS_UNAVAILABLE", f"Camera support is unavailable. {error.advice}"
         ) from None
     except CameraError:
         raise ApiError(

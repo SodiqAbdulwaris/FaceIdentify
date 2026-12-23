@@ -5,9 +5,10 @@ from pydantic import BaseModel
 
 from backend.api.dependencies import Library
 from backend.api.errors import ApiError
-from backend.infrastructure.media.ffmpeg_install import installation_lock
+from backend.infrastructure.media.ffmpeg_install import InstallerBusyError, installation_lock
 from backend.infrastructure.media.ffmpeg_recovery import reset_repair
 from backend.infrastructure.media.video import (
+    MediaToolsBusyError,
     MediaToolsMissingError,
     check_tool_versions,
     media_tools,
@@ -26,12 +27,15 @@ def retry_ffmpeg(library: Library) -> FfmpegRetryResult:
     try:
         with installation_lock(root):
             reset_repair(root / "runtime")
-        tools = media_tools(root, {})
+        tools = media_tools(root)
         check_tool_versions(tools)
-    except (MediaToolsMissingError, OSError):
+    except (MediaToolsMissingError, OSError) as error:
+        advice = MediaToolsMissingError.advice
+        if isinstance(error, MediaToolsMissingError):
+            advice = error.advice
+        elif isinstance(error, InstallerBusyError):
+            advice = MediaToolsBusyError.advice
         raise ApiError(
-            503,
-            "MEDIA_TOOLS_UNAVAILABLE",
-            "Video and camera support is unavailable. Check security software and retry.",
+            503, "MEDIA_TOOLS_UNAVAILABLE", f"Video and camera support is unavailable. {advice}"
         ) from None
     return FfmpegRetryResult(available=True)

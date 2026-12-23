@@ -1,5 +1,6 @@
 """Download and publish the pinned FFmpeg runtime when no local tools are available."""
 
+import asyncio
 import hashlib
 import stat
 import sys
@@ -23,7 +24,7 @@ from backend.infrastructure.media.ffmpeg_generations import (
     selected_generation,
 )
 from backend.infrastructure.media.ffmpeg_pins import verify_pinned_files
-from backend.infrastructure.media.ffmpeg_recovery import claim_repair
+from backend.infrastructure.media.ffmpeg_recovery import claim_repair, return_repair
 from backend.infrastructure.storage.library_lock import LibraryLock, LibraryLockedError
 from backend.infrastructure.storage.local_path import local_target
 
@@ -41,6 +42,18 @@ MAX_REDIRECTS = 5
 MAX_EXTRACTED_FILE = 128 * 1024 * 1024
 MAX_EXTRACTED_TOTAL = 224 * 1024 * 1024
 ALLOWED_DOWNLOAD_HOSTS = {"github.com", "release-assets.githubusercontent.com"}
+
+
+# Set while the backend shuts down: a download then ends at once, so the library is let go.
+stopping = threading.Event()
+
+
+class DownloadStoppedError(OSError):
+    """The backend is shutting down, so the download was given up. Not a failed attempt."""
+
+
+class InstallerBusyError(OSError):
+    """Another installer holds the installation lock."""
 
 
 def _approved_download_url(url: str) -> bool:
@@ -86,11 +99,22 @@ async def _fetch_archive(archive: Path) -> None:
             raise ValueError("FFmpeg download redirected too many times")
 
 
+async def _fetch_unless_stopping(archive: Path) -> None:
+    fetching = asyncio.create_task(_fetch_archive(archive))
+    while not fetching.done():
+        if stopping.is_set():
+            fetching.cancel()
+            await asyncio.wait({fetching})
+            raise DownloadStoppedError("The FFmpeg download was stopped")
+        await asyncio.wait({fetching}, timeout=0.1)
+    fetching.result()
+
+
 def _download_archive(archive: Path) -> None:
     # The resolver has synchronous callers, including code already on an event loop.
     try:
         with ThreadPoolExecutor(max_workers=1) as executor:
-            executor.submit(anyio.run, _fetch_archive, archive).result()
+            executor.submit(anyio.run, _fetch_unless_stopping, archive).result()
     except httpx.HTTPError as error:
         raise OSError("FFmpeg download failed") from error
 
@@ -114,7 +138,7 @@ def installation_lock(state: Path) -> Iterator[None]:
         with LibraryLock(state / ".ffmpeg-install-lock"):
             yield
     except LibraryLockedError as error:
-        raise OSError("Another FFmpeg installation is in progress") from error
+        raise InstallerBusyError("Another FFmpeg installation is in progress") from error
 
 
 def install_archive(archive_path: Path, state: Path, *, replace: bool = False) -> Path:
@@ -231,8 +255,12 @@ def _download_and_install_locked(state: Path, *, replace: bool = False) -> Path:
     target = selected_for_replacement(runtime) if replace else selected_generation(runtime)
     if target is not None and not replace:
         return target
-    claim_repair(state / "runtime")
+    claimed = claim_repair(state / "runtime")
     with tempfile.TemporaryDirectory(prefix="faceidentify-ffmpeg-", dir=state) as temp:
         archive = Path(temp) / "ffmpeg.zip"
-        _download_archive(archive)
+        try:
+            _download_archive(archive)
+        except DownloadStoppedError:
+            return_repair(state / "runtime", claimed)
+            raise
         return _install_archive(archive, state, replace=replace)

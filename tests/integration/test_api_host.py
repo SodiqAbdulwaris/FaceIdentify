@@ -47,9 +47,13 @@ from backend.api.startup import LibrarySettings
 from backend.app.memory.index_coordinator import RetryPolicy
 from backend.app.runtime import model_download
 from backend.infrastructure.db.unit_of_work import TransactionRetry
+from backend.infrastructure.media import ffmpeg_install
 from backend.infrastructure.storage.library_lock import LibraryLock, LibraryLockedError
 from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
 from tests.fixtures.processes import REPOSITORY_ROOT, acquire_soon, close_streams, kill_tree
+
+# (taken at import: the suite's own guard replaces it, so that no test downloads anything)
+REAL_DOWNLOAD = ffmpeg_install._download_archive
 
 
 def token() -> str:
@@ -508,6 +512,49 @@ async def test_a_listener_that_never_reports_closed_does_not_keep_the_library_lo
         await task
 
     assert lock_is_free(options.library_root)  # free for the next start
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="automatic install is Windows-only")
+async def test_closing_the_app_stops_a_stalled_ffmpeg_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    options = options_for(tmp_path)
+    out = io.StringIO()
+    secret = token()
+    entered = threading.Event()
+    held = True
+
+    async def stalled(_archive: Path) -> None:
+        entered.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.delenv("FACEIDENTIFY_FFMPEG_DIR", raising=False)
+    monkeypatch.setattr(ffmpeg_install, "_fetch_archive", stalled)  # (the network part)
+    monkeypatch.setattr(ffmpeg_install, "_download_archive", REAL_DOWNLOAD)
+    task = asyncio.create_task(
+        serve(options, secret, out=out, poll_seconds=0.02, lifeline=lambda: held)
+    )
+    try:
+        await until(lambda: out.getvalue().endswith("\n") or task.done())
+        assert not task.done()
+        port = json.loads(out.getvalue())["port"]
+        auth = {"Authorization": f"Bearer {secret}"}
+        async with httpx.AsyncClient(base_url=f"http://{LOOPBACK}:{port}", headers=auth) as client:
+            async with asyncio.timeout(30):
+                while (await client.get("/readiness")).json()["state"] == "INITIALIZING":
+                    await asyncio.sleep(0.05)
+            request = asyncio.create_task(client.post("/api/v1/runtime/ffmpeg/retry", timeout=60))
+            await until(entered.is_set)
+            held = False
+            assert (await asyncio.wait_for(request, 10)).status_code == 503
+        await asyncio.wait_for(task, 30)
+        assert lock_is_free(options.library_root)
+        attempts = options.local_state_root / "runtime" / "ffmpeg-repair-attempts"
+        assert not attempts.exists()  # closing the app is not a failed attempt
+    finally:
+        held = False
+        ffmpeg_install.stopping.set()
+        await asyncio.wait_for(task, 30)
 
 
 async def test_lifeline_shutdown_cancels_stalled_model_download(

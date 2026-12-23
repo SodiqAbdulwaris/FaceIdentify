@@ -370,11 +370,9 @@ def import_source(
         ) from None
     except CorruptVideoError:
         raise ApiError(422, "MEDIA_CORRUPT", "The video could not be read.") from None
-    except MediaToolsMissingError:
+    except MediaToolsMissingError as error:
         raise ApiError(
-            503,
-            "MEDIA_TOOLS_UNAVAILABLE",
-            "Video support is unavailable. Check your connection or security software, then retry.",
+            503, "MEDIA_TOOLS_UNAVAILABLE", f"Video support is unavailable. {error.advice}"
         ) from None
     except ImageTooLargeError:
         raise ApiError(
