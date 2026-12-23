@@ -21,5 +21,6 @@ carries the advice that fits:
 The code stays `MEDIA_TOOLS_UNAVAILABLE`, and no private path is shown. Retry no longer ignores the
 unsupported setting: it used to answer "available" while the camera went on failing.
 
-**Limit:** only the download is stopped. Unpacking and checking the archive, once it has arrived,
+**Limits:** a DNS lookup in progress cannot be stopped. The library is let go without waiting for it,
+but the process may stay until Windows gives up on the lookup. Only the download is stopped: unpacking and checking the archive, once it has arrived,
 runs to its end.

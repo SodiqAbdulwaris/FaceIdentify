@@ -157,9 +157,9 @@ The application may be usable in a degraded state when reconstructible capabilit
 > when the retry cannot complete. The request requires the normal bearer token and an open library.
 > System-tool opt-in remains deferred; the endpoint does not enable arbitrary tool paths.
 
-> **Addition 2026-12-23:** The message of `MEDIA_TOOLS_UNAVAILABLE` names the cause: the unsupported
-> `FACEIDENTIFY_FFMPEG_DIR` setting, an installation in progress, or otherwise the connection or
-> security software. A download stopped because the app closed does not use up an automatic attempt.
+> **Addition 2026-12-23:** The message of `MEDIA_TOOLS_UNAVAILABLE` names two causes, the unsupported
+> `FACEIDENTIFY_FFMPEG_DIR` setting and an installation in progress. Any other failure, an exhausted
+> repair budget included, gets the general advice (connection or security software, then retry). A download stopped because the app closed does not use up an automatic attempt.
 
 Primary resources:
 
