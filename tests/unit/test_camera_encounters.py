@@ -188,6 +188,36 @@ def test_an_unsure_join_is_refused_when_a_part_would_go_unrecorded() -> None:
     assert max(len(v.chosen(keep=3, min_score=0.5)) for v in encounters.close_all()) == 3
 
 
+def test_a_sure_join_never_crowds_out_the_part_in_view() -> None:
+    encounters = Encounters(fps=5, gap_seconds=2)
+    scores = iter([0.3, 0.3, 0.3, 0.3, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9])
+
+    for n, x in enumerate([0.0, 0.7, 0.1, 0.75, 0.0, 0.7, 0.1]):
+        encounters.see(elapsed=n / 5, sequence=n + 1, at_ms=200 * n, pixels=PIXELS,
+                       detections=[face(x)], alike=lambda _b, _n: next(scores, 0.9))  # fmt: skip
+
+    for visit in encounters.close_all():
+        assert len(visit.parts) + 1 <= 3
+        chosen = [s.sequence for s in visit.chosen(keep=3, min_score=0.5)]
+        assert len(chosen) <= 3
+        assert set(chosen) & {c.key.sequence for c in visit.pool}  # a face of the latest part
+
+
+def test_the_face_of_a_part_is_chosen_by_the_same_quality_rule() -> None:
+    encounters = Encounters(fps=5, gap_seconds=2)
+
+    def see(n: int, detection: Detection) -> None:
+        encounters.see(elapsed=n / 5, sequence=n + 1, at_ms=200 * n, pixels=PIXELS,
+                       detections=[detection], alike=lambda _b, _n: 0.3)  # fmt: skip
+
+    see(0, Detection(0, 0, (0.0, 0.1, 0.4, 0.9), 0.49, None))  # larger, but under the floor
+    see(1, Detection(0, 0, (0.05, 0.2, 0.35, 0.8), 0.65, None))
+    see(2, face(0.7))
+
+    (visit,) = encounters.close_all()
+    assert [s.sequence for s in visit.chosen(keep=3, min_score=0.5)] == [2, 3]
+
+
 def test_a_joined_visit_keeps_no_more_than_its_pool() -> None:
     encounters = Encounters(fps=5, gap_seconds=1, pool=2)
 
