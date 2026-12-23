@@ -93,7 +93,7 @@ kill-on-close job and exact process handles is a candidate after confirmed creat
 its host-death, launcher-stall, nested-job, breakaway, restart and redirector-I/O guarantees remain
 unverified. A synthetic model or a request timeout cannot establish those OS outcomes.
 
-Sandboxie Plus 5.74.1 and its service/driver were found running, and D: reported as a healthy fixed
+Sandboxie core 5.74.1 was installed, its service/driver were running, and D: reported as a healthy fixed
 NTFS volume. A user-provided historical log shows repeated box-root creation failures
 (`SBIE1212`, `C000003B`) and subsequent initialization failures. Read-only inspection found the
 configured box-root directories present now; this does not establish why creation failed earlier
