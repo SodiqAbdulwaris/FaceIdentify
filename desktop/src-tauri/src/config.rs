@@ -174,8 +174,12 @@ pub fn default_library_root(
     let home = home.map(|folder| folder.join("FaceIdentify"));
     let last_written = |root: &&PathBuf| {
         let folder = root.join("database");
-        let written = |name: &str| fs::metadata(folder.join(name)).ok()?.modified().ok();
-        // After a power cut the newest changes are still in SQLite's write-ahead log.
+        let written = |name: &str| {
+            let file = fs::metadata(folder.join(name)).ok()?;
+            file.modified().ok().filter(|_| file.len() > 0)
+        };
+        // After a power cut the newest changes are still in SQLite's write-ahead log. (An empty log
+        // holds none: opening a library is enough to make one.)
         folder
             .join("library.db")
             .is_file()
@@ -469,7 +473,9 @@ mod tests {
         let legacy = dir.path().join("AppData").join("library");
         let make_library = |root: &Path, age_seconds: u64| {
             fs::create_dir_all(root.join("database")).unwrap();
-            let file = fs::File::create(root.join("database").join("library.db")).unwrap();
+            let database = root.join("database").join("library.db");
+            fs::write(&database, "data").unwrap();
+            let file = fs::File::options().write(true).open(database).unwrap();
             file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age_seconds))
                 .unwrap();
         };
@@ -490,6 +496,12 @@ mod tests {
         // A power cut: the newest changes to the library in Documents are only in SQLite's log.
         let log = documents.join("FaceIdentify").join("database");
         fs::write(log.join("library.db-wal"), "").unwrap();
+        assert_eq!(
+            default(Some(&documents)),
+            legacy,
+            "an empty log is no change"
+        );
+        fs::write(log.join("library.db-wal"), "changes").unwrap();
         assert_eq!(default(Some(&documents)), documents.join("FaceIdentify"));
     }
 
