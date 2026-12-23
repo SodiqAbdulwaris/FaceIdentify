@@ -4,7 +4,13 @@ import { keys } from '@/api/keys'
 import type { ModeOption } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
-import { chooseLibrary, chooseModels, inShell, libraryRoot } from '@/native/backend'
+import {
+  chooseLibrary,
+  chooseModels,
+  inShell,
+  libraryRoot,
+  librarySetByEnvironment,
+} from '@/native/backend'
 import { errorMessage } from '../library/messages'
 import { OneDriveWarning } from '../OneDriveWarning'
 
@@ -30,6 +36,10 @@ export function SetupPage() {
 
 function LibraryStep() {
   const current = useQuery({ queryKey: ['library-root'], queryFn: libraryRoot })
+  const fixed = useQuery({
+    queryKey: ['library-set-by-environment'],
+    queryFn: librarySetByEnvironment,
+  })
   const [saved, setSaved] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -55,10 +65,13 @@ function LibraryStep() {
             : <code className="break-all">{current.data}</code>
           </>
         ) : null}
-        . You can keep it as it is or choose another folder.
+        .{' '}
+        {fixed.data
+          ? 'The FACEIDENTIFY_LIBRARY_ROOT setting on this computer names this folder. To use another one, change or remove that setting, then restart FaceIdentify.'
+          : 'You can keep it as it is or choose another folder.'}
       </p>
       <OneDriveWarning />
-      {inShell() ? (
+      {inShell() && !fixed.data ? (
         <div>
           <Button variant="outline" onClick={() => void choose()}>
             Choose another folder…

@@ -5,6 +5,7 @@ import {
   chooseImages,
   chooseLibrary,
   libraryInOneDrive,
+  librarySetByEnvironment,
   chooseModels,
   choosePicture,
   inShell,
@@ -27,6 +28,7 @@ describe('outside the desktop shell', () => {
     expect(await choosePicture()).toBeNull()
     expect(await chooseModels('folder')).toBeNull()
     expect(await chooseLibrary()).toBeNull()
+    expect(await librarySetByEnvironment()).toBe(false)
     expect(await libraryInOneDrive()).toBe(false)
     expect(await libraryRoot()).toBe('')
   })
@@ -84,6 +86,8 @@ describe('inside the desktop shell', () => {
       expect(invoke).toHaveBeenCalledWith('choose_models', { kind: 'zip' })
       expect(await libraryRoot()).toBe('C:\\FaceIdentify\\library')
       expect(await libraryInOneDrive()).toBe(true)
+      invoke.mockResolvedValueOnce({ set_by_environment: true })
+      expect(await librarySetByEnvironment()).toBe(true)
       invoke.mockResolvedValueOnce({ library_root: 'C:\\FaceIdentify', in_onedrive: false })
       expect(await libraryInOneDrive()).toBe(false)
     } finally {

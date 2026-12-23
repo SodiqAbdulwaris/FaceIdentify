@@ -39,6 +39,8 @@ struct Backend {
 struct LibraryInfo {
     library_root: String,
     in_onedrive: bool,
+    /// `FACEIDENTIFY_LIBRARY_ROOT` names the folder, so a choice in the app would have no effect.
+    set_by_environment: bool,
 }
 
 /// Where the backend is (or why it is not): the web view polls this until it is ready.
@@ -52,6 +54,8 @@ fn library_info(backend: State<'_, Backend>) -> LibraryInfo {
     LibraryInfo {
         library_root: backend.library_root.display().to_string(),
         in_onedrive: config::in_onedrive(&backend.library_root, &config::onedrive_roots()),
+        set_by_environment: std::env::var(config::LIBRARY_ROOT_ENV)
+            .is_ok_and(|value| !value.is_empty()),
     }
 }
 
