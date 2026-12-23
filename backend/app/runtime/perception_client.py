@@ -142,6 +142,7 @@ class PerceptionClient:
         self._on_ran = on_ran
         # (stage, variant) -> why this provider cannot run; a stage never inherits another's
         self._ruled_out: dict[tuple[str, uuid.UUID], str] = {}
+        self._unreported: dict[str, list[ProviderUnavailable]] = {}  # by what was asked for
         self._in_turn = False  # inside `turn()`: the requests take no turn of their own
 
     @contextmanager
@@ -242,7 +243,9 @@ class PerceptionClient:
         build: Callable[[PlannedVariant], MLRequest],
     ) -> tuple[MLRequest, MLResponse, PlannedVariant, tuple[ProviderFallback, ...]]:
         """Ask each variant that is not ruled out, in order, until one runs."""
-        failures: list[ProviderUnavailable] = []
+        # (kept until a request succeeds: one that fails for its own reason must not lose the news
+        # that the provider changed before it)
+        failures = self._unreported.setdefault(what, [])
         for variant in variants:
             if _key(variant) in self._ruled_out:
                 continue
@@ -250,6 +253,7 @@ class PerceptionClient:
             response = self._supervisor.execute(request)
             if response.status is MLStatus.SUCCESS:
                 self._check_it_was_that_variant(request, response, variant)
+                del self._unreported[what]
                 return (
                     request,
                     response,

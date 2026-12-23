@@ -52,7 +52,10 @@ CAPTURE_SECONDS = 10.0  # the longest a search waits for a camera's first pictur
 PREVIEW_QUALITY = 75
 # A closed privacy shutter does not disconnect every camera: some go on giving black pictures. The
 # status says so once this many sampled frames in a row (about two seconds) are as good as black.
-DARK_LEVEL = 4.0  # mean of 0 to 255
+# (Such a picture is not pure black: the owner's camera gives a flat 4 of 255. A dim room is as dark
+# in places but not flat, so both are asked.)
+DARK_LEVEL = 16.0  # brightness, 0 to 255: the mean is below it
+DARK_SPREAD = 4.0  # and the standard deviation below this
 DARK_FRAMES = 10
 STOP_SECONDS = 30.0  # the longest a stop waits for the session to record and end
 
@@ -294,7 +297,8 @@ class CameraService:
 
     def _run(self, running: _Session, started: Any) -> None:
         def seen(item: Seen) -> None:
-            dark = float(item.frame.pixels[::16, ::16].mean()) < DARK_LEVEL
+            sample = item.frame.pixels[::16, ::16]
+            dark = bool(sample.mean() < DARK_LEVEL and sample.std() < DARK_SPREAD)
             with running.lock:
                 running.dark_frames = running.dark_frames + 1 if dark else 0
                 running.frames += 1
@@ -316,7 +320,8 @@ class CameraService:
             for item in running.live.frames():
                 if isinstance(item, Gap):  # (what was seen before it says nothing about after it)
                     with running.lock:
-                        running.boxes, running.dark_frames = [], 0
+                        running.last, running.boxes, running.dark_frames = None, [], 0
+                    running.pictured.clear()  # (a search waits for the camera to come back)
                 yield item
 
         ended, code = SessionState.STOPPED, None

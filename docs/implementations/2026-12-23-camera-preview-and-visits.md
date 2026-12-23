@@ -1,4 +1,4 @@
-# Camera: smooth preview, black picture, joined visits, and a stop that always finishes
+# Camera: smooth preview, black picture, joined visits, and a stop that does not hang
 
 - **Date:** 2026-12-23
 - **Milestone:** M7 (TST-071, still open)
@@ -16,14 +16,15 @@ movement by a fraction of a second.
 
 **A closed privacy shutter showed "On" over a black box.** The owner's laptop goes on sending black
 pictures, so nothing disconnects and the session has nothing to reconnect to. The session status has
-a new field, `dark`: true once ten sampled pictures in a row (about two seconds) are as good as
-black. The screen then says to check the shutter.
+a new field, `dark`: true once ten sampled pictures in a row (about two seconds) are very dark and
+flat. (The first version asked for a mean below 4; the owner's shutter gives exactly 4, so nothing
+was said. Found on the real camera the same day.) The screen then says to check the shutter.
 
 **One visit was recorded as several.** Recorded on the owner's camera: twice, three one-face visits
 of the same person in under 1.5 seconds. The tracker matches by position, so a face that moves too
 far between two samples started a new track and a new visit. When a visit is new (its first three
 frames) and somebody who was in view within the encounter gap is not in the frame, their best
-sightings are now embedded and compared; the most alike, at a cosine of 0.45 or more, is the visit
+sightings are now embedded and compared; the most alike, at a cosine of 0.25 or more, is the visit
 that goes on. Two faces ever seen in one frame are never joined. A comparison that fails joins
 nothing and does not end the session.
 
@@ -36,8 +37,11 @@ before, without a limit: one may still be writing to the library.
 ## Decisions (owner asked for the fixes; the values are the agent's and reversible)
 
 - **Position never joins two visits.** Two people passing one after the other stay two visits, so the
-  comparison is by face. 0.45 is the approved policy's match threshold. The joined visit's faces are
-  still decided by the frozen policy; the comparison itself is stored nowhere.
+  comparison is by face. The first version used the policy's 0.45; on the real camera three blurred
+  faces of one person scored 0.28, 0.34 and 0.42 against each other and stayed three visits. In this
+  project's measurement 99% of different-person pairs score under 0.164 and 99.9% under 0.326. The
+  joined visit's faces are still decided by the frozen policy, so a wrong join abstains and names
+  nobody; the comparison itself is stored nowhere.
 - **Recognition keeps its rate, limits and settings.** Which instants are sampled shifts slightly,
   because one picture in three is taken from the faster stream.
 - "Frames skipped" still counts sampled frames only.
@@ -74,4 +78,4 @@ the screen.
 - **A request still running when the window is killed keeps the old backend, and the library, until
   it ends.** Seen on 2026-12-23 with an FFmpeg download (about four minutes). Not changed here:
   cutting requests off could stop an import half way.
-- The black level is a fixed average brightness; a very dark room can also be called black.
+- The black level is fixed: a completely dark, featureless view can also be called black.

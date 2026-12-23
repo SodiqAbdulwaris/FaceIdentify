@@ -518,6 +518,29 @@ def test_a_fallback_records_every_unavailable_provider_before_the_selected_varia
     )
 
 
+def test_a_provider_change_is_still_reported_when_the_request_that_met_it_failed(
+    new_id: SeededUUIDs,
+) -> None:
+    first, second = variant(MISSING), variant(CPU)
+    codes = [MLErrorCode.RUNTIME_VARIANT_NOT_AVAILABLE, MLErrorCode.INVALID_INPUT]
+    script = Scripted(
+        lambda r: (
+            error_response(r, codes[len(script.requests) - 1], "no")
+            if len(script.requests) <= len(codes)
+            else detected(r)
+        )
+    )
+    client = client_of(script, plan_of((first, second), ()), new_id)
+    with pytest.raises(PerceptionError):
+        client.detect(picture(64, 64))
+
+    told, after = client.detect(picture(64, 64)), client.detect(picture(64, 64))
+
+    unavailable = ProviderUnavailable(first, MLErrorCode.RUNTIME_VARIANT_NOT_AVAILABLE, "no")
+    assert told.fallbacks == (ProviderFallback((unavailable,), second),)
+    assert after.fallbacks == ()  # said once
+
+
 def test_on_ran_hears_the_variant_that_actually_ran_and_only_on_success(
     new_id: SeededUUIDs,
 ) -> None:
