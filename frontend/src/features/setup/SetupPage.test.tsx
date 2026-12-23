@@ -91,12 +91,12 @@ describe('first-run setup', () => {
   it('warns when OneDrive uploads the library, and only then', async () => {
     const first = setup()
     await screen.findByText('C:\\Users\\me\\Documents\\FaceIdentify')
-    expect(screen.queryByRole('note', { name: 'Library in OneDrive' })).toBeNull()
+    expect(screen.queryByRole('status', { name: 'Library in OneDrive' })).toBeNull()
     first.unmount()
 
     libraryInOneDrive.mockResolvedValue(true)
     setup()
-    expect(await screen.findByRole('note', { name: 'Library in OneDrive' })).toHaveTextContent(
+    expect(await screen.findByRole('status', { name: 'Library in OneDrive' })).toHaveTextContent(
       'may be uploaded to Microsoft',
     )
   })
