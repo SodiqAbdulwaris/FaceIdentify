@@ -1,0 +1,73 @@
+# Camera: smooth preview, black picture, joined visits, and a stop that always finishes
+
+- **Date:** 2026-12-23
+- **Milestone:** M7 (TST-071, still open)
+- **Status:** built and tested; the owner confirmed the preview is smooth on the real camera
+
+## What was wrong, and what changed
+
+**The live picture lagged.** The screen asked for one picture a second, and a picture was available
+only once detection had finished with it. ffmpeg now reads 15 pictures a second
+(`sample_fps * PREVIEW_EVERY`); `FfmpegFrameSource` gives recognition every third, so it still
+samples 5, and `view` is the newest picture read, for the preview. The screen asks for the next one
+50 ms after the last arrives. Making a preview from a full HD picture went from about 34 to 10 ms,
+plus about 4 ms for the JPEG. The face outlines are the last detected ones, so they can trail a fast
+movement by a fraction of a second.
+
+**A closed privacy shutter showed "On" over a black box.** The owner's laptop goes on sending black
+pictures, so nothing disconnects and the session has nothing to reconnect to. The session status has
+a new field, `dark`: true once ten sampled pictures in a row (about two seconds) are as good as
+black. The screen then says to check the shutter.
+
+**One visit was recorded as several.** Recorded on the owner's camera: twice, three one-face visits
+of the same person in under 1.5 seconds. The tracker matches by position, so a face that moves too
+far between two samples started a new track and a new visit. When a visit is new (its first three
+frames) and somebody who was in view within the encounter gap is not in the frame, their best
+sightings are now embedded and compared; at a cosine of 0.45 or more the first visit goes on.
+
+**A backend could stay for ever after its window was killed**, with the library locked against the
+next start. Seen on the owner's machine and inspected: no connection or request was left and the stop
+had been asked for, but uvicorn was in asyncio's `Server.wait_closed()`, which did not return. The
+wait is now limited to five seconds (`DRAIN_SECONDS`), shorter than the shell's ten.
+
+## Decisions (owner asked for the fixes; the values are the agent's and reversible)
+
+- **Position never joins two visits.** Two people passing one after the other stay two visits, so the
+  comparison is by face. 0.45 is the approved policy's match threshold. The joined visit's faces are
+  still decided by the frozen policy; the comparison itself is stored nowhere.
+- **Recognition is unchanged:** same rate, same faces kept, same settings in the snapshot.
+- "Frames skipped" still counts sampled frames only.
+
+## The real-camera check (owner, 2026-11-14 and 2026-12-23)
+
+Scratch libraries, real `buffalo_l` models on DirectML (RTX 4070), deleted afterwards. The November
+results were not recorded at the time.
+
+| Check | Result |
+|---|---|
+| A named person's visit | filed under their name automatically, twice (0.68 and 0.72), 2026-11-14 |
+| Search with the camera, session stopped | the named person first (0.69), 2026-11-14 |
+| App ended from Task Manager during a session | camera process gone, earlier visits kept, camera off after the restart, a new session ran, 2026-11-14 |
+| Visits after the fixes | one visit of 11.6 seconds with three faces, 2026-12-23 |
+| Live picture | smooth (owner), 2026-12-23 |
+| Privacy shutter | the camera gives black pictures, so it cannot show reconnection |
+
+**Still open for TST-071:** reconnection on a real camera (it needs the device disabled or
+unplugged), a visitor nobody has named shown as "Not recognised", and deleting a visit and a day on
+the screen.
+
+## Verification
+
+- New tests: a jumping face is one visit, another person right after is not joined, comparisons are
+  bounded, a face that cannot be embedded joins no one, the live picture is ahead of the sampled one,
+  the black notice comes and goes, and a stop finishes when `wait_closed()` never returns. The joining
+  tests fail without `_join`, and the stop test hangs without the limit.
+- `backend/app/cameras` (changed files) and `camera.py`: 100% line and branch coverage.
+- Ruff, format, mypy, web typecheck, lint and tests: clean. Full gate: CI on the pull request.
+
+## Not covered
+
+- A download running when the window is killed also kept the old backend alive (about four minutes,
+  2026-12-23). The library should now be released after the five seconds; the process itself still
+  ends only when the download does. Not re-tested with a real download.
+- The black level is a fixed average brightness; a very dark room can also be called black.
