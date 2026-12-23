@@ -41,9 +41,12 @@ JOIN_FRAMES = 3
 # threshold on purpose: the movement that loses a track blurs the face (on a real camera one person
 # scored 0.28 to 0.42 against themselves), and this is no identity decision. It asks whether whoever
 # was here a moment ago is still here, and 99 in 100 pairs of different people score under 0.164 and
-# 999 in 1,000 under 0.326 (docs/research/measured-operating-point.md). A wrong join names nobody:
-# the visit's faces are still decided by the frozen policy, and faces that disagree abstain.
+# 999 in 1,000 under 0.326 (docs/research/measured-operating-point.md).
 SAME_VISIT = 0.25
+# Under the policy's own threshold the answer may be wrong, so the best face of each part of the
+# visit is then recorded: the frozen policy names a visit only if all its faces agree, and a second
+# person joined by mistake leaves it unnamed instead of lending the first one their time.
+SURE_VISIT = 0.45
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +70,7 @@ class Encounter:
     pool: list[Candidate] = field(default_factory=list)  # each `key` is a `Sighting`
     frames: int = 0  # how many frames showed it
     apart: set[int] = field(default_factory=set)  # tracks seen in one frame with it: other people
+    parts: list[Candidate] = field(default_factory=list)  # the best of each earlier, unsure part
 
     @property
     def best(self) -> Sighting:
@@ -75,8 +79,9 @@ class Encounter:
 
     def chosen(self, *, keep: int, min_score: float) -> list[Sighting]:
         """At most `keep` sightings to record, spread over the encounter, in time order."""
-        kept = select_kept(self.pool, keep=keep, min_score=min_score)
-        return [candidate.key for candidate in sorted(kept, key=lambda c: c.slot)]
+        room = max(0, keep - len(self.parts))
+        kept = select_kept(self.pool, keep=room, min_score=min_score)
+        return [candidate.key for candidate in sorted([*self.parts, *kept], key=lambda c: c.slot)]
 
 
 def crop_face(
@@ -108,12 +113,14 @@ def crop_face(
 
 
 class Encounters:
-    def __init__(self, *, fps: float, gap_seconds: float, pool: int = 8) -> None:
+    def __init__(self, *, fps: float, gap_seconds: float, pool: int = 8, keep: int = 3) -> None:
+        """`keep`: how many faces of a visit will be recorded (`Encounter.chosen`)."""
         if not (fps > 0 and gap_seconds > 0 and pool >= 1):
             raise ValueError("the rate, the gap and the pool must be positive")
         self._fps = fps
         self._gap_slots = max(1, math.ceil(gap_seconds * fps))
         self._pool = pool
+        self._keep = keep
         self._tracker = Tracker(min_iou=MIN_IOU, max_gap=self._gap_slots)
         self._open: dict[int, Encounter] = {}
 
@@ -190,6 +197,14 @@ class Encounters:
             score, _, before = max(scores, key=lambda s: s[:2], default=(0.0, 0, now))
             if score < SAME_VISIT:
                 continue
+            parts = [*before.parts, *now.parts]
+            if score < SURE_VISIT:
+                if len(parts) + 2 > self._keep:  # (no room to record a face of every part)
+                    continue
+                parts.append(max(before.pool, key=lambda c: c.merit))
+                pool = now.pool
+            else:
+                pool = sorted([*before.pool, *now.pool], key=lambda c: -c.merit)[: self._pool]
             # the visit goes on under the track now in view, from whichever began first
             first = min(before, now, key=lambda e: e.start_ms)
             now.start_ms, now.start_sequence = first.start_ms, first.start_sequence
@@ -198,8 +213,8 @@ class Encounters:
             for encounter in self._open.values():
                 if before.track in encounter.apart:
                     encounter.apart.add(new)
-            pool = sorted([*before.pool, *now.pool], key=lambda c: -c.merit)[: self._pool]
             now.pool = [replace(candidate, track=new) for candidate in pool]
+            now.parts = [replace(candidate, track=new) for candidate in parts]
             del self._open[before.track]
             self._tracker.forget(before.track)
 

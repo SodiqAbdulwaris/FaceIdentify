@@ -39,9 +39,10 @@ before, without a limit: one may still be writing to the library.
 - **Position never joins two visits.** Two people passing one after the other stay two visits, so the
   comparison is by face. The first version used the policy's 0.45; on the real camera three blurred
   faces of one person scored 0.28, 0.34 and 0.42 against each other and stayed three visits. In this
-  project's measurement 99% of different-person pairs score under 0.164 and 99.9% under 0.326. The
-  joined visit's faces are still decided by the frozen policy, so a wrong join abstains and names
-  nobody; the comparison itself is stored nowhere.
+  project's measurement 99% of different-person pairs score under 0.164 and 99.9% under 0.326. Between
+  0.25 and 0.45 the join may be wrong, so the best face of each part is always recorded (at most
+  three parts); the frozen policy names a visit only if all its faces agree, so a second person joined
+  by mistake leaves it unnamed. The comparison itself is stored nowhere.
 - **Recognition keeps its rate, limits and settings.** Which instants are sampled shifts slightly,
   because one picture in three is taken from the faster stream.
 - "Frames skipped" still counts sampled frames only.
@@ -58,11 +59,12 @@ results were not recorded at the time.
 | App ended from Task Manager during a session | camera process gone, earlier visits kept, camera off after the restart, a new session ran, 2026-11-14 |
 | Visits after the fixes | one visit of 11.6 seconds with three faces, 2026-12-23 |
 | Live picture | smooth (owner), 2026-12-23 |
-| Privacy shutter | the camera gives black pictures, so it cannot show reconnection |
+| Privacy shutter | the camera gives black pictures, so it cannot show reconnection; the screen now says the picture is black, 2026-12-23 |
+| Deleting one visit, then the day | both gone: no visit, face or vector left, and all 21 face files deleted from disk, 2026-12-23 |
 
 **Still open for TST-071:** reconnection on a real camera (it needs the device disabled or
-unplugged), a visitor nobody has named shown as "Not recognised", and deleting a visit and a day on
-the screen.
+unplugged) and a visitor nobody knows shown as "Not recognised" (every face recorded in these sessions
+was matched to someone).
 
 ## Verification
 

@@ -5,7 +5,7 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from backend.app.cameras.encounters import SAME_VISIT, Encounters, Sighting, crop_face
+from backend.app.cameras.encounters import Encounters, Sighting, crop_face
 from backend.ml.contracts.messages import Detection
 
 PIXELS = np.arange(100 * 200 * 3, dtype=np.uint32).astype(np.uint8).reshape(100, 200, 3)
@@ -88,7 +88,7 @@ def walk(encounters: Encounters, *xs: float | None, alike: float) -> list[object
 def test_a_face_that_jumps_across_the_picture_is_still_one_visit() -> None:
     encounters = Encounters(fps=5, gap_seconds=1)
 
-    assert walk(encounters, 0.0, 0.7, 0.1, 0.7, alike=SAME_VISIT) == []  # nowhere overlapping
+    assert walk(encounters, 0.0, 0.7, 0.1, 0.7, alike=0.5) == []  # nowhere overlapping
     assert encounters.open == 1
 
     (visit,) = encounters.close_all()
@@ -100,7 +100,7 @@ def test_a_face_that_jumps_across_the_picture_is_still_one_visit() -> None:
 def test_someone_else_right_after_is_another_visit() -> None:
     encounters = Encounters(fps=5, gap_seconds=1)
 
-    walk(encounters, 0.0, 0.7, alike=SAME_VISIT - 0.01)
+    walk(encounters, 0.0, 0.7, alike=0.2)
 
     assert encounters.open == 2
 
@@ -164,6 +164,28 @@ def test_a_joined_visit_starts_when_the_first_of_the_two_did() -> None:
 
     (visit,) = encounters.close_all()
     assert (visit.start_ms, visit.start_sequence, visit.end_ms) == (0, 1, 400)
+
+
+def test_blurred_faces_join_and_a_face_of_every_part_is_recorded() -> None:
+    encounters = Encounters(fps=5, gap_seconds=2)
+    for n, (x, score) in enumerate([(0.0, 0.95), (0.01, 0.95), (0.02, 0.95), (0.7, 0.6)]):
+        encounters.see(elapsed=n / 5, sequence=n + 1, at_ms=200 * n, pixels=PIXELS,
+                       detections=[face(x, score)], alike=lambda _b, _n: 0.28)  # fmt: skip
+
+    (visit,) = encounters.close_all()
+
+    chosen = [s.sequence for s in visit.chosen(keep=3, min_score=0.5)]
+    assert 4 in chosen  # the weak one is not crowded out by the better faces before it
+    assert min(chosen) < 4
+
+
+def test_an_unsure_join_is_refused_when_a_part_would_go_unrecorded() -> None:
+    encounters = Encounters(fps=5, gap_seconds=2)
+
+    walk(encounters, 0.0, 0.7, 0.1, 0.75, alike=0.3)
+
+    assert encounters.open == 2  # three parts in one visit, and the fourth begins another
+    assert max(len(v.chosen(keep=3, min_score=0.5)) for v in encounters.close_all()) == 3
 
 
 def test_a_joined_visit_keeps_no_more_than_its_pool() -> None:

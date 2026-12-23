@@ -14,6 +14,7 @@ shutdown) stops a running session, which then records its open encounters and en
 
 import io
 import threading
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -278,9 +279,15 @@ class CameraService:
         with self._lock:
             running = self._sessions.get(camera_id)
         if running is not None and running.ended is None:
-            running.pictured.wait(CAPTURE_SECONDS)
-            with running.lock:
-                last, ended = running.last, running.ended
+            deadline = time.monotonic() + CAPTURE_SECONDS
+            while (
+                True
+            ):  # (a break in the stream can take the picture away again: wait for the next)
+                running.pictured.wait(max(0.0, deadline - time.monotonic()))
+                with running.lock:
+                    last, ended = running.last, running.ended
+                if last is not None or ended is not None or time.monotonic() >= deadline:
+                    break
             if last is not None:
                 return _png(last.frame.pixels)
             if ended is None:  # (still running, still no picture: never open the device twice)

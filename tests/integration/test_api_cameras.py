@@ -287,7 +287,7 @@ async def test_a_camera_face_placed_under_a_person_is_shown_by_its_kept_picture(
 
 async def test_a_camera_that_shows_only_black_says_so(api: Api, cameras: Cameras) -> None:
     camera = await configure(api)
-    shut = np.full((120, 160, 3), (4, 4, 3), dtype=np.uint8)  # as the owner's closed shutter gives
+    shut = np.full((120, 160, 3), 4, dtype=np.uint8)  # as a real closed shutter gives
     lamp = shut.copy()
     lamp[:40, :40] = 60  # a dark room with something in it
     planted = cameras.next["Integrated Camera"] = Planted([shut] * 9)
@@ -308,6 +308,35 @@ async def test_a_camera_that_shows_only_black_says_so(api: Api, cameras: Cameras
     await api.client.post(f"/api/v1/cameras/{camera}/start")
     opened = await eventually(lambda: _when(status(api, camera), lambda s: s["frames"] == 11 and s))
     assert opened["dark"] is False  # the shutter was opened
+
+
+async def test_a_search_that_meets_a_break_waits_for_the_next_picture(
+    api: Api, cameras: Cameras
+) -> None:
+    class Woken(threading.Event):
+        """Its first waiter is woken for a picture that a break has just taken away."""
+
+        early = True
+
+        def wait(self, timeout: float | None = None) -> bool:
+            if self.early:
+                self.early = False
+                return True
+            return super().wait(timeout)
+
+    camera = await configure(api)
+    cameras.next["Integrated Camera"] = Planted([small()], then=CameraStreamError("broke"))
+    await api.client.post(f"/api/v1/cameras/{camera}/start")
+    await eventually(lambda: _when(status(api, camera), lambda s: s["state"] == "RECONNECTING"))
+    assert api.backend.cameras is not None
+    session = api.backend.cameras._sessions[uuid.UUID(camera)]
+    session.pictured = Woken()
+    cameras.next["Integrated Camera"] = Planted([small()])  # it comes back
+
+    found = await api.client.post(f"/api/v1/cameras/{camera}/search")
+
+    assert found.status_code == 200, found.text
+    assert session.pictured.early is False
 
 
 async def test_a_break_in_the_stream_forgets_what_was_seen_before_it(
