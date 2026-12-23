@@ -139,11 +139,15 @@ pub fn onedrive_roots() -> Vec<PathBuf> {
 }
 
 /// Whether OneDrive uploads what is put at `path`: it is under one of OneDrive's folders, or under
-/// one with the name OneDrive gives them (the variables can be missing).
+/// one with the name OneDrive gives them (the variables can be missing, and a warning too many is
+/// better than one too few).
 pub fn in_onedrive(path: &Path, onedrive_roots: &[PathBuf]) -> bool {
     let names = |path: &Path| -> Vec<String> {
-        path.components()
-            .map(|part| part.as_os_str().to_string_lossy().to_lowercase())
+        let text = path.to_string_lossy().to_lowercase();
+        let plain = text.strip_prefix(r"\\?\").unwrap_or(&text); // (Windows' long form of a path)
+        Path::new(plain)
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy().into_owned())
             .collect()
     };
     let path = names(path);
@@ -154,30 +158,36 @@ pub fn in_onedrive(path: &Path, onedrive_roots: &[PathBuf]) -> bool {
             .any(|root| root.is_absolute() && path.starts_with(&names(root)))
 }
 
-/// The library folder when the user has chosen none: `Documents\FaceIdentify`, where the user can see
-/// and back it up and no uninstaller option can reach it (M8 decision R8), or `FaceIdentify` in the
-/// user's own folder when OneDrive has taken over Documents, so that no face data is uploaded. A
-/// library that already exists at one of these places, or at the older default under the
-/// application's data folder, keeps being used.
+/// The library folder when the user has chosen none. A library that already exists at one of the
+/// default places is used, the last one written to if there are several (Documents can move into
+/// OneDrive and back). A new one goes to `Documents\FaceIdentify`, where the user can see and back it
+/// up and no uninstaller option can reach it (M8 decision R8), or to `FaceIdentify` in the user's own
+/// folder when OneDrive has taken over Documents, so that no face data is uploaded. `legacy`, under
+/// the application's data folder, is the older default and the last resort.
 pub fn default_library_root(
     documents: Option<PathBuf>,
     home: Option<PathBuf>,
     legacy: PathBuf,
     onedrive_roots: &[PathBuf],
 ) -> PathBuf {
-    let is_library = |root: &Path| root.join("database").join("library.db").is_file();
-    let Some(documents) = documents.map(|folder| folder.join("FaceIdentify")) else {
-        return legacy;
+    let documents = documents.map(|folder| folder.join("FaceIdentify"));
+    let home = home.map(|folder| folder.join("FaceIdentify"));
+    let last_written = |root: &&PathBuf| {
+        let database = fs::metadata(root.join("database").join("library.db")).ok()?;
+        database.is_file().then(|| database.modified().ok())
     };
-    if is_library(&legacy) {
-        return legacy;
+    let existing = [documents.as_ref(), home.as_ref(), Some(&legacy)]
+        .into_iter()
+        .flatten()
+        .filter(|root| last_written(root).is_some())
+        .max_by_key(last_written);
+    if let Some(root) = existing {
+        return root.clone();
     }
-    if is_library(&documents) {
-        return documents;
-    }
-    match home.map(|folder| folder.join("FaceIdentify")) {
-        Some(home) if is_library(&home) || in_onedrive(&documents, onedrive_roots) => home,
-        _ => documents,
+    match documents {
+        Some(documents) if !in_onedrive(&documents, onedrive_roots) => documents,
+        Some(_) => home.unwrap_or(legacy),
+        None => legacy,
     }
 }
 
@@ -211,6 +221,7 @@ pub fn development_profile(from_environment: Option<String>, debug_build: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn the_dev_server_is_an_allowed_origin_only_in_a_debug_build() {
@@ -441,14 +452,46 @@ mod tests {
         let local = home.join("Documents");
         assert_eq!(default(&local), local.join("FaceIdentify"));
 
-        make_library(&home.join("FaceIdentify"));
-        assert_eq!(
-            default(&local),
-            home.join("FaceIdentify"),
-            "Documents left OneDrive: the library made meanwhile is still the one"
-        );
         make_library(&synced.join("FaceIdentify"));
         assert_eq!(default(&synced), synced.join("FaceIdentify"));
+    }
+
+    #[test]
+    fn of_several_libraries_the_last_one_used_is_opened_wherever_documents_is_now() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("me");
+        let documents = home.join("Documents");
+        let legacy = dir.path().join("AppData").join("library");
+        let make_library = |root: &Path, age_seconds: u64| {
+            fs::create_dir_all(root.join("database")).unwrap();
+            let file = fs::File::create(root.join("database").join("library.db")).unwrap();
+            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age_seconds))
+                .unwrap();
+        };
+        let default = |documents: Option<&PathBuf>| {
+            default_library_root(documents.cloned(), Some(home.clone()), legacy.clone(), &[])
+        };
+
+        // An empty library was left in Documents, then the real one was made in the user's folder
+        // while Documents was in OneDrive.
+        make_library(&documents.join("FaceIdentify"), 900);
+        make_library(&home.join("FaceIdentify"), 60);
+        assert_eq!(default(Some(&documents)), home.join("FaceIdentify"));
+        assert_eq!(default(None), home.join("FaceIdentify"));
+
+        make_library(&legacy, 30);
+        assert_eq!(default(Some(&documents)), legacy);
+    }
+
+    #[test]
+    fn a_new_library_never_falls_back_to_onedrive() {
+        let dir = tempfile::tempdir().unwrap();
+        let documents = dir.path().join("OneDrive").join("Documents");
+        let legacy = dir.path().join("AppData").join("library");
+        assert_eq!(
+            default_library_root(Some(documents), None, legacy.clone(), &[]),
+            legacy
+        );
     }
 
     #[test]
@@ -460,6 +503,11 @@ mod tests {
         assert!(within(base.join("cloud").join("Documents")));
         assert!(within(base.join("OneDrive").join("Documents")));
         assert!(within(base.join("OneDrive - Contoso").join("Documents")));
+        #[cfg(windows)]
+        assert!(within(PathBuf::from(format!(
+            r"\\?\{}",
+            base.join("Cloud").join("Documents").display()
+        ))));
         assert!(!within(base.join("Cloudy").join("Documents")));
         assert!(!within(base.join("My OneDrive notes")));
         assert!(!within(base.join("Documents")));

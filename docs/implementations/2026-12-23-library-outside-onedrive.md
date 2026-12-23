@@ -10,11 +10,14 @@ promises not to do.
 
 - **New libraries:** when Documents is inside OneDrive, the default is `FaceIdentify` in the user's
   own folder (`C:\Users\<name>\FaceIdentify`). It is still visible, and no uninstaller option reaches
-  it. Otherwise Documents is used as before.
-- **Existing libraries** are used where they are and never moved. The Library and Setup pages warn if
+  it. Otherwise Documents is used as before. If the user's folder cannot be found, the application's
+  data folder is used, never OneDrive.
+- **Existing libraries** are used where they are and never moved. If several default places hold one
+  (Documents can move into OneDrive and back), the last one written to is opened. The Library and Setup pages warn if
   the folder in use is in OneDrive, whoever chose it.
 - **How it is recognised:** the folder is under one of `OneDrive`, `OneDriveConsumer` or
-  `OneDriveCommercial`, or under a folder named `OneDrive` or `OneDrive - <organisation>`.
+  `OneDriveCommercial`, or under a folder named `OneDrive` or `OneDrive - <organisation>`,
+  even one that no longer syncs: a warning too many is better than one too few.
 
 **Limits:** other sync programs (Dropbox, Google Drive) and a folder that only links into OneDrive are
 not recognised. Changing the folder does not move the library or remove what was already uploaded.

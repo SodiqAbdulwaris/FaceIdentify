@@ -7,7 +7,7 @@ export function OneDriveWarning({ children }: { children?: ReactNode }) {
   const synced = useQuery({ queryKey: ['library-in-onedrive'], queryFn: libraryInOneDrive })
   if (!synced.data) return null
   return (
-    <p role="note" aria-label="Library in OneDrive" className="rounded-md border px-3 py-2 text-sm">
+    <p role="status" aria-label="Library in OneDrive" className="rounded-md border px-3 py-2 text-sm">
       Your library is in a OneDrive folder, so your pictures and face data may be uploaded to
       Microsoft. To keep them only on this computer, use a folder outside OneDrive. {children}
     </p>

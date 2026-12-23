@@ -84,6 +84,8 @@ describe('inside the desktop shell', () => {
       expect(invoke).toHaveBeenCalledWith('choose_models', { kind: 'zip' })
       expect(await libraryRoot()).toBe('C:\\FaceIdentify\\library')
       expect(await libraryInOneDrive()).toBe(true)
+      invoke.mockResolvedValueOnce({ library_root: 'C:\\FaceIdentify', in_onedrive: false })
+      expect(await libraryInOneDrive()).toBe(false)
     } finally {
       delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
     }

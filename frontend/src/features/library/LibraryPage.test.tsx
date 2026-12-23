@@ -24,7 +24,7 @@ describe('the library', () => {
     libraryInOneDrive.mockResolvedValue(true)
     renderApp('/library', [{ path: SOURCES, respond: page([]) }])
 
-    const warning = await screen.findByRole('note', { name: 'Library in OneDrive' })
+    const warning = await screen.findByRole('status', { name: 'Library in OneDrive' })
     expect(within(warning).getByRole('link', { name: /Setup/ })).toHaveAttribute('href', '/setup')
   })
 
