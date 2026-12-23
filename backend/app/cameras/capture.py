@@ -18,6 +18,9 @@ from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from typing import Protocol
 
+import numpy as np
+from numpy.typing import NDArray
+
 from backend.infrastructure.media.camera import CameraError, LiveFrame
 
 FRAME_TIMEOUT_SECONDS = 5.0  # silence longer than this is a gap
@@ -69,6 +72,13 @@ class LiveCamera:
         with self._lock:
             current = self._source.dropped if self._source is not None else 0
             return self._dropped_before + current
+
+    @property
+    def view(self) -> NDArray[np.uint8] | None:
+        """The newest picture the camera gave, if its source reads more than it samples."""
+        with self._lock:
+            picture: NDArray[np.uint8] | None = getattr(self._source, "view", None)
+        return picture
 
     def close(self) -> None:
         """End the stream: the current source stops and `frames()` returns."""

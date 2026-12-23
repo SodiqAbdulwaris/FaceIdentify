@@ -411,3 +411,40 @@ def test_an_encounter_whose_face_changed_while_it_was_accepted_is_refused(
         camera.run(*visit("red", 0, 2), *empty(2, 1.6))
 
     assert rows(pipeline, Occurrence, Occurrence.source_id == camera.id) == []
+
+
+def jumping(*colours: str) -> list[tuple[float, Any]]:
+    """One frame of each colour in turn, never where the last one was."""
+    return [
+        (n / 5, picture((colour, 10 if n % 2 == 0 else 120, 40)))
+        for n, colour in enumerate(colours)
+    ]
+
+
+def test_a_person_who_moves_fast_is_one_visit(
+    pipeline: Pipeline, red: uuid.UUID, camera: Camera
+) -> None:
+    camera.run(*jumping("red", "red", "red", "red"), *empty(0.8, 1.6))
+
+    (visit_,) = rows(pipeline, Occurrence, Occurrence.source_id == camera.id)
+    assert visit_.identity_id == red
+    assert visit_.end_timestamp_ms - visit_.start_timestamp_ms == 600
+
+
+def test_another_person_right_after_the_first_is_not_joined_to_them(
+    pipeline: Pipeline, red: uuid.UUID, camera: Camera
+) -> None:
+    camera.run(*jumping("red", "green"), *empty(0.4, 1.6))
+
+    assert len(camera.closed) == 2
+    (visit_,) = rows(pipeline, Occurrence, Occurrence.source_id == camera.id)
+    assert visit_.identity_id == red  # and the green face stays unplaced, on its own
+
+
+def test_a_face_that_cannot_be_embedded_is_joined_to_no_one(
+    pipeline: Pipeline, red: uuid.UUID, camera: Camera
+) -> None:
+    camera.perception.drop_vector = True
+
+    with pytest.raises(ProcessingExecutionError, match="did not settle"):  # (when it is recorded)
+        camera.run(*jumping("red", "red"), *empty(0.4, 1.6))

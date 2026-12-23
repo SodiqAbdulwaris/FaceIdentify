@@ -107,6 +107,10 @@ class Tracker:
             "kept": {track: n for track, n in self._kept.items() if track in live},
         }
 
+    def forget(self, track: int) -> None:
+        """End a live track now (its face goes on under another one)."""
+        self._live = [live for live in self._live if live[0] != track]
+
     def room(self, track: int, cap: int) -> int:
         """How many more faces `track` may keep under a lifetime `cap`."""
         return max(0, cap - self._kept.get(str(track), 0))

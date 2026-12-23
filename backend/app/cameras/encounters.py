@@ -6,6 +6,12 @@ dropped frame is a skipped slot, and a track not seen for `gap_seconds` ends: it
 closes. A `Gap` in the stream (the camera broke) closes every encounter and starts a new tracker,
 so nothing is continued across unobserved time.
 
+A face that moves fast between two samples does not overlap where it was, so the tracker starts a
+new track for it. When a face has just appeared while someone who was in view a moment ago (within
+the gap) is not in this frame, `see` asks the caller whether the two are the same face (`same`) and,
+if so, carries the first visit on instead of starting a second. Position never decides that: two
+people passing one after the other stay two visits.
+
 Memory is not every frame (identity model: "not every frame is a learning event"). While an
 encounter is open it keeps only a small pool of its best sightings, each as a **face crop**
 (the box widened by `CROP_MARGIN` on every side, so alignment has the whole face) with the
@@ -15,8 +21,8 @@ be embedded and recorded. Nothing here touches the worker or the database.
 """
 
 import math
-from collections.abc import Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -27,6 +33,9 @@ from backend.ml.contracts.messages import Detection
 
 CROP_MARGIN = 0.5  # of the box's width and height, on each side
 MIN_IOU = 0.2  # as for videos
+# A new visit is compared with the ones just out of view in its first frames only (the first may be
+# blurred by the movement that lost the track), so the cost of comparing is bounded.
+JOIN_FRAMES = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +57,12 @@ class Encounter:
     start_sequence: int
     end_sequence: int
     pool: list[Candidate] = field(default_factory=list)  # each `key` is a `Sighting`
+    frames: int = 0  # how many frames showed it
+
+    @property
+    def best(self) -> Sighting:
+        sighting: Sighting = max(self.pool, key=lambda c: c.merit).key
+        return sighting
 
     def chosen(self, *, keep: int, min_score: float) -> list[Sighting]:
         """At most `keep` sightings to record, spread over the encounter, in time order."""
@@ -106,9 +121,11 @@ class Encounters:
         pixels: NDArray[np.uint8],
         detections: Sequence[Detection],
         detector: Any = None,
+        same: Callable[[Sighting, Sighting], bool] = lambda _before, _now: False,
     ) -> list[Encounter]:
         """Add one frame's faces (`elapsed`: monotonic seconds since the session began). Returns
-        the encounters this frame closed: those whose track ended."""
+        the encounters this frame closed: those whose track ended. `same`: whether two sightings
+        are one person's face (asked only as the module docstring says)."""
         slot = math.floor(elapsed * self._fps)
         tracks = self._tracker.update(
             slot, [d.box for d in detections], [d.landmarks for d in detections]
@@ -118,6 +135,7 @@ class Encounters:
                 track, Encounter(track, at_ms, at_ms, sequence, sequence)
             )
             encounter.end_ms, encounter.end_sequence = at_ms, sequence
+            encounter.frames += 1
             candidate = Candidate(
                 track, detection.score, detection.box, None, detection.landmarks, slot
             )
@@ -138,10 +156,31 @@ class Encounters:
                     slot,
                 )
             )
+        self._join(tracks, same)
         live = {track[0] for track in self._tracker.state()["live"]}
         # (the tracker forgets a track at its next update after the gap: an empty frame ends it)
         ended = [track for track in self._open if track not in live]
         return [self._open.pop(track) for track in ended]
+
+    def _join(self, seen: Sequence[int], same: Callable[[Sighting, Sighting], bool]) -> None:
+        """Carry on a visit whose face moved out from under its track (see the module docstring)."""
+        for new in seen:
+            now = self._open[new]
+            if now.frames > JOIN_FRAMES:
+                continue
+            live = {track[0] for track in self._tracker.state()["live"]}
+            away = [e for t, e in self._open.items() if t in live and t not in seen]
+            for before in sorted(away, key=lambda e: -e.end_ms):  # the last one in view first
+                if not same(before.best, now.best):
+                    continue
+                # the newer track goes on under its own number, with the older visit's beginning
+                now.start_ms, now.start_sequence = before.start_ms, before.start_sequence
+                now.frames += before.frames
+                pool = sorted([*before.pool, *now.pool], key=lambda c: -c.merit)[: self._pool]
+                now.pool = [replace(candidate, track=new) for candidate in pool]
+                del self._open[before.track]
+                self._tracker.forget(before.track)
+                break
 
     def close_all(self) -> list[Encounter]:
         """Every open encounter (the stream broke or the session ends); tracking starts afresh."""

@@ -254,3 +254,22 @@ def test_a_capture_stopped_from_two_threads_at_once_is_reaped_once() -> None:
     assert failures == []
     with pytest.raises(CameraStreamError, match="stopped"):
         source.latest(timeout=1)
+
+
+def test_the_live_picture_moves_faster_than_the_frames_sampled(tmp_path: Path) -> None:
+    body = "for n in range(7):\n    out.write(b'P6\\n1 1\\n255\\n' + bytes([n, n, n]))\nout.flush()"
+    with FfmpegFrameSource(writer(tmp_path, body), every=3) as source:
+        assert source.wait_ended(timeout=20)
+        newest = source.latest(timeout=10)  # the 1st, 4th and 7th are sampled
+        assert (newest.sequence, newest.pixels.tolist()) == (3, [[[6, 6, 6]]])
+        assert source.dropped == 2  # (frames for the live picture only are not dropped ones)
+        view = source.view
+        assert view is not None
+        assert view.tolist() == [[[6, 6, 6]]]
+        source.stop()
+        assert getattr(source, "view") is None  # noqa: B009 - nothing is kept once stopped
+
+
+def test_at_least_every_frame_is_sampled() -> None:
+    with pytest.raises(ValueError, match="every"):
+        FfmpegFrameSource(["x"], every=0)

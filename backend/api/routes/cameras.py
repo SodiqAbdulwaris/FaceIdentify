@@ -74,7 +74,8 @@ class CameraSummary(BaseModel):
 
 
 class SessionStatus(BaseModel):
-    """`state` None: no session since the application started."""
+    """`state` None: no session since the application started. `dark`: it runs, but has given only
+    black pictures for a while (a closed privacy shutter, usually)."""
 
     state: str | None
     job_id: str | None
@@ -83,6 +84,7 @@ class SessionStatus(BaseModel):
     open_encounters: int
     encounters: int
     failure_code: str | None
+    dark: bool
 
 
 class HistoryDelete(BaseModel):
@@ -132,6 +134,7 @@ def _status(status: CameraStatus) -> SessionStatus:
         open_encounters=status.open_encounters,
         encounters=status.encounters,
         failure_code=status.failure_code,
+        dark=status.dark,
     )
 
 

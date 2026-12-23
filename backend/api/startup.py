@@ -56,6 +56,7 @@ from backend.app.runtime.worker_config import PerceptionPlan, plan_perception
 from backend.app.sources.permanent_delete import DeletionReport, PermanentSourceDeletion
 from backend.infrastructure.db.unit_of_work import TransactionRetry
 from backend.infrastructure.media.camera import (
+    PREVIEW_EVERY,
     CaptureDevice,
     FfmpegFrameSource,
     capture_command,
@@ -387,10 +388,14 @@ class Backend:
             tools = media_tools(library.roots.local_state_root)
             return FfmpegFrameSource(
                 capture_command(
-                    tools, device_input(device), rate=camera.sample_fps, max_side=camera.max_side
+                    tools,
+                    device_input(device),
+                    rate=camera.sample_fps * PREVIEW_EVERY,
+                    max_side=camera.max_side,
                 ),
                 max_pixels=camera.max_side**2,
                 tools=tools,
+                every=PREVIEW_EVERY,
             )
 
         def announce(type_: str, camera_id: uuid.UUID, data: dict[str, Any]) -> None:

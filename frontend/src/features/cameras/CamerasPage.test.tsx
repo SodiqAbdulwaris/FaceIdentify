@@ -15,6 +15,7 @@ const off = {
   open_encounters: 0,
   encounters: 0,
   failure_code: null,
+  dark: false,
 }
 
 const camera = (over: Record<string, unknown> = {}) => ({
@@ -42,6 +43,14 @@ beforeEach(() => {
   )
 })
 afterEach(() => vi.unstubAllGlobals())
+
+describe('a camera that gives only black', () => {
+  it('says so in words a person can act on, and only while it runs', () => {
+    expect(sessionLabel({ ...running, dark: true })).toMatch(/picture is black.*privacy shutter/)
+    expect(sessionLabel(running)).toMatch(/^On: 1 in view/)
+    expect(sessionLabel(off)).toBe('Off')
+  })
+})
 
 describe('cameras', () => {
   it('offers an explicit retry when video and camera support is unavailable', async () => {

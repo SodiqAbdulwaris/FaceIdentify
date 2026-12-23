@@ -15,6 +15,10 @@ type says why (the device is missing, in use by another program, refused by Wind
 broke or stalled). The subprocess is stopped and reaped on every exit path (`stop()`, which the
 context manager calls).
 
+Recognition needs few frames, a person watching needs more: with `every=n` only each n-th frame read
+is sampled (numbered, counted, given by `latest()`), and `view` is the newest frame read, sampled or
+not, for the live picture. It never waits for the consumer.
+
 The same class reads any command that writes PPM frames, so the tests replay ffmpeg's own synthetic
 sources through the identical parser; no test needs a camera.
 """
@@ -42,6 +46,7 @@ from backend.infrastructure.media.video import (
 )
 
 SAMPLE_FPS = 5.0  # detection rate (plan C2: `camera.sample_fps`)
+PREVIEW_EVERY = 3  # frames read for each one sampled: the live picture moves at 15 a second
 MAX_SIDE = 1920  # the largest side a frame is given at (as for videos)
 LIST_TIMEOUT_SECONDS = 20
 _DEVICE = re.compile(r'"(?P<name>[^"]+)"\s+\((?P<kinds>[^)]*)\)')
@@ -182,9 +187,15 @@ class FfmpegFrameSource:
         clock: Callable[[], float] = time.monotonic,
         max_pixels: int = MAX_SIDE * MAX_SIDE,
         tools: MediaTools | None = None,
+        every: int = 1,
     ) -> None:
         """`max_pixels`: the most a frame may hold (the capture's `max_side` squared); a header
-        claiming more is corrupt, and nothing is read for it."""
+        claiming more is corrupt, and nothing is read for it. `every`: sample one frame in this
+        many (see the module docstring)."""
+        if every < 1:
+            raise ValueError("every must be at least 1")
+        self._every = every
+        self._view: NDArray[np.uint8] | None = None
         self._command = list(command)
         self._tools = tools
         self._guard: AbstractContextManager[None] = nullcontext()
@@ -206,6 +217,12 @@ class FfmpegFrameSource:
         """Frames replaced by a newer one before they were taken."""
         with self._condition:
             return self._dropped
+
+    @property
+    def view(self) -> NDArray[np.uint8] | None:
+        """The newest picture read, for the live preview; None before the first and once stopped."""
+        with self._condition:
+            return self._view
 
     def start(self) -> None:
         if self._process is not None:
@@ -285,7 +302,7 @@ class FfmpegFrameSource:
         process.stdout.close()
         process.stderr.close()
         with self._condition:  # (whatever ended the stream, a stopped capture gives nothing more)
-            self._frame = None
+            self._frame = self._view = None
             self._failure = CameraStreamError("the capture was stopped")
             self._condition.notify_all()
 
@@ -301,15 +318,19 @@ class FfmpegFrameSource:
             self._log.append(line.decode("utf-8", "replace").strip())
 
     def _read_frames(self, stream: IO[bytes]) -> None:
-        sequence = 0
+        read = sequence = 0
         failure: CameraError
         try:
             while (pixels := _read_ppm(stream, self._max_pixels)) is not None:
-                sequence += 1
-                if sequence == 1 and self._tools is not None:
+                read += 1
+                if read == 1 and self._tools is not None:
                     record_successful_use(self._tools)
-                frame = LiveFrame(sequence, self._clock(), pixels)
                 with self._condition:
+                    self._view = pixels
+                    if (read - 1) % self._every:
+                        continue  # (for the live picture only)
+                    sequence += 1
+                    frame = LiveFrame(sequence, self._clock(), pixels)
                     if self._frame is not None and self._frame.sequence > self._taken:
                         self._dropped += 1  # (replaced before anyone took it)
                     self._frame = frame

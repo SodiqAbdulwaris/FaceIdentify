@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from backend.app.cameras.encounters import Encounters, crop_face
+from backend.app.cameras.encounters import Encounters, Sighting, crop_face
 from backend.ml.contracts.messages import Detection
 
 PIXELS = np.arange(100 * 200 * 3, dtype=np.uint32).astype(np.uint8).reshape(100, 200, 3)
@@ -70,3 +70,62 @@ def test_close_all_ends_every_encounter_and_starts_tracking_afresh() -> None:
 def test_the_rate_the_gap_and_the_pool_must_be_positive(fps: float, gap: float, pool: int) -> None:
     with pytest.raises(ValueError, match="positive"):
         Encounters(fps=fps, gap_seconds=gap, pool=pool)
+
+
+def walk(encounters: Encounters, *xs: float | None, same: bool) -> list[object]:
+    """A face at each x in turn (None: nobody in the frame), 5 frames a second."""
+    closed: list[object] = []
+    for n, x in enumerate(xs):
+        closed += encounters.see(
+            elapsed=n / 5, sequence=n + 1, at_ms=200 * n, pixels=PIXELS,
+            detections=[] if x is None else [face(x)], same=lambda _before, _now: same,
+        )  # fmt: skip
+    return closed
+
+
+def test_a_face_that_jumps_across_the_picture_is_still_one_visit() -> None:
+    encounters = Encounters(fps=5, gap_seconds=1)
+
+    assert walk(encounters, 0.0, 0.7, 0.1, 0.7, same=True) == []  # nowhere overlapping
+    assert encounters.open == 1
+
+    (visit,) = encounters.close_all()
+    assert (visit.start_ms, visit.end_ms, visit.start_sequence, visit.frames) == (0, 600, 1, 4)
+    assert len({c.track for c in visit.pool}) == 1
+    assert [s.sequence for s in visit.chosen(keep=3, min_score=0.5)] != []
+
+
+def test_someone_else_right_after_is_another_visit() -> None:
+    encounters = Encounters(fps=5, gap_seconds=1)
+
+    walk(encounters, 0.0, 0.7, same=False)
+
+    assert encounters.open == 2
+
+
+def test_faces_are_compared_only_while_one_is_new_and_the_other_is_out_of_view() -> None:
+    encounters = Encounters(fps=5, gap_seconds=1)
+    asked: list[tuple[int, int]] = []
+
+    def same(before: Sighting, now: Sighting) -> bool:
+        asked.append((before.sequence, now.sequence))
+        return False
+
+    def see(n: int, *xs: float) -> None:
+        encounters.see(elapsed=n / 5, sequence=n + 1, at_ms=200 * n, pixels=PIXELS,
+                       detections=[face(x) for x in xs], same=same)  # fmt: skip
+
+    see(0, 0.0, 0.7)  # two people at once: nobody is out of view
+    assert asked == []
+    for n in range(1, 6):  # one leaves; the other is new for two more frames only
+        see(n, 0.7)
+    assert len(asked) == 2
+
+
+def test_a_joined_visit_keeps_no_more_than_its_pool() -> None:
+    encounters = Encounters(fps=5, gap_seconds=1, pool=2)
+
+    walk(encounters, 0.0, 0.01, 0.7, 0.71, same=True)
+
+    (visit,) = encounters.close_all()
+    assert len(visit.pool) == 2
