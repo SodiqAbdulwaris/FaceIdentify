@@ -12,8 +12,10 @@ promises not to do.
   own folder (`C:\Users\<name>\FaceIdentify`). It is still visible, and no uninstaller option reaches
   it. Otherwise Documents is used as before. If the user's folder cannot be found, the application's
   data folder is used, never OneDrive.
-- **Existing libraries** are used where they are and never moved. If several default places hold one
-  (Documents can move into OneDrive and back), the last one written to is opened. The Library and Setup pages warn if
+- **Existing libraries** are used where they are and never moved. The application notes
+  which default library it opened (`last-default-library.json`, beside `shell.json`) and opens it
+  again while it is there, because Documents can move into OneDrive and back. Without a note, the
+  older default places come first, as in earlier versions. The Library and Setup pages warn if
   the folder in use is in OneDrive, whoever chose it.
 - **How it is recognised:** the folder is under one of `OneDrive`, `OneDriveConsumer` or
   `OneDriveCommercial`, or under a folder named `OneDrive` or `OneDrive - <organisation>`,
