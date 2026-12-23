@@ -211,8 +211,10 @@ def test_selected_generation_uses_pinned_contents_not_its_manifest(
 
 @pytest.mark.parametrize("directory", ["relative/tools", "../tools", "\\\\host\\share\\tools"])
 def test_override_rejects_relative_and_unc_paths_before_access(directory: str) -> None:
-    with pytest.raises(MediaToolsMissingError, match="overrides are not supported"):
+    with pytest.raises(MediaToolsMissingError, match="overrides are not supported") as refused:
         media_tools(Path("unused"), {FFMPEG_DIR_ENV: directory})
+    assert FFMPEG_DIR_ENV in refused.value.advice
+    assert directory not in refused.value.advice
 
 
 @pytest.fixture(autouse=True)
@@ -779,3 +781,11 @@ def test_output_that_cannot_be_read_is_a_corrupt_video(
 
     with pytest.raises(CorruptVideoError, match="cannot be read"):
         probe_video(MediaTools(tmp_path / "ffmpeg", tmp_path / "ffprobe"), tmp_path / "a.avi")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="automatic install is Windows-only")
+def test_another_installer_at_work_is_told_apart_from_a_failure(tmp_path: Path) -> None:
+    with installation_lock(tmp_path):
+        with pytest.raises(video.MediaToolsBusyError) as busy:
+            media_tools(tmp_path, {})
+    assert "being installed" in busy.value.advice

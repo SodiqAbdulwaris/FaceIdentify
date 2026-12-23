@@ -27,11 +27,25 @@ def claim_repair(runtime: Path) -> int:
         raise RepairBudgetExhausted(
             "FFmpeg is unavailable after two repairs. Check security software and retry explicitly."
         )
+    _record(runtime, count + 1)
+    return count + 1
+
+
+def return_repair(runtime: Path, claimed: int) -> None:
+    """Take back the attempt `claim_repair` numbered `claimed`: it was stopped, it did not fail."""
+    if claimed > 1:
+        _record(runtime, claimed - 1)
+    else:
+        reset_repair(runtime)
+
+
+def _record(runtime: Path, count: int) -> None:
+    budget = runtime / "ffmpeg-repair-attempts"
     runtime.mkdir(parents=True, exist_ok=True)
     temporary = runtime / f".ffmpeg-repair-{uuid.uuid4().hex}"
     with temporary.open("xb") as stream:
         try:
-            stream.write(str(count + 1).encode("ascii"))
+            stream.write(str(count).encode("ascii"))
             stream.flush()
             os.fsync(stream.fileno())
         except BaseException:
@@ -42,7 +56,6 @@ def claim_repair(runtime: Path) -> int:
         os.replace(temporary, budget)
     finally:
         temporary.unlink(missing_ok=True)
-    return count + 1
 
 
 def reset_repair(runtime: Path) -> None:

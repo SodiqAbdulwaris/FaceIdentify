@@ -30,6 +30,7 @@ from backend.infrastructure.media.ffmpeg_generations import (
     selected_generation,
 )
 from backend.infrastructure.media.ffmpeg_install import (
+    InstallerBusyError,
     _download_and_install_locked,
     installation_lock,
 )
@@ -68,7 +69,18 @@ class CorruptVideoError(VideoError):
 
 
 class MediaToolsMissingError(Exception):
-    """Usable ffmpeg and ffprobe tools are unavailable."""
+    """Usable ffmpeg and ffprobe tools are unavailable. `advice`: what a person can do about it
+    (the message itself may name private paths and is never shown)."""
+
+    advice = "Check your connection or security software, then retry."
+
+
+class MediaToolsOverrideError(MediaToolsMissingError):
+    advice = f"Remove the {FFMPEG_DIR_ENV} setting, which is not supported, and restart."
+
+
+class MediaToolsBusyError(MediaToolsMissingError):
+    advice = "It is being installed now. Try again in a few minutes."
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,7 +183,7 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
     environment = os.environ if environ is None else environ
     given = environment.get(FFMPEG_DIR_ENV)
     if given:
-        raise MediaToolsMissingError("FFmpeg tool overrides are not supported")
+        raise MediaToolsOverrideError("FFmpeg tool overrides are not supported")
     if os.name == "nt":
         if not local_state_root.is_absolute():
             raise MediaToolsMissingError("FFmpeg state root must be an absolute local path")
@@ -229,6 +241,8 @@ def media_tools(local_state_root: Path, environ: Mapping[str, str] | None = None
             verify_pinned_files(directory)
     except (OSError, ValueError, zipfile.BadZipFile, MediaToolsMissingError) as error:
         message = f"{last_error}; FFmpeg installation failed: {error}"
+        if isinstance(error, InstallerBusyError):
+            raise MediaToolsBusyError(message) from error
         raise MediaToolsMissingError(message) from error
     return MediaTools(
         directory / f"ffmpeg{suffix}", directory / f"ffprobe{suffix}", local_state_root, True

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 import zipfile
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
 import anyio
@@ -15,6 +15,15 @@ import httpx
 import pytest
 
 from backend.infrastructure.media import ffmpeg_generations, ffmpeg_install, ffmpeg_pins
+from backend.infrastructure.media.ffmpeg_recovery import claim_repair
+
+
+@pytest.fixture(autouse=True)
+def not_stopping() -> Iterator[None]:
+    """A host stopped by an earlier test in this process leaves the signal set."""
+    ffmpeg_install.stopping.clear()
+    yield
+    ffmpeg_install.stopping.clear()
 
 
 def test_download_checks_archive_and_publishes_runtime(
@@ -553,3 +562,25 @@ def test_non_windows_installer_does_not_use_windows_path_checks(
     monkeypatch.setattr(ffmpeg_install, "local_target", forbidden)
     installed = ffmpeg_install.install_archive(archive, tmp_path / "state")
     assert (installed / "ffmpeg.exe").is_file()
+
+
+@pytest.mark.parametrize("earlier_failures", [0, 1])
+def test_a_download_stopped_by_shutdown_ends_at_once_and_is_not_a_failed_attempt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, earlier_failures: int
+) -> None:
+    async def stalled(_archive: Path) -> None:
+        ffmpeg_install.stopping.set()  # the app closes while the download is running
+        await anyio.sleep_forever()
+
+    monkeypatch.setattr(ffmpeg_install, "_fetch_archive", stalled)
+    with ffmpeg_install.installation_lock(tmp_path):
+        for _ in range(earlier_failures):
+            claim_repair(tmp_path / "runtime")
+    started = time.monotonic()
+    for _ in range(3):  # more often than the two automatic attempts allow
+        with pytest.raises(ffmpeg_install.DownloadStoppedError):
+            ffmpeg_install.download_and_install(tmp_path)
+    assert time.monotonic() - started < 10
+    budget = tmp_path / "runtime" / "ffmpeg-repair-attempts"
+    assert (budget.read_text() if budget.exists() else "0") == str(earlier_failures)
+    assert not list(tmp_path.glob("faceidentify-ffmpeg-*"))
