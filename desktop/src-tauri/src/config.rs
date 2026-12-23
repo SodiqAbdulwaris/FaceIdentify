@@ -173,8 +173,13 @@ pub fn default_library_root(
     let documents = documents.map(|folder| folder.join("FaceIdentify"));
     let home = home.map(|folder| folder.join("FaceIdentify"));
     let last_written = |root: &&PathBuf| {
-        let database = fs::metadata(root.join("database").join("library.db")).ok()?;
-        database.is_file().then(|| database.modified().ok())
+        let folder = root.join("database");
+        let written = |name: &str| fs::metadata(folder.join(name)).ok()?.modified().ok();
+        // After a power cut the newest changes are still in SQLite's write-ahead log.
+        folder
+            .join("library.db")
+            .is_file()
+            .then(|| written("library.db").max(written("library.db-wal")))
     };
     let existing = [documents.as_ref(), home.as_ref(), Some(&legacy)]
         .into_iter()
@@ -481,6 +486,11 @@ mod tests {
 
         make_library(&legacy, 30);
         assert_eq!(default(Some(&documents)), legacy);
+
+        // A power cut: the newest changes to the library in Documents are only in SQLite's log.
+        let log = documents.join("FaceIdentify").join("database");
+        fs::write(log.join("library.db-wal"), "").unwrap();
+        assert_eq!(default(Some(&documents)), documents.join("FaceIdentify"));
     }
 
     #[test]
