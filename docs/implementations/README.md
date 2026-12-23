@@ -1,5 +1,7 @@
 # Implementation log
 
+- [2026-12-22: Network boundary feasibility assessment](2026-12-22-network-boundary-feasibility.md)
+
 - [2026-12-20: Local file race characterization](2026-12-20-local-file-race-characterization.md)
 
 - [2026-12-20: Retained directory reparse mutation](2026-12-20-retained-directory-reparse-mutation.md)
