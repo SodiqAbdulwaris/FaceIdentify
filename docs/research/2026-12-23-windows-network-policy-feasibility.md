@@ -15,6 +15,16 @@ The existing approval store is a machine-local, text-only list of server/share o
 
 Begin with an explicitly isolated **test environment**, not an automatic restriction on user installations: a pinned supported 64-bit Windows build and update level, dedicated test user and disposable app state, documented filesystem and filter/provider inventory, a controlled SMB server with generated files and isolated approved/unapproved test endpoints, and independently observable network traffic. Record exact versions and configuration in every test. Keep the application path denied during this work. A Windows build or ordinary NTFS label alone does not prove filter, DFS, redirector, cache or network enforcement behavior. Do not reconfigure the user's host firewall, DFS, existing shares or credentials as part of ordinary app startup.
 
+For a reproducible starting point, the process-only test host reported x64 Windows build
+`26300.10251` during the assessment (registry `DisplayVersion` `26H2`, `CurrentBuild` `26300`,
+`UBR` `10251`); the patch revision was queried after the test, not captured by pytest itself.
+This records the observed test host, **not** a production support certification. A future network
+lab must separately pin its server implementation and SMB dialect, trust and identity configuration,
+provider/filter versions, network topology and observer; none was selected or tested here. A
+controlled first experiment may rule out DFS referrals and alternate providers as lab preconditions,
+but it must establish those preconditions rather than assume a hostname or UNC spelling proves them.
+It must not silently turn those lab exclusions into a change to #174's product support.
+
 The first candidate target is one **explicitly approved direct SMB server and share** with a separately recorded component-bounded approved directory, using existing signed-in-user access. Approval is local and administrative actions to create or revoke it must be contact-free. This candidate is for a gated feasibility experiment only: a permanent direct-SMB-only product, refusal of mapped drives or links, mandatory domain membership, special network configuration, or new provider restrictions would narrow #174 and needs the owner's informed product decision. Local ordinary files and permitted local links remain governed by their existing contract.
 
 Define the attacker and trust boundary before implementation. The candidate should cover an untrusted path string, concurrent path/mapping changes, an unapproved remote host or share, invalid IPC and untrusted media bytes. Whether a malicious local administrator, kernel driver, trusted filter, compromised server, router/DNS administrator or the signed-in user is outside that boundary is not yet decided. If trusted filters or server behavior are assumed, identify their concrete identities/versions and how unsupported or changing state fails closed. A one-time inventory does not prevent a later filter load or prove its behavior.
