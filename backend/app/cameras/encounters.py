@@ -70,7 +70,7 @@ class Encounter:
     pool: list[Candidate] = field(default_factory=list)  # each `key` is a `Sighting`
     frames: int = 0  # how many frames showed it
     apart: set[int] = field(default_factory=set)  # tracks seen in one frame with it: other people
-    parts: list[Candidate] = field(default_factory=list)  # the best of each earlier, unsure part
+    parts: list[list[Candidate]] = field(default_factory=list)  # the pools of earlier, unsure parts
 
     @property
     def best(self) -> Sighting:
@@ -79,9 +79,10 @@ class Encounter:
 
     def chosen(self, *, keep: int, min_score: float) -> list[Sighting]:
         """At most `keep` sightings to record, spread over the encounter, in time order."""
-        room = max(0, keep - len(self.parts))
-        kept = select_kept(self.pool, keep=room, min_score=min_score)
-        return [candidate.key for candidate in sorted([*self.parts, *kept], key=lambda c: c.slot)]
+        kept = [c for part in self.parts for c in select_kept(part, keep=1, min_score=min_score)]
+        room = max(0, keep - len(kept))
+        kept += select_kept(self.pool, keep=room, min_score=min_score)
+        return [candidate.key for candidate in sorted(kept, key=lambda c: c.slot)]
 
 
 def crop_face(
@@ -198,13 +199,13 @@ class Encounters:
             if score < SAME_VISIT:
                 continue
             parts = [*before.parts, *now.parts]
+            pool = now.pool
             if score < SURE_VISIT:
-                if len(parts) + 2 > self._keep:  # (no room to record a face of every part)
-                    continue
-                parts.append(max(before.pool, key=lambda c: c.merit))
-                pool = now.pool
+                parts.append(before.pool)
             else:
                 pool = sorted([*before.pool, *now.pool], key=lambda c: -c.merit)[: self._pool]
+            if len(parts) + 1 > self._keep:  # (no room to record a face of every part and this one)
+                continue
             # the visit goes on under the track now in view, from whichever began first
             first = min(before, now, key=lambda e: e.start_ms)
             now.start_ms, now.start_sequence = first.start_ms, first.start_sequence
@@ -214,7 +215,7 @@ class Encounters:
                 if before.track in encounter.apart:
                     encounter.apart.add(new)
             now.pool = [replace(candidate, track=new) for candidate in pool]
-            now.parts = [replace(candidate, track=new) for candidate in parts]
+            now.parts = [[replace(c, track=new) for c in part] for part in parts]
             del self._open[before.track]
             self._tracker.forget(before.track)
 
