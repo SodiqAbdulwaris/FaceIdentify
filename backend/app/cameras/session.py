@@ -282,6 +282,7 @@ class CameraSessionExecutor(ExecuteProcessingJob):
                 fps=settings.sample_fps,
                 gap_seconds=settings.encounter_gap_seconds,
                 pool=settings.pool_per_encounter,
+                keep=settings.keep_per_encounter,
             )
             began: float | None = None
             began_ms = 0  # UTC milliseconds when the first frame arrived
