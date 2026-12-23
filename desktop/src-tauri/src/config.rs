@@ -15,6 +15,8 @@ pub const LOCAL_STATE_ENV: &str = "FACEIDENTIFY_LOCAL_STATE_ROOT";
 pub const PYTHON_ENV: &str = "FACEIDENTIFY_PYTHON";
 pub const DEVELOPMENT_PROFILE_ENV: &str = "FACEIDENTIFY_DEVELOPMENT_PROFILE";
 const SETTINGS_FILE: &str = "shell.json";
+/// The default library opened last, apart from the user's choice so that noting it cannot harm that.
+const LAST_DEFAULT_FILE: &str = "last-default-library.json";
 
 /// The image formats the backend can import (JPEG, PNG, BMP, WebP, AVIF): what the picker offers.
 pub const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "bmp", "webp", "avif"];
@@ -26,29 +28,42 @@ struct Saved {
     library_root: Option<PathBuf>,
 }
 
-fn settings_path(config_dir: &Path) -> PathBuf {
-    config_dir.join(SETTINGS_FILE)
-}
-
-/// The library root the user saved, if there is a usable record of one. A missing or unreadable
-/// file is "nothing saved", never an error: the default applies.
-pub fn load_saved_library_root(config_dir: &Path) -> Option<PathBuf> {
-    let text = fs::read_to_string(settings_path(config_dir)).ok()?;
+fn load_root(config_dir: &Path, file: &str) -> Option<PathBuf> {
+    let text = fs::read_to_string(config_dir.join(file)).ok()?;
     let saved: Saved = serde_json::from_str(&text).ok()?;
     saved.library_root.filter(|root| root.is_absolute())
 }
 
-/// Remember the user's choice (the shell restarts the backend, or the app, to use it).
-pub fn save_library_root(config_dir: &Path, root: &Path) -> io::Result<()> {
+fn save_root(config_dir: &Path, file: &str, root: &Path) -> io::Result<()> {
     fs::create_dir_all(config_dir)?;
     let text = serde_json::to_string_pretty(&Saved {
         library_root: Some(root.to_path_buf()),
     })
     .map_err(io::Error::other)?;
     // Write beside it, then replace: a crash leaves the old choice or the new one, never half.
-    let temporary = config_dir.join(format!("{SETTINGS_FILE}.tmp"));
+    let temporary = config_dir.join(format!("{file}.tmp"));
     fs::write(&temporary, text)?;
-    fs::rename(&temporary, settings_path(config_dir))
+    fs::rename(&temporary, config_dir.join(file))
+}
+
+/// The library root the user saved, if there is a usable record of one. A missing or unreadable
+/// file is "nothing saved", never an error: the default applies.
+pub fn load_saved_library_root(config_dir: &Path) -> Option<PathBuf> {
+    load_root(config_dir, SETTINGS_FILE)
+}
+
+/// Remember the user's choice (the shell restarts the backend, or the app, to use it).
+pub fn save_library_root(config_dir: &Path, root: &Path) -> io::Result<()> {
+    save_root(config_dir, SETTINGS_FILE, root)
+}
+
+/// The default library this application opened last (the user had chosen none).
+pub fn load_last_default(config_dir: &Path) -> Option<PathBuf> {
+    load_root(config_dir, LAST_DEFAULT_FILE)
+}
+
+pub fn save_last_default(config_dir: &Path, root: &Path) -> io::Result<()> {
+    save_root(config_dir, LAST_DEFAULT_FILE, root)
 }
 
 /// Which root to use: the environment, then the saved choice, then the default.
@@ -158,13 +173,15 @@ pub fn in_onedrive(path: &Path, onedrive_roots: &[PathBuf]) -> bool {
             .any(|root| root.is_absolute() && path.starts_with(&names(root)))
 }
 
-/// The library folder when the user has chosen none. A library that already exists at one of the
-/// default places is used, the last one written to if there are several (Documents can move into
-/// OneDrive and back). A new one goes to `Documents\FaceIdentify`, where the user can see and back it
-/// up and no uninstaller option can reach it (M8 decision R8), or to `FaceIdentify` in the user's own
-/// folder when OneDrive has taken over Documents, so that no face data is uploaded. `legacy`, under
-/// the application's data folder, is the older default and the last resort.
+/// The library folder when the user has chosen none. The default library opened `last` is used while
+/// it is there: Documents can move into OneDrive and back, and another library can be at the place it
+/// moves to. Without that record, a library at one of the default places is used, in the order the
+/// application has had them. A new one goes to `Documents\FaceIdentify`, where the user can see and
+/// back it up and no uninstaller option can reach it (M8 decision R8), or to `FaceIdentify` in the
+/// user's own folder when OneDrive has taken over Documents, so that no face data is uploaded.
+/// `legacy`, under the application's data folder, is the oldest default and the last resort.
 pub fn default_library_root(
+    last: Option<PathBuf>,
     documents: Option<PathBuf>,
     home: Option<PathBuf>,
     legacy: PathBuf,
@@ -172,24 +189,15 @@ pub fn default_library_root(
 ) -> PathBuf {
     let documents = documents.map(|folder| folder.join("FaceIdentify"));
     let home = home.map(|folder| folder.join("FaceIdentify"));
-    let last_written = |root: &&PathBuf| {
-        let folder = root.join("database");
-        let written = |name: &str| {
-            let file = fs::metadata(folder.join(name)).ok()?;
-            file.modified().ok().filter(|_| file.len() > 0)
-        };
-        // After a power cut the newest changes are still in SQLite's write-ahead log. (An empty log
-        // holds none: opening a library is enough to make one.)
-        folder
-            .join("library.db")
-            .is_file()
-            .then(|| written("library.db").max(written("library.db-wal")))
-    };
-    let existing = [documents.as_ref(), home.as_ref(), Some(&legacy)]
-        .into_iter()
-        .flatten()
-        .filter(|root| last_written(root).is_some())
-        .max_by_key(last_written);
+    let existing = [
+        last.as_ref(),
+        Some(&legacy),
+        documents.as_ref(),
+        home.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|root| root.join("database").join("library.db").is_file());
     if let Some(root) = existing {
         return root.clone();
     }
@@ -230,7 +238,6 @@ pub fn development_profile(from_environment: Option<String>, debug_build: bool) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
     fn the_dev_server_is_an_allowed_origin_only_in_a_debug_build() {
@@ -290,17 +297,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load_saved_library_root(dir.path()), None);
 
-        fs::write(settings_path(dir.path()), "{ not json").unwrap();
+        fs::write(dir.path().join(SETTINGS_FILE), "{ not json").unwrap();
         assert_eq!(load_saved_library_root(dir.path()), None);
 
         fs::write(
-            settings_path(dir.path()),
+            dir.path().join(SETTINGS_FILE),
             r#"{"library_root":"relative/path"}"#,
         )
         .unwrap();
         assert_eq!(load_saved_library_root(dir.path()), None);
 
-        fs::write(settings_path(dir.path()), r#"{}"#).unwrap();
+        fs::write(dir.path().join(SETTINGS_FILE), r#"{}"#).unwrap();
         assert_eq!(load_saved_library_root(dir.path()), None);
     }
 
@@ -415,24 +422,24 @@ mod tests {
         let legacy = dir.path().join("AppData").join("library");
 
         assert_eq!(
-            default_library_root(Some(documents.clone()), None, legacy.clone(), &[]),
+            default_library_root(None, Some(documents.clone()), None, legacy.clone(), &[]),
             documents.join("FaceIdentify")
         );
         assert_eq!(
-            default_library_root(None, None, legacy.clone(), &[]),
+            default_library_root(None, None, None, legacy.clone(), &[]),
             legacy,
             "no Documents folder known: the old place"
         );
 
         fs::create_dir_all(legacy.join("database")).unwrap();
         assert_eq!(
-            default_library_root(Some(documents.clone()), None, legacy.clone(), &[]),
+            default_library_root(None, Some(documents.clone()), None, legacy.clone(), &[]),
             documents.join("FaceIdentify"),
             "an empty folder is not a library"
         );
         fs::write(legacy.join("database").join("library.db"), "").unwrap();
         assert_eq!(
-            default_library_root(Some(documents), None, legacy.clone(), &[]),
+            default_library_root(None, Some(documents), None, legacy.clone(), &[]),
             legacy
         );
     }
@@ -446,6 +453,7 @@ mod tests {
         let synced = cloud.join("Documents");
         let default = |documents: &Path| {
             default_library_root(
+                None,
                 Some(documents.to_path_buf()),
                 Some(home.clone()),
                 legacy.clone(),
@@ -466,43 +474,55 @@ mod tests {
     }
 
     #[test]
-    fn of_several_libraries_the_last_one_used_is_opened_wherever_documents_is_now() {
+    fn of_several_libraries_the_last_one_opened_is_used_wherever_documents_is_now() {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("me");
         let documents = home.join("Documents");
         let legacy = dir.path().join("AppData").join("library");
-        let make_library = |root: &Path, age_seconds: u64| {
+        let make_library = |root: &Path| {
             fs::create_dir_all(root.join("database")).unwrap();
-            let database = root.join("database").join("library.db");
-            fs::write(&database, "data").unwrap();
-            let file = fs::File::options().write(true).open(database).unwrap();
-            file.set_modified(std::time::SystemTime::now() - Duration::from_secs(age_seconds))
-                .unwrap();
+            fs::write(root.join("database").join("library.db"), "").unwrap();
         };
-        let default = |documents: Option<&PathBuf>| {
-            default_library_root(documents.cloned(), Some(home.clone()), legacy.clone(), &[])
+        let default = |last: Option<&PathBuf>, documents: Option<&PathBuf>| {
+            default_library_root(
+                last.cloned(),
+                documents.cloned(),
+                Some(home.clone()),
+                legacy.clone(),
+                &[],
+            )
         };
+        let (in_documents, in_home) = (documents.join("FaceIdentify"), home.join("FaceIdentify"));
 
         // An empty library was left in Documents, then the real one was made in the user's folder
         // while Documents was in OneDrive.
-        make_library(&documents.join("FaceIdentify"), 900);
-        make_library(&home.join("FaceIdentify"), 60);
-        assert_eq!(default(Some(&documents)), home.join("FaceIdentify"));
-        assert_eq!(default(None), home.join("FaceIdentify"));
-
-        make_library(&legacy, 30);
-        assert_eq!(default(Some(&documents)), legacy);
-
-        // A power cut: the newest changes to the library in Documents are only in SQLite's log.
-        let log = documents.join("FaceIdentify").join("database");
-        fs::write(log.join("library.db-wal"), "").unwrap();
+        make_library(&in_documents);
+        make_library(&in_home);
+        assert_eq!(default(Some(&in_home), Some(&documents)), in_home);
+        assert_eq!(default(Some(&in_home), None), in_home);
         assert_eq!(
-            default(Some(&documents)),
-            legacy,
-            "an empty log is no change"
+            default(None, Some(&documents)),
+            in_documents,
+            "no record: the older default, which earlier versions opened"
         );
-        fs::write(log.join("library.db-wal"), "changes").unwrap();
-        assert_eq!(default(Some(&documents)), documents.join("FaceIdentify"));
+
+        fs::remove_dir_all(&in_home).unwrap();
+        assert_eq!(
+            default(Some(&in_home), Some(&documents)),
+            in_documents,
+            "the last one is gone (Windows moved it, or the user did)"
+        );
+    }
+
+    #[test]
+    fn noting_the_last_default_leaves_the_users_choice_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (chosen, last) = (dir.path().join("chosen"), dir.path().join("last"));
+        assert_eq!(load_last_default(dir.path()), None);
+        save_library_root(dir.path(), &chosen).unwrap();
+        save_last_default(dir.path(), &last).unwrap();
+        assert_eq!(load_saved_library_root(dir.path()), Some(chosen));
+        assert_eq!(load_last_default(dir.path()), Some(last));
     }
 
     #[test]
@@ -511,7 +531,7 @@ mod tests {
         let documents = dir.path().join("OneDrive").join("Documents");
         let legacy = dir.path().join("AppData").join("library");
         assert_eq!(
-            default_library_root(Some(documents), None, legacy.clone(), &[]),
+            default_library_root(None, Some(documents), None, legacy.clone(), &[]),
             legacy
         );
     }

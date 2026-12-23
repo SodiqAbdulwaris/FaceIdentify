@@ -222,17 +222,21 @@ pub fn run() {
                 )?;
             }
             let config_dir = app.path().app_config_dir()?;
+            let from_environment = std::env::var(config::LIBRARY_ROOT_ENV).ok();
+            let saved = config::load_saved_library_root(&config_dir);
             let default_root = config::default_library_root(
+                config::load_last_default(&config_dir),
                 app.path().document_dir().ok(),
                 app.path().home_dir().ok(),
                 app.path().app_data_dir()?.join("library"),
                 &config::onedrive_roots(),
             );
-            let library_root = config::resolve_library_root(
-                std::env::var(config::LIBRARY_ROOT_ENV).ok(),
-                config::load_saved_library_root(&config_dir),
-                default_root,
-            );
+            let library_root =
+                config::resolve_library_root(from_environment, saved, default_root.clone());
+            if library_root == default_root {
+                // Best effort: without the record the older default places are tried in order.
+                let _ = config::save_last_default(&config_dir, &default_root);
+            }
             app.manage(Backend {
                 status: Mutex::new(BackendStatus::Starting),
                 sidecar: Mutex::new(None),
