@@ -1839,9 +1839,12 @@ export interface components {
         };
         /**
          * SessionStatus
-         * @description `state` None: no session since the application started.
+         * @description `state` None: no session since the application started. `dark`: it runs, but has given only
+         *     black pictures for a while (a closed privacy shutter, usually).
          */
         SessionStatus: {
+            /** Dark */
+            dark: boolean;
             /** Dropped */
             dropped: number;
             /** Encounters */

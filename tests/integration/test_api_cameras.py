@@ -7,6 +7,7 @@ what it kept (unplaced faces and their crops), delete history, remove the camera
 """
 
 import base64
+import io
 import sys
 import threading
 import time
@@ -18,6 +19,7 @@ from typing import Any
 import anyio
 import numpy as np
 import pytest
+from PIL import Image
 from sqlalchemy import func, select
 
 from backend.api.routes import cameras as camera_routes
@@ -281,6 +283,45 @@ async def test_a_camera_face_placed_under_a_person_is_shown_by_its_kept_picture(
     )
     assert removed.status_code == 200
     assert (await api.client.get(brief["face_crop"]["url"])).status_code == 404
+
+
+async def test_a_camera_that_shows_only_black_says_so(api: Api, cameras: Cameras) -> None:
+    camera = await configure(api)
+    lit = np.full((120, 160, 3), 90, dtype=np.uint8)
+    planted = cameras.next["Integrated Camera"] = Planted([picture()] * 9)
+    await api.client.post(f"/api/v1/cameras/{camera}/start")
+    await eventually(lambda: _when(status(api, camera), lambda s: s["frames"] == 9 and s))
+    assert (await status(api, camera))["dark"] is False  # not yet two seconds of it
+    await api.client.post(f"/api/v1/cameras/{camera}/stop")
+
+    planted = cameras.next["Integrated Camera"] = Planted([picture()] * 10)
+    await api.client.post(f"/api/v1/cameras/{camera}/start")
+    dark = await eventually(lambda: _when(status(api, camera), lambda s: s["frames"] == 10 and s))
+    assert (dark["state"], dark["dark"]) == ("RUNNING", True)
+    planted.stop()
+    await api.client.post(f"/api/v1/cameras/{camera}/stop")
+    assert (await status(api, camera))["dark"] is False  # it is off, not dark
+
+    cameras.next["Integrated Camera"] = Planted([*[picture()] * 10, lit])
+    await api.client.post(f"/api/v1/cameras/{camera}/start")
+    opened = await eventually(lambda: _when(status(api, camera), lambda s: s["frames"] == 11 and s))
+    assert opened["dark"] is False  # the shutter was opened
+
+
+async def test_the_preview_shows_the_newest_picture_read_not_the_last_one_examined(
+    api: Api, cameras: Cameras
+) -> None:
+    camera = await configure(api)
+    planted = Planted([picture()])
+    planted.view = np.full((120, 160, 3), 200, dtype=np.uint8)  # type: ignore[attr-defined]
+    cameras.next["Integrated Camera"] = planted
+    await api.client.post(f"/api/v1/cameras/{camera}/start")
+    await eventually(lambda: _when(status(api, camera), lambda s: s["frames"] == 1 and s))
+
+    preview = await api.client.get(f"/api/v1/cameras/{camera}/preview")
+
+    shown = np.asarray(Image.open(io.BytesIO(preview.content)))
+    assert shown.mean() > 190
 
 
 async def test_a_camera_that_cannot_be_opened_ends_its_session_with_the_reason(

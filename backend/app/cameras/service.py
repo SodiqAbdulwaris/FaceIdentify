@@ -4,7 +4,8 @@
 device row), starts one session at a time on its own thread (`start_camera_session`, then
 `CameraSessionExecutor.run` over a `LiveCamera`), stops it, and reports it: the session's state,
 how many frames it saw and dropped, how many encounters are open, and why it ended. The preview is
-the newest frame with its detected faces outlined, kept **only in memory** and replaced by the next
+the newest picture read (it does not wait for detection) with the last detected faces outlined,
+kept **only in memory** and replaced by the next
 one (C3, C4): it is encoded as a JPEG only when asked for and is never written anywhere.
 
 Nothing starts on its own (C4): a session begins only through `start`. `close()` (application
@@ -44,6 +45,10 @@ from backend.infrastructure.media.camera import CameraError, CameraStreamError, 
 PREVIEW_MAX_SIDE = 640
 CAPTURE_SECONDS = 10.0  # the longest a search waits for a camera's first picture
 PREVIEW_QUALITY = 75
+# A closed privacy shutter does not disconnect every camera: some go on giving black pictures. The
+# status says so once this many sampled frames in a row (about two seconds) are as good as black.
+DARK_LEVEL = 4.0  # mean of 0 to 255
+DARK_FRAMES = 10
 STOP_SECONDS = 30.0  # the longest a stop waits for the session to record and end
 
 
@@ -65,6 +70,7 @@ class CameraStatus:
     open_encounters: int = 0
     encounters: int = 0  # encounters recorded by this session
     failure_code: str | None = None
+    dark: bool = False  # running, but the pictures are black
 
 
 @dataclass
@@ -79,6 +85,7 @@ class _Session:
     ended: SessionState | None = None
     failure_code: str | None = None
     last: Seen | None = None
+    dark_frames: int = 0  # black sampled frames in a row
     lock: threading.Lock = field(default_factory=threading.Lock)
     # set by the first frame, or by the end of the session (a search waiting for a picture)
     pictured: threading.Event = field(default_factory=threading.Event)
@@ -233,10 +240,12 @@ class CameraService:
                 running.open_encounters,
                 running.encounters,
                 running.failure_code,
+                state is SessionState.RUNNING and running.dark_frames >= DARK_FRAMES,
             )
 
     def preview(self, camera_id: uuid.UUID) -> bytes | None:
-        """The newest frame with its faces outlined, as a JPEG, while a session runs; else None."""
+        """The newest picture with the last detected faces outlined, as a JPEG, while a session
+        runs; else None."""
         with self._lock:
             running = self._sessions.get(camera_id)
         if running is None:
@@ -245,7 +254,9 @@ class CameraService:
             last = running.last if running.ended is None else None
         if last is None:
             return None
-        return _annotated(last.frame.pixels, [d.box for d in last.detected.detections])
+        newest = running.live.view
+        pixels = last.frame.pixels if newest is None else newest
+        return _annotated(pixels, [d.box for d in last.detected.detections])
 
     def capture(self, camera_id: uuid.UUID) -> bytes:
         """One picture from the camera, as a PNG held in memory, for a search (spec 10.4; plan C10):
@@ -276,7 +287,9 @@ class CameraService:
 
     def _run(self, running: _Session, started: Any) -> None:
         def seen(item: Seen) -> None:
+            dark = float(item.frame.pixels[::16, ::16].mean()) < DARK_LEVEL
             with running.lock:
+                running.dark_frames = running.dark_frames + 1 if dark else 0
                 running.frames += 1
                 running.open_encounters = item.open_encounters
                 running.last = item
@@ -310,7 +323,9 @@ class CameraService:
 
 def _annotated(pixels: NDArray[np.uint8], boxes: list[tuple[float, float, float, float]]) -> bytes:
     image = Image.fromarray(pixels, "RGB")
-    image.thumbnail((PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE))
+    # (the cheap way: about 10 ms for a full HD picture, not 34; one is made for each asked for)
+    size = (PREVIEW_MAX_SIDE, PREVIEW_MAX_SIDE)
+    image.thumbnail(size, Image.Resampling.BILINEAR, reducing_gap=1.0)
     draw = ImageDraw.Draw(image)
     width, height = image.size
     for x0, y0, x1, y1 in boxes:

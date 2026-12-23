@@ -2146,8 +2146,12 @@
         "type": "object"
       },
       "SessionStatus": {
-        "description": "`state` None: no session since the application started.",
+        "description": "`state` None: no session since the application started. `dark`: it runs, but has given only\nblack pictures for a while (a closed privacy shutter, usually).",
         "properties": {
+          "dark": {
+            "title": "Dark",
+            "type": "boolean"
+          },
           "dropped": {
             "title": "Dropped",
             "type": "integer"
@@ -2205,7 +2209,8 @@
           "dropped",
           "open_encounters",
           "encounters",
-          "failure_code"
+          "failure_code",
+          "dark"
         ],
         "title": "SessionStatus",
         "type": "object"

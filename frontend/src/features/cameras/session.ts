@@ -26,6 +26,9 @@ export function sessionLabel(session: CameraSession): string {
     case 'STARTING':
       return 'Starting…'
     case 'RUNNING':
+      if (session.dark) {
+        return 'On, but the picture is black. Check that the camera’s privacy shutter or key is not covering it.'
+      }
       return `On: ${session.open_encounters} in view, ${session.encounters} recorded, ${session.dropped} frames skipped`
     case 'RECONNECTING':
       return 'Reconnecting to the camera…'
