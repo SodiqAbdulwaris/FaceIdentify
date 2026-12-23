@@ -36,6 +36,7 @@ struct Backend {
 #[derive(Serialize)]
 struct LibraryInfo {
     library_root: String,
+    in_onedrive: bool,
 }
 
 /// Where the backend is (or why it is not): the web view polls this until it is ready.
@@ -48,6 +49,7 @@ fn backend_status(backend: State<'_, Backend>) -> BackendStatus {
 fn library_info(backend: State<'_, Backend>) -> LibraryInfo {
     LibraryInfo {
         library_root: backend.library_root.display().to_string(),
+        in_onedrive: config::in_onedrive(&backend.library_root, &config::onedrive_roots()),
     }
 }
 
@@ -222,7 +224,9 @@ pub fn run() {
             let config_dir = app.path().app_config_dir()?;
             let default_root = config::default_library_root(
                 app.path().document_dir().ok(),
+                app.path().home_dir().ok(),
                 app.path().app_data_dir()?.join("library"),
+                &config::onedrive_roots(),
             );
             let library_root = config::resolve_library_root(
                 std::env::var(config::LIBRARY_ROOT_ENV).ok(),

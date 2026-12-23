@@ -4,6 +4,7 @@ import {
   backendStatus,
   chooseImages,
   chooseLibrary,
+  libraryInOneDrive,
   chooseModels,
   choosePicture,
   inShell,
@@ -26,6 +27,7 @@ describe('outside the desktop shell', () => {
     expect(await choosePicture()).toBeNull()
     expect(await chooseModels('folder')).toBeNull()
     expect(await chooseLibrary()).toBeNull()
+    expect(await libraryInOneDrive()).toBe(false)
     expect(await libraryRoot()).toBe('')
   })
 
@@ -70,7 +72,7 @@ describe('inside the desktop shell', () => {
       if (command === 'backend_status') return { state: 'starting' }
       if (command === 'choose_images') return ['C:\\pictures\\a.png']
       if (command === 'choose_models') return 'C:\\downloads\\buffalo_l.zip'
-      if (command === 'library_info') return { library_root: 'C:\\FaceIdentify\\library' }
+      if (command === 'library_info') return { library_root: 'C:\\FaceIdentify\\library', in_onedrive: true }
       throw new Error(`unexpected command ${command}`)
     })
 
@@ -81,6 +83,7 @@ describe('inside the desktop shell', () => {
       expect(await chooseModels('zip')).toBe('C:\\downloads\\buffalo_l.zip')
       expect(invoke).toHaveBeenCalledWith('choose_models', { kind: 'zip' })
       expect(await libraryRoot()).toBe('C:\\FaceIdentify\\library')
+      expect(await libraryInOneDrive()).toBe(true)
     } finally {
       delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__
     }
