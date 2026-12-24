@@ -14,13 +14,26 @@ YARD = CaptureDevice("USB Camera", None)
 
 def test_cameras_are_kept_one_for_each_device_and_forgotten(tmp_path: Path) -> None:
     cameras = RememberedCameras(tmp_path / "state")
-    assert cameras.read() is None
+    assert cameras.merge([]) == []
     cameras.add("Door", DOOR)
     cameras.add("Yard", YARD)
     cameras.add("Front door", DOOR)  # the same device again: its newest name
-    assert RememberedCameras(tmp_path / "state").read() == [("Yard", YARD), ("Front door", DOOR)]
+    again = RememberedCameras(tmp_path / "state")
+    assert again.merge([]) == [("Yard", YARD), ("Front door", DOOR)]
+    assert again.merge([("My door", DOOR)]) == [("Yard", YARD)]
+
+
+def test_a_library_s_own_cameras_are_remembered_but_not_one_the_user_removed(
+    tmp_path: Path,
+) -> None:
+    cameras = RememberedCameras(tmp_path)
+    cameras.merge([("Door", DOOR)])
+    assert cameras.merge([("Yard", YARD)]) == [("Door", DOOR)]  # another library, with its own
     cameras.forget(DOOR)
-    assert cameras.read() == [("Yard", YARD)]
+    assert cameras.merge([("Door", DOOR)]) == [("Yard", YARD)]  # still in the first library
+    assert cameras.merge([]) == [("Yard", YARD)]
+    cameras.add("Door", DOOR)  # added again on purpose
+    assert cameras.merge([("Yard", YARD)]) == [("Door", DOOR)]
 
 
 @pytest.mark.parametrize(
@@ -29,10 +42,10 @@ def test_cameras_are_kept_one_for_each_device_and_forgotten(tmp_path: Path) -> N
         "{ not json",
         "[]",
         json.dumps({"cameras": [{"display_name": "Door"}]}),
-        json.dumps({"cameras": [{"display_name": " ", "name": "x", "path": None}]}),
-        json.dumps({"cameras": [{"display_name": "Door", "name": "x", "path": 3}]}),
+        json.dumps({"cameras": [{"display_name": " ", "name": "x", "path": None}], "removed": []}),
+        json.dumps({"cameras": [{"display_name": "Door", "name": "x", "path": 3}], "removed": []}),
     ],
 )
 def test_a_list_that_cannot_be_trusted_is_no_list(tmp_path: Path, text: str) -> None:
     (tmp_path / FILE_NAME).write_text(text, encoding="utf-8")
-    assert RememberedCameras(tmp_path).read() is None
+    assert RememberedCameras(tmp_path).merge([]) == []

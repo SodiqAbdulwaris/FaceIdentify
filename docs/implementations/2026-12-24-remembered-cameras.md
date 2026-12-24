@@ -9,12 +9,13 @@
   as it is, and so is an empty folder already named `FaceIdentify`. Nothing is moved.
 - **Cameras in every library:** a camera belongs to one library, so another library folder started with
   none. Their names and devices are now also in `cameras.json` in the local state root, and a library
-  that is opened gets those it lacks (`CameraService.carry_over`). The first time, the list is made
-  from the open library. Removing a camera takes it off the list; a library that has it keeps it.
+  that is opened gets those it lacks (`CameraService.carry_over`). The open
+  library's own cameras join the list. A removed camera leaves it for good, unless it is added again; a
+  library that already has it keeps it.
   History never leaves its library, and no camera starts on its own (M7 decision C4 stands).
 - **A camera that is not there:** the Cameras page compares the cameras with the devices the computer
   offers. A missing one says "Not connected" and cannot be started or searched with; the page looks
-  again every five seconds while it is open. If the devices cannot be listed, nothing is called
+  again while it is open: every 5 seconds for a missing camera, every 15 for one that is off. If the devices cannot be listed, nothing is called
   missing. A camera in use by another program is still reported when it is started.
 
 **Limits:** Windows may give a USB camera another path in another port. It then shows as not
