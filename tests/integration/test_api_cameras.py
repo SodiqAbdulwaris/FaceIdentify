@@ -472,13 +472,14 @@ async def test_a_camera_list_made_before_this_feature_is_taken_from_the_library(
         ]
 
 
-async def test_cameras_work_when_the_list_cannot_be_written(
-    api: Api, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("broken", ["_read", "_write"])
+async def test_cameras_work_when_the_list_cannot_be_used(
+    api: Api, monkeypatch: pytest.MonkeyPatch, broken: str
 ) -> None:
     def refuse(*_: Any) -> None:
         raise PermissionError("denied")
 
-    monkeypatch.setattr(RememberedCameras, "_write", refuse)
+    monkeypatch.setattr(RememberedCameras, broken, refuse)
     assert api.backend.cameras is not None
     camera = await configure(api)
     api.backend.cameras.carry_over()
