@@ -139,15 +139,20 @@ def test_empty_device_listing_does_not_reset_runtime_repair_budget(
 ) -> None:
     tools = MediaTools(Path("ffmpeg"), Path("ffprobe"))
     recorded: list[MediaTools] = []
-    log = b"Error opening input file dummy.\n"
+    ended = b"Error opening input file dummy.\n"
+    log = [b"Could not enumerate video devices (or none found).\n" + ended]
     monkeypatch.setattr(
-        subprocess, "run", lambda *args, **kwargs: CompletedProcess(args, 1, b"", log)
+        subprocess, "run", lambda *args, **kwargs: CompletedProcess(args, 1, b"", log[0])
     )
     monkeypatch.setattr(camera_module, "record_successful_use", recorded.append)
     assert list_devices(tools) == []
-    log = b""  # it broke before it could list anything: not the same as no camera
-    with pytest.raises(CameraError, match="ended early"):
-        list_devices(tools)
+    for log[0] in (  # it broke before it could list anything: not the same as no camera
+        b"",
+        b"Could not create capture graph.\n" + ended,
+        b"Could not enumerate system devices.\n" + ended,
+    ):
+        with pytest.raises(CameraError, match="did not finish"):
+            list_devices(tools)
     assert recorded == []
 
 
