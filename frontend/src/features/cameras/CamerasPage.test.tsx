@@ -138,6 +138,23 @@ describe('cameras', () => {
     }
   })
 
+  it('offers a first camera plugged in while the page is open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let plugged = false
+      renderApp('/cameras', [
+        { path: CAMERAS, respond: [] },
+        { path: `${CAMERAS}/devices`, respond: () => (plugged ? devices : []) },
+      ])
+      await screen.findByRole('option', { name: 'No camera found' })
+      plugged = true
+      await act(() => vi.advanceTimersByTimeAsync(6000))
+      expect(await screen.findByRole('option', { name: 'Integrated Camera' })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not call a camera missing while the list of cameras is unknown', async () => {
     renderApp('/cameras', [
       { path: CAMERAS, respond: [camera()] },

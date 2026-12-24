@@ -15,7 +15,7 @@
   History never leaves its library, and no camera starts on its own (M7 decision C4 stands).
 - **A camera that is not there:** the Cameras page compares the cameras with the devices the computer
   offers. A missing one says "Not connected" and cannot be started or searched with; the page looks
-  again every 5 seconds while it is open and a camera is off. If the devices cannot be listed, nothing is called
+  again every 5 seconds while it is open, unless the only cameras are on. If the devices cannot be listed, nothing is called
   missing. A camera in use by another program is still reported when it is started.
 
 **Limits:** Windows may give a USB camera another path in another port. It then shows as not
