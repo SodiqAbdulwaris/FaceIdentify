@@ -75,9 +75,13 @@ pub fn library_in(folder: &Path) -> PathBuf {
 /// used is refused when it is chosen and not at the next start.
 pub fn prepare_library(root: &Path) -> io::Result<()> {
     fs::create_dir_all(root)?;
-    let probe = root.join(".faceidentify-write-test");
-    fs::write(&probe, "")?;
+    let probe = write_probe(root);
+    fs::File::create_new(&probe)?; // (never a file, or a link, that is already there)
     fs::remove_file(&probe)
+}
+
+fn write_probe(root: &Path) -> PathBuf {
+    root.join(format!(".faceidentify-write-test-{}", std::process::id()))
 }
 
 /// The default library this application opened last (the user had chosen none).
@@ -588,9 +592,13 @@ mod tests {
         prepare_library(&root).unwrap();
         assert_eq!(fs::read_dir(&root).unwrap().count(), 0, "nothing is left");
 
-        // a file cannot be written there (as in a folder the user may only read)
-        fs::create_dir(root.join(".faceidentify-write-test")).unwrap();
+        // the test file cannot be made: refused, and what is there is left alone
+        fs::write(write_probe(&root), "the user's").unwrap();
         assert!(prepare_library(&root).is_err());
+        assert_eq!(
+            fs::read_to_string(write_probe(&root)).unwrap(),
+            "the user's"
+        );
         let file = dir.path().join("file");
         fs::write(&file, "").unwrap();
         assert!(prepare_library(&file).is_err());

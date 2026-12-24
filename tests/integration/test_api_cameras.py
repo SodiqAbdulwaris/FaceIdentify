@@ -35,6 +35,7 @@ from backend.app.cameras.session import CameraSettings
 from backend.app.memory.models import Observation
 from backend.app.recognition.search_crops import search_crops
 from backend.app.sources.models import Source
+from backend.infrastructure.db.unit_of_work import DatabaseBusyError
 from backend.infrastructure.media.camera import (
     CameraAccessDeniedError,
     CameraCannotOpenError,
@@ -485,6 +486,17 @@ async def test_cameras_work_when_the_list_cannot_be_used(
     camera = await configure(api)
     api.backend.cameras.carry_over()
     assert (await api.client.delete(f"/api/v1/cameras/{camera}")).status_code == 204
+
+
+async def test_a_busy_database_does_not_stop_the_start(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def busy(*_: Any) -> None:
+        raise DatabaseBusyError("locked")
+
+    monkeypatch.setattr(RememberedCameras, "merge", busy)
+    assert api.backend.cameras is not None
+    api.backend.cameras.carry_over()  # logged, not raised
 
 
 async def test_devices_are_listed_from_the_pinned_tool(
