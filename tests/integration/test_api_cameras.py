@@ -37,6 +37,7 @@ from backend.app.recognition.search_crops import search_crops
 from backend.app.sources.models import Source
 from backend.infrastructure.media.camera import (
     CameraAccessDeniedError,
+    CameraCannotOpenError,
     CameraError,
     CameraInUseError,
     CameraStalledError,
@@ -730,6 +731,7 @@ async def test_a_search_while_the_camera_runs_uses_its_newest_frame(
     [
         (CameraInUseError("busy"), 409, "CAMERA_IN_USE"),
         (CameraAccessDeniedError("refused"), 403, "CAMERA_ACCESS_DENIED"),
+        (CameraCannotOpenError("no pin"), 503, "CAMERA_CANNOT_OPEN"),
         (CameraStalledError("silent"), 503, "CAMERA_DISCONNECTED"),
     ],
 )

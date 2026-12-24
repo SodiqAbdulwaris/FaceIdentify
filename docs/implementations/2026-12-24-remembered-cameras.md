@@ -16,7 +16,8 @@
 - **A camera that is not there:** the Cameras page compares the cameras with the devices the computer
   offers. A missing one says "Not connected" and cannot be started or searched with; the page looks
   again every 5 seconds while it is open. If the devices cannot be listed, nothing is called
-  missing. A camera in use by another program is still reported when it is started.
+  missing. A camera in use by another program is still reported when it is started, and one that Windows
+  lists but does not open says so (`CAMERA_CANNOT_OPEN`).
 
 **Limits:** Windows may give a USB camera another path in another port. It then shows as not
 connected and has to be added again.

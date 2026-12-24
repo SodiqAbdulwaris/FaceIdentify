@@ -50,6 +50,8 @@ PREVIEW_EVERY = 3  # frames read for each one sampled: the live picture moves at
 MAX_SIDE = 1920  # the largest side a frame is given at (as for videos)
 LIST_TIMEOUT_SECONDS = 20
 _DEVICE = re.compile(r'"(?P<name>[^"]+)"\s+\((?P<kinds>[^)]*)\)')
+# What the device path of an audio input holds (its DirectShow category).
+_AUDIO_INPUT = "{33d9a762"
 # The dummy input always fails to open, once every device has been listed.
 _LISTED = "error opening input"
 # DirectShow itself did not start, so nothing was listed. (Not the "none found" message.)
@@ -80,6 +82,12 @@ class CameraError(Exception):
 
 class CameraNotFoundError(CameraError):
     """No such device is present (never plugged in, or unplugged)."""
+
+
+class CameraCannotOpenError(CameraError):
+    """Windows lists the device, but it does not open or has no usable video output."""
+
+    code = "CAMERA_CANNOT_OPEN"
 
 
 class CameraInUseError(CameraError):
@@ -128,18 +136,23 @@ def list_devices(
 
 def parse_devices(log: str) -> list[CaptureDevice]:
     """Video devices from `ffmpeg -list_devices true -f dshow` output (each device line may be
-    followed by its alternative name)."""
+    followed by its alternative name). A device ffmpeg could not look into is listed as "(none)": it
+    is there, so it is kept, unless its path is an audio input's."""
     devices: list[CaptureDevice] = []
-    video = False  # (whether the alternative name that follows belongs to a video device)
+    video = unknown = False  # (of the device that the alternative name that follows belongs to)
     for line in log.splitlines():
         alternative = _ALTERNATIVE.search(line)
         if alternative:
-            if video:
-                devices[-1] = CaptureDevice(devices[-1].name, alternative.group("path"))
+            path = alternative.group("path")
+            if video and unknown and _AUDIO_INPUT in path.lower():
+                devices.pop()
+            elif video:
+                devices[-1] = CaptureDevice(devices[-1].name, path)
             continue
         device = _DEVICE.search(line)
         if device:
-            video = "video" in device.group("kinds").split(",")
+            unknown = device.group("kinds") == "none"
+            video = unknown or "video" in device.group("kinds")  # ("audio, video" too)
             if video:
                 devices.append(CaptureDevice(device.group("name"), None))
     return devices
@@ -173,13 +186,16 @@ def capture_command(
 def classify(log: str) -> type[CameraError]:
     """The error a failed capture's log describes."""
     text = log.lower()
+    if "access is denied" in text or "0x80070005" in text or "e_accessdenied" in text:
+        return CameraAccessDeniedError
+    # (before the missing device: ffmpeg says "could not find" after these too)
+    if "unable to bindtoobject" in text or "could not find output pin" in text:
+        return CameraCannotOpenError
     # (a missing device, or a computer with no capture device at all)
     if (
         "could not find" in text and "device" in text
     ) or "could not enumerate video devices" in text:
         return CameraNotFoundError
-    if "access is denied" in text or "0x80070005" in text or "e_accessdenied" in text:
-        return CameraAccessDeniedError
     if "already in use" in text or "could not run graph" in text:
         return CameraInUseError
     return CameraStreamError

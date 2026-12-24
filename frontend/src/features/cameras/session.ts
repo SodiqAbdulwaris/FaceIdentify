@@ -26,6 +26,8 @@ export function failureMessage(code: string | null): string {
       return 'Another program is using the camera. Close it and start again.'
     case 'CAMERA_ACCESS_DENIED':
       return 'Windows does not let desktop apps use the camera. Turn on "Let desktop apps access your camera" in Settings, Privacy & security, Camera.'
+    case 'CAMERA_CANNOT_OPEN':
+      return 'Windows sees the camera, but it could not be opened. Unplug it and plug it in again, or restart the computer, and start it again.'
     case 'CAMERA_DISCONNECTED':
       return 'The camera gave no picture or was disconnected. Check that it is plugged in and that its privacy shutter or camera key is not covering it.'
     default:

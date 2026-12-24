@@ -1183,7 +1183,7 @@ INTERNAL_ERROR
 
 > **Decision 2026-11-10 (agent, delegated, D1; M6 step 3):** `MEDIA_TOOLS_UNAVAILABLE` (`503`): a video was given but the pinned FFmpeg tools are not installed (section 5.1).
 
-> **Decision 2026-11-11 (agent, delegated by the owner on 2026-11-09, D1; M7 step 1; reversible):** camera errors: `CAMERA_NOT_FOUND` (`404`), `CAMERA_BUSY` (`409`: a session is already running), `CAMERA_IN_USE` (`409`: another program holds the device), `CAMERA_ACCESS_DENIED` (`403`: Windows refuses camera access to desktop apps) and `CAMERA_DISCONNECTED` (`503`: the device is not present). [Entry](../implementations/2026-11-11-m7-step1-camera-source-schema.md).
+> **Decision 2026-11-11 (agent, delegated by the owner on 2026-11-09, D1; M7 step 1; reversible):** camera errors: `CAMERA_NOT_FOUND` (`404`), `CAMERA_BUSY` (`409`: a session is already running), `CAMERA_IN_USE` (`409`: another program holds the device), `CAMERA_ACCESS_DENIED` (`403`: Windows refuses camera access to desktop apps) and `CAMERA_DISCONNECTED` (`503`: the device is not present). [Entry](../implementations/2026-11-11-m7-step1-camera-source-schema.md). Added 2026-12-24: `CAMERA_CANNOT_OPEN` (`503`: Windows lists the device but it does not open). [Entry](../implementations/2026-12-24-remembered-cameras.md).
 
 Expected application errors are deliberately mapped.
 

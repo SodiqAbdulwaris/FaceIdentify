@@ -516,6 +516,7 @@ describe('session words', () => {
     expect(sessionLabel({ ...off, state: 'RECONNECTING' })).toBe('Reconnecting to the camera…')
     expect(sessionLabel({ ...off, state: 'STOPPED' })).toBe('Off')
     expect(failureMessage('CAMERA_ACCESS_DENIED')).toContain('Let desktop apps access your camera')
+    expect(failureMessage('CAMERA_CANNOT_OPEN')).toContain('could not be opened')
     expect(failureMessage('CAMERA_DISCONNECTED')).toContain('privacy shutter')
     expect(failureMessage('RuntimeError')).toBe(
       'The camera session stopped unexpectedly (RuntimeError).',
