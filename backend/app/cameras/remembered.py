@@ -3,8 +3,8 @@
 A library holds its own cameras (each is a `CAMERA` Source with a history), so another library
 folder would start with none. This file in the local state root names them once more, only by
 display name and device, and `CameraService.carry_over` adds the missing ones to the library that is
-opened. It is a convenience: a file that is missing or cannot be trusted is `None`, and the caller
-starts it again from the open library.
+opened. It is a convenience: a file that is missing or cannot be trusted is an empty list, which the
+open library fills again.
 """
 
 import json
@@ -23,42 +23,61 @@ def device_key(device: CaptureDevice) -> str:
 
 
 class RememberedCameras:
-    """Display names and devices, one for each device. Safe to share between threads."""
+    """Display names and devices, one for each device, and the devices the user removed (another
+    library can still have one, which must not bring it back). Safe to share between threads."""
 
     def __init__(self, directory: Path) -> None:
         self._file = directory / FILE_NAME
         self._lock = threading.Lock()
 
-    def read(self) -> list[tuple[str, CaptureDevice]] | None:
-        try:
-            items = json.loads(self._file.read_text(encoding="utf-8"))["cameras"]
-            found = [(i["display_name"], CaptureDevice(i["name"], i["path"])) for i in items]
-        except (OSError, ValueError, KeyError, TypeError):
-            return None
-        for name, device in found:
-            texts = [name, device.name] + ([] if device.path is None else [device.path])
-            if not all(isinstance(text, str) and text.strip() for text in texts):
-                return None
-        return found
-
-    def write(self, cameras: list[tuple[str, CaptureDevice]]) -> None:
+    def merge(self, here: list[tuple[str, CaptureDevice]]) -> list[tuple[str, CaptureDevice]]:
+        """Remember the open library's cameras, and return those it lacks."""
         with self._lock:
-            self._write(cameras)
+            cameras, removed = self._read()
+            held = {device_key(device) for _, device in here}
+            known = {device_key(device) for _, device in cameras} | removed
+            missing = [camera for camera in cameras if device_key(camera[1]) not in held]
+            new = {device_key(c[1]): c for c in here if device_key(c[1]) not in known}
+            if new:
+                self._write([*cameras, *new.values()], removed)
+            return missing
 
     def add(self, display_name: str, device: CaptureDevice) -> None:
         with self._lock:
-            self._write([*self._without(device), (display_name, device)])
+            cameras, removed = self._read()
+            kept = [c for c in cameras if device_key(c[1]) != device_key(device)]
+            self._write([*kept, (display_name, device)], removed - {device_key(device)})
 
     def forget(self, device: CaptureDevice) -> None:
         with self._lock:
-            self._write(self._without(device))
+            cameras, removed = self._read()
+            kept = [c for c in cameras if device_key(c[1]) != device_key(device)]
+            self._write(kept, removed | {device_key(device)})
 
-    def _without(self, device: CaptureDevice) -> list[tuple[str, CaptureDevice]]:
-        return [c for c in self.read() or [] if device_key(c[1]) != device_key(device)]
+    def _read(self) -> tuple[list[tuple[str, CaptureDevice]], set[str]]:
+        try:
+            saved = json.loads(self._file.read_text(encoding="utf-8"))
+            found = [
+                (i["display_name"], CaptureDevice(i["name"], i["path"])) for i in saved["cameras"]
+            ]
+            removed = set(saved["removed"])
+        except (
+            FileNotFoundError,
+            ValueError,
+            KeyError,
+            TypeError,
+        ):  # (none yet, or not to be trusted)
+            return [], set()
+        for name, device in found:
+            texts = [name, device.name] + ([] if device.path is None else [device.path])
+            if not all(isinstance(text, str) and text.strip() for text in texts):
+                return [], set()
+        return found, removed
 
-    def _write(self, cameras: list[tuple[str, CaptureDevice]]) -> None:
+    def _write(self, cameras: list[tuple[str, CaptureDevice]], removed: set[str]) -> None:
         self._file.parent.mkdir(parents=True, exist_ok=True)
         items = [{"display_name": n, "name": d.name, "path": d.path} for n, d in cameras]
+        text = json.dumps({"cameras": items, "removed": sorted(removed)}, indent=1)
         partial = self._file.with_suffix(".partial")
-        partial.write_text(json.dumps({"cameras": items}, indent=1), encoding="utf-8")
+        partial.write_text(text, encoding="utf-8")
         os.replace(partial, self._file)  # the old list or the new one, never half of either

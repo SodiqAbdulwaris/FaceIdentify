@@ -84,7 +84,9 @@ function LibraryStep() {
           FaceIdentify; nothing is moved for you.
         </p>
       ) : null}
-      {failed ? <p role="alert">The file dialog could not be opened.</p> : null}
+      {failed ? (
+        <p role="alert">That folder could not be used. Try again, or choose another one.</p>
+      ) : null}
     </section>
   )
 }

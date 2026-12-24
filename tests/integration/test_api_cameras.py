@@ -467,7 +467,7 @@ async def test_a_camera_list_made_before_this_feature_is_taken_from_the_library(
         tmp_path, clock, new_id, monkeypatch, folder="again", catalog=catalog,
         open_camera=Cameras().open,
     ):  # fmt: skip
-        assert remembered.read() == [
+        assert remembered.merge([]) == [
             ("Hall", CaptureDevice("Integrated Camera", "@Integrated Camera"))
         ]
 
@@ -479,10 +479,9 @@ async def test_cameras_work_when_the_list_cannot_be_written(
         raise PermissionError("denied")
 
     monkeypatch.setattr(RememberedCameras, "_write", refuse)
-    monkeypatch.setattr(RememberedCameras, "read", lambda _self: None)
     assert api.backend.cameras is not None
-    api.backend.cameras.carry_over()
     camera = await configure(api)
+    api.backend.cameras.carry_over()
     assert (await api.client.delete(f"/api/v1/cameras/{camera}")).status_code == 204
 
 

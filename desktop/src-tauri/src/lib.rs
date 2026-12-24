@@ -73,6 +73,8 @@ async fn choose_library(app: AppHandle) -> Result<Option<String>, String> {
         return Ok(None);
     };
     let root = config::library_in(&folder.into_path().map_err(|error| error.to_string())?);
+    // Made now, so a folder that cannot be used is refused here and not at the next start.
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
     let backend = app.state::<Backend>();
     config::save_library_root(&backend.config_dir, &root).map_err(|error| error.to_string())?;
     Ok(Some(root.display().to_string()))

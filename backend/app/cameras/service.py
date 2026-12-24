@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.cameras.capture import FrameSource, Gap, LiveCamera
 from backend.app.cameras.models import CameraSourceMetadata
-from backend.app.cameras.remembered import RememberedCameras, device_key
+from backend.app.cameras.remembered import RememberedCameras
 from backend.app.cameras.session import (
     CameraBusyError,
     CameraNotConfiguredError,
@@ -136,8 +136,8 @@ class CameraService:
 
     def carry_over(self) -> None:
         """Add to this library the cameras this computer has that it lacks (the user chose another
-        library folder). The first time, the list is made from the library's own cameras. Nothing
-        starts. A failure is logged: the library is as usable as before."""
+        library folder), and remember those only it has. Nothing starts. A failure is logged: the
+        library is as usable as before."""
 
         def configured(session: Session) -> list[tuple[str, CaptureDevice]]:
             rows = session.execute(
@@ -153,15 +153,8 @@ class CameraService:
             return [(shown, CaptureDevice(name, path)) for shown, name, path in rows]
 
         try:
-            here = self._uow.read(configured)
-            remembered = self._remembered.read()
-            if remembered is None:
-                self._remembered.write(here)
-                return
-            held = {device_key(device) for _, device in here}
-            for display_name, device in remembered:
-                if device_key(device) not in held:
-                    self._configure(display_name, device)
+            for display_name, device in self._remembered.merge(self._uow.read(configured)):
+                self._configure(display_name, device)
         except (OSError, SQLAlchemyError):
             logger.exception("the cameras of this computer could not be carried over")
 

@@ -124,7 +124,7 @@ describe('first-run setup', () => {
     chooseLibrary.mockRejectedValueOnce(new Error('no dialog'))
     await user.click(choose)
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The file dialog could not be opened.',
+      'That folder could not be used.',
     )
   })
 
