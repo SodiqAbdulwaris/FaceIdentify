@@ -12,9 +12,11 @@ import { FfmpegRetry } from '../FfmpegRetry'
 import { Face } from '../search/FaceSearch'
 import { useObjectUrl } from '../useSourceImage'
 import { ConfirmButton } from './ConfirmButton'
-import { isOn, sessionLabel } from './session'
+import { isMissing, isOn, NOT_CONNECTED, sessionLabel } from './session'
 
 const POLL_MS = 1000
+// How often to look again for a camera that is not there, so it is ready soon after it is plugged in.
+const LOOK_MS = 5000
 // The pause between two live pictures (each is asked for once the last has come), so the picture moves
 // about as fast as the camera is read (15 a second).
 const PREVIEW_MS = 50
@@ -31,6 +33,17 @@ export function CamerasPage() {
     queryFn: endpoints.listCameras,
     // while a session runs its counts change every moment; events say when one starts or ends
     refetchInterval: (query) => (query.state.data?.some((c) => isOn(c.session)) ? POLL_MS : false),
+  })
+  const devices = useQuery({
+    queryKey: keys.cameraDevices,
+    queryFn: endpoints.cameraDevices,
+    refetchInterval: (query) =>
+      cameras.data?.some(
+        (c) =>
+          isMissing(c, query.state.data) || c.session.failure_code === 'CAMERA_DISCONNECTED',
+      )
+        ? LOOK_MS
+        : false,
   })
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -61,7 +74,11 @@ export function CamerasPage() {
       <ul className="flex flex-col gap-3">
         {(cameras.data ?? []).map((camera) => (
           <li key={camera.id}>
-            <CameraCard camera={camera} onNotice={setNotice} />
+            <CameraCard
+              camera={camera}
+              missing={!devices.isError && isMissing(camera, devices.data)}
+              onNotice={setNotice}
+            />
           </li>
         ))}
       </ul>
@@ -72,9 +89,11 @@ export function CamerasPage() {
 
 function CameraCard({
   camera,
+  missing,
   onNotice,
 }: {
   camera: CameraSummary
+  missing: boolean
   onNotice: (message: string | null) => void
 }) {
   const { endpoints } = useBackend()
@@ -144,18 +163,18 @@ function CameraCard({
         <span
           role="status"
           aria-label={`${camera.display_name} status`}
-          className={`text-sm ${camera.session.state === 'FAILED' ? 'text-destructive' : ''}`}
+          className={`text-sm ${camera.session.state === 'FAILED' && !missing ? 'text-destructive' : ''}`}
         >
-          {sessionLabel(camera.session)}
+          {missing ? NOT_CONNECTED : sessionLabel(camera.session)}
         </span>
         <div className="ml-auto flex flex-wrap gap-2">
-          <Button size="sm" disabled={toggle.isPending} onClick={() => toggle.mutate()}>
+          <Button size="sm" disabled={toggle.isPending || missing} onClick={() => toggle.mutate()}>
             {on ? 'Stop' : 'Start'}
           </Button>
           <Button
             size="sm"
             variant="outline"
-            disabled={search.isPending}
+            disabled={search.isPending || missing}
             onClick={() => search.mutate()}
           >
             Search with this camera

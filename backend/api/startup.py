@@ -41,6 +41,7 @@ from backend.api.events import EventHub
 from backend.api.library_profile import LibraryProfile, claim_library_profile
 from backend.api.scheduler import SchedulerService
 from backend.app.cameras.capture import FrameSource
+from backend.app.cameras.remembered import RememberedCameras
 from backend.app.cameras.service import CameraService
 from backend.app.cameras.session import CameraSessionExecutor, CameraSettings
 from backend.app.lifecycle import OpenLibrary, open_library
@@ -299,6 +300,9 @@ class Backend:
             self.scheduler.start()
             self.video_scheduler.start()
             self.cameras = self._camera_service(library, processing)
+            # On the loop, not a thread: READY is already set, and a request let in here would find
+            # the cameras incomplete. It is one short read, and a write only for a new library.
+            self.cameras.carry_over()
 
     def _run_once_for(
         self, library: OpenLibrary, processing: ProcessingSettings, *, videos: bool
@@ -408,6 +412,7 @@ class Backend:
             executor=executor,
             request_for=processing.request_for,
             open_source=processing.open_camera or ffmpeg_camera,
+            remembered=RememberedCameras(library.roots.local_state_root),
             announce=announce,
         )
 

@@ -240,8 +240,8 @@ def remove_camera(
             raise camera_busy(camera_id) from None
         return Response(status_code=204)
 
-    def recycle(session: Session) -> None:
-        service.device(session, camera_id)
+    def recycle(session: Session) -> CaptureDevice:
+        device = service.device(session, camera_id)
         if running_session(session) == camera_id:
             raise CameraBusyError("running")
         source = session.get(Source, camera_id)
@@ -249,9 +249,10 @@ def remove_camera(
         recycle_source(
             session, camera_id, expected_revision=source.revision, clock=backend.settings.clock
         )
+        return device
 
     try:
-        library.unit_of_work.write(recycle)
+        service.forget(library.unit_of_work.write(recycle))
     except CameraNotConfiguredError:
         raise camera_not_found(camera_id) from None
     except CameraBusyError:

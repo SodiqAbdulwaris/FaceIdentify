@@ -1,5 +1,6 @@
 # Implementation log
 
+- [2026-12-24: Cameras follow the user, and a library gets its own folder](2026-12-24-remembered-cameras.md)
 - [2026-12-23: The library stays out of OneDrive](2026-12-23-library-outside-onedrive.md)
 
 - [2026-12-23: FFmpeg download stops with the app](2026-12-23-ffmpeg-download-stop.md)

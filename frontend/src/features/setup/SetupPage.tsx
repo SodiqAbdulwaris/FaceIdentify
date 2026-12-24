@@ -68,7 +68,7 @@ function LibraryStep() {
         .{' '}
         {fixed.data
           ? 'The FACEIDENTIFY_LIBRARY_ROOT setting on this computer names this folder. To use another one, change or remove that setting, then restart FaceIdentify.'
-          : 'You can keep it as it is or choose another folder.'}
+          : 'You can keep it as it is or choose another place: the app makes its own FaceIdentify folder there.'}
       </p>
       <OneDriveWarning />
       {inShell() && !fixed.data ? (

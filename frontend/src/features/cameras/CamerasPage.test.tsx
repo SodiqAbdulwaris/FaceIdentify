@@ -27,6 +27,8 @@ const camera = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
+const devices = [{ name: 'Integrated Camera', path: '@device_pnp_1' }]
+
 const running = {
   ...off,
   state: 'RUNNING',
@@ -109,11 +111,43 @@ describe('cameras', () => {
     })
   })
 
+  it('shows a camera that is not connected before Start, and is ready once it is plugged in', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let plugged = false
+      renderApp('/cameras', [
+        { path: CAMERAS, respond: [camera()] },
+        { path: `${CAMERAS}/devices`, respond: () => (plugged ? devices : []) },
+      ])
+      const card = await screen.findByRole('article', { name: 'Front door' })
+      const start = within(card).getByRole('button', { name: 'Start' })
+      expect(await within(card).findByText(/^Not connected/)).toBeInTheDocument()
+      expect(start).toBeDisabled()
+      expect(within(card).getByRole('button', { name: 'Search with this camera' })).toBeDisabled()
+
+      plugged = true
+      await act(() => vi.advanceTimersByTimeAsync(6000))
+      await waitFor(() => expect(start).toBeEnabled())
+      expect(within(card).getByRole('status')).toHaveTextContent('Off')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not call a camera missing while the list of cameras is unknown', async () => {
+    renderApp('/cameras', [
+      { path: CAMERAS, respond: [camera()] },
+      { path: `${CAMERAS}/devices`, respond: failure(503, 'CAMERA_DISCONNECTED', 'No list.') },
+    ])
+    await screen.findByText(/could not be listed/)
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled()
+  })
+
   it('starts a camera and shows that it is on, on every screen', async () => {
     let session: Record<string, unknown> = off
     const { calls } = renderApp('/cameras', [
       { path: CAMERAS, respond: () => [camera({ session })] },
-      { path: `${CAMERAS}/devices`, respond: [] },
+      { path: `${CAMERAS}/devices`, respond: devices },
       {
         method: 'POST',
         path: `${CAMERAS}/c1/start`,
@@ -149,7 +183,7 @@ describe('cameras', () => {
     const revoke = vi.spyOn(URL, 'revokeObjectURL')
     const { calls, queryClient } = renderApp('/cameras', [
       { path: CAMERAS, respond: [camera()] },
-      { path: `${CAMERAS}/devices`, respond: [] },
+      { path: `${CAMERAS}/devices`, respond: devices },
       { method: 'POST', path: `${CAMERAS}/c1/search`, respond: {
         faces: [{ index: 0, bounding_box: { x: 0, y: 0, width: 1, height: 1 }, detection_score: .9, status: 'UNKNOWN', reason: 'x', identity_answer: null, possible_people: [], retrieval_complete: true }],
         ranking: { plan: 'FACE_QUERY', policy_version: 'v', similarity: 'x' },
@@ -177,7 +211,7 @@ describe('cameras', () => {
     const pending = new Promise<{ faces: never[]; ranking: { plan: string; policy_version: string; similarity: string } }>((resolve) => { finish = resolve })
     const { queryClient } = renderApp('/cameras', [
       { path: CAMERAS, respond: [camera()] },
-      { path: `${CAMERAS}/devices`, respond: [] },
+      { path: `${CAMERAS}/devices`, respond: devices },
       { method: 'POST', path: `${CAMERAS}/c1/search`, respond: () => pending },
     ])
     await userEvent.click(await screen.findByRole('button', { name: 'Search with this camera' }))
@@ -192,7 +226,7 @@ describe('cameras', () => {
         path: CAMERAS,
         respond: [camera({ session: { ...off, state: 'FAILED', failure_code: 'CAMERA_IN_USE' } })],
       },
-      { path: `${CAMERAS}/devices`, respond: [] },
+      { path: `${CAMERAS}/devices`, respond: devices },
     ])
 
     expect(await screen.findByRole('status', { name: 'Front door status' })).toHaveTextContent(
@@ -203,7 +237,7 @@ describe('cameras', () => {
   it('shows a refused start', async () => {
     renderApp('/cameras', [
       { path: CAMERAS, respond: [camera()] },
-      { path: `${CAMERAS}/devices`, respond: [] },
+      { path: `${CAMERAS}/devices`, respond: devices },
       {
         method: 'POST',
         path: `${CAMERAS}/c1/start`,
@@ -221,7 +255,7 @@ describe('cameras', () => {
   it('removes a camera with its history only after asking', async () => {
     const { calls } = renderApp('/cameras', [
       { path: CAMERAS, respond: [camera()] },
-      { path: `${CAMERAS}/devices`, respond: [] },
+      { path: `${CAMERAS}/devices`, respond: devices },
       { method: 'DELETE', path: `${CAMERAS}/c1`, respond: null, status: 204 },
     ])
 
@@ -240,7 +274,7 @@ describe('cameras', () => {
   it('keeps a camera when the question is answered no', async () => {
     const { calls } = renderApp('/cameras', [
       { path: CAMERAS, respond: [camera()] },
-      { path: `${CAMERAS}/devices`, respond: [] },
+      { path: `${CAMERAS}/devices`, respond: devices },
     ])
 
     const remove = await screen.findByRole('button', { name: 'Remove' })
@@ -447,7 +481,7 @@ describe('search with a camera', () => {
   it('shows who is in front of the camera now', async () => {
     renderApp('/cameras', [
       { path: CAMERAS, respond: [camera()] },
-      { path: `${CAMERAS}/devices`, respond: [] },
+      { path: `${CAMERAS}/devices`, respond: devices },
       {
         method: 'POST',
         path: `${CAMERAS}/c1/search`,
@@ -481,7 +515,7 @@ describe('search with a camera', () => {
     let fail = false
     renderApp('/cameras', [
       { path: CAMERAS, respond: [camera()] },
-      { path: `${CAMERAS}/devices`, respond: [] },
+      { path: `${CAMERAS}/devices`, respond: devices },
       {
         method: 'POST',
         path: `${CAMERAS}/c1/search`,
