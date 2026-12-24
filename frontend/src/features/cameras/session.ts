@@ -1,11 +1,20 @@
 // What a camera session's state means to a person (M7 step 5).
 
-import type { CameraSession } from '@/api/types'
+import type { CameraSession, CameraSummary, CaptureDevice } from '@/api/types'
 
 /** States in which the camera is on: the "Camera on" indicator shows. */
 export const ON = ['STARTING', 'RUNNING', 'RECONNECTING']
 
 export const isOn = (session: CameraSession) => session.state !== null && ON.includes(session.state)
+
+export const NOT_CONNECTED =
+  'Not connected. Plug it in and it will be ready in a few seconds. If you moved it to another USB port, you may need to add it again below.'
+
+/** The computer does not offer this camera now. Unknown (no list yet) is not missing. */
+export const isMissing = (camera: CameraSummary, devices: CaptureDevice[] | undefined) =>
+  devices !== undefined &&
+  !isOn(camera.session) &&
+  !devices.some((d) => (d.path ?? d.name) === (camera.device_path ?? camera.device_name))
 
 /** Why a session ended, in words a person can act on. */
 export function failureMessage(code: string | null): string {

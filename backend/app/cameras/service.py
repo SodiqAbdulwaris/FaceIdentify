@@ -13,6 +13,7 @@ shutdown) stops a running session, which then records its open encounters and en
 """
 
 import io
+import logging
 import threading
 import time
 import uuid
@@ -26,10 +27,12 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageDraw
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.app.cameras.capture import FrameSource, Gap, LiveCamera
 from backend.app.cameras.models import CameraSourceMetadata
+from backend.app.cameras.remembered import RememberedCameras, device_key
 from backend.app.cameras.session import (
     CameraBusyError,
     CameraNotConfiguredError,
@@ -47,6 +50,8 @@ from backend.infrastructure.media.camera import (
     CaptureDevice,
     LiveFrame,
 )
+
+logger = logging.getLogger(__name__)
 
 PREVIEW_MAX_SIDE = 640
 CAPTURE_SECONDS = 10.0  # the longest a search waits for a camera's first picture
@@ -111,6 +116,7 @@ class CameraService:
         executor: Callable[[], CameraSessionExecutor],
         request_for: Callable[[Session], dict[str, Any]],
         open_source: Callable[[CaptureDevice, CameraSettings], FrameSource],
+        remembered: RememberedCameras,
         settings: CameraSettings | None = None,
         announce: Callable[[str, uuid.UUID, dict[str, Any]], None] = lambda *_: None,
     ) -> None:
@@ -120,6 +126,7 @@ class CameraService:
         self._executor = executor
         self._request_for = request_for
         self._open_source = open_source
+        self._remembered = remembered
         self._settings = settings or CameraSettings()
         self._announce = announce
         self._lock = threading.Lock()
@@ -127,7 +134,53 @@ class CameraService:
 
     # --- configuration ----------------------------------------------------------------------
 
+    def carry_over(self) -> None:
+        """Add to this library the cameras this computer has that it lacks (the user chose another
+        library folder). The first time, the list is made from the library's own cameras. Nothing
+        starts. A failure is logged: the library is as usable as before."""
+
+        def configured(session: Session) -> list[tuple[str, CaptureDevice]]:
+            rows = session.execute(
+                select(
+                    Source.display_name,
+                    CameraSourceMetadata.device_name,
+                    CameraSourceMetadata.device_path,
+                )
+                .join(CameraSourceMetadata, CameraSourceMetadata.source_id == Source.id)
+                .where(Source.state == SourceState.ACTIVE)
+                .order_by(Source.created_at, Source.id)
+            ).tuples()
+            return [(shown, CaptureDevice(name, path)) for shown, name, path in rows]
+
+        try:
+            here = self._uow.read(configured)
+            remembered = self._remembered.read()
+            if remembered is None:
+                self._remembered.write(here)
+                return
+            held = {device_key(device) for _, device in here}
+            for display_name, device in remembered:
+                if device_key(device) not in held:
+                    self._configure(display_name, device)
+        except (OSError, SQLAlchemyError):
+            logger.exception("the cameras of this computer could not be carried over")
+
     def configure(self, display_name: str, device: CaptureDevice) -> uuid.UUID:
+        camera_id = self._configure(display_name, device)
+        try:
+            self._remembered.add(display_name, device)
+        except OSError:
+            logger.exception("the camera could not be remembered for other libraries")
+        return camera_id
+
+    def forget(self, device: CaptureDevice) -> None:
+        """The user removed this camera: do not add it to other libraries."""
+        try:
+            self._remembered.forget(device)
+        except OSError:
+            logger.exception("the camera could not be forgotten for other libraries")
+
+    def _configure(self, display_name: str, device: CaptureDevice) -> uuid.UUID:
         def add(session: Session) -> uuid.UUID:
             now = self._clock()
             source = Source(
@@ -165,8 +218,8 @@ class CameraService:
     def remove(self, camera_id: uuid.UUID) -> None:
         """Remove a camera's configuration; its history stays (C9). Refused while it runs."""
 
-        def remove(session: Session) -> None:
-            self.device(session, camera_id)
+        def remove(session: Session) -> CaptureDevice:
+            device = self.device(session, camera_id)
             if running_session(session) == camera_id:
                 raise CameraBusyError("stop the camera before removing it")
             source = session.get(Source, camera_id)
@@ -174,8 +227,9 @@ class CameraService:
             source.state = SourceState.UNAVAILABLE
             source.updated_at = self._clock()
             source.revision += 1
+            return device
 
-        self._uow.write(remove)
+        self.forget(self._uow.write(remove))
 
     # --- sessions ---------------------------------------------------------------------------
 

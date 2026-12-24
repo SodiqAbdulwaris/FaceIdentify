@@ -72,7 +72,7 @@ async fn choose_library(app: AppHandle) -> Result<Option<String>, String> {
     let Some(folder) = picked else {
         return Ok(None);
     };
-    let root = folder.into_path().map_err(|error| error.to_string())?;
+    let root = config::library_in(&folder.into_path().map_err(|error| error.to_string())?);
     let backend = app.state::<Backend>();
     config::save_library_root(&backend.config_dir, &root).map_err(|error| error.to_string())?;
     Ok(Some(root.display().to_string()))

@@ -57,6 +57,20 @@ pub fn save_library_root(config_dir: &Path, root: &Path) -> io::Result<()> {
     save_root(config_dir, SETTINGS_FILE, root)
 }
 
+/// Where the library goes when the user picks `folder`: a `FaceIdentify` folder inside it, so its
+/// files are not loose among the user's own. A folder that already holds a library is used as it is,
+/// and so is an empty one already called `FaceIdentify`.
+pub fn library_in(folder: &Path) -> PathBuf {
+    let empty = || fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_none());
+    let named = folder
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("FaceIdentify"));
+    if folder.join("database").join("library.db").is_file() || (named && empty()) {
+        return folder.to_path_buf();
+    }
+    folder.join("FaceIdentify")
+}
+
 /// The default library this application opened last (the user had chosen none).
 pub fn load_last_default(config_dir: &Path) -> Option<PathBuf> {
     load_root(config_dir, LAST_DEFAULT_FILE)
@@ -509,6 +523,24 @@ mod tests {
             in_documents,
             "the last one is gone (Windows moved it, or the user did)"
         );
+    }
+
+    #[test]
+    fn a_picked_folder_gets_a_library_folder_unless_it_is_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let picked = dir.path().join("Pictures");
+        fs::create_dir(&picked).unwrap();
+        let inside = picked.join("FaceIdentify");
+        assert_eq!(library_in(&picked), inside);
+
+        fs::create_dir(&inside).unwrap();
+        assert_eq!(library_in(&inside), inside, "empty and already named");
+        fs::write(inside.join("notes.txt"), "mine").unwrap();
+        assert_eq!(library_in(&inside), inside.join("FaceIdentify"));
+
+        fs::create_dir(picked.join("database")).unwrap();
+        fs::write(picked.join("database").join("library.db"), "").unwrap();
+        assert_eq!(library_in(&picked), picked, "a library is opened as it is");
     }
 
     #[test]

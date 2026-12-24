@@ -7,6 +7,7 @@ what it kept (unplaced faces and their crops), delete history, remove the camera
 """
 
 import base64
+import dataclasses
 import io
 import sys
 import threading
@@ -29,6 +30,7 @@ from backend.api.startup import (
     ProcessingUnavailableError,
     create_backend_app,
 )
+from backend.app.cameras.remembered import FILE_NAME, RememberedCameras
 from backend.app.cameras.session import CameraSettings
 from backend.app.memory.models import Observation
 from backend.app.recognition.search_crops import search_crops
@@ -43,6 +45,7 @@ from backend.infrastructure.media.camera import (
     LiveFrame,
 )
 from backend.infrastructure.media.video import MediaTools, MediaToolsMissingError
+from tests.fixtures import api as api_fixtures
 from tests.fixtures.api import (
     MAX_BYTES,
     MAX_PIXELS,
@@ -409,6 +412,78 @@ async def test_removing_a_camera_keeps_its_history_unless_asked(api: Api, camera
     assert states["Hall"] == "UNAVAILABLE"  # its history is still in the library
     assert "Gate" not in states  # deleted for good: only a nameless tombstone is left
     error(await api.client.post(f"/api/v1/cameras/{kept}/start"), 404, "CAMERA_NOT_FOUND")
+
+
+async def test_cameras_follow_the_user_to_another_library(
+    tmp_path: Path, clock: FrozenClock, new_id: SeededUUIDs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first library's cameras are in the next one, but not those removed; and a removed
+    camera does not come back."""
+
+    def run(library: str, folder: str, catalog: Any = None) -> Any:
+        def settings(*args: Any) -> Any:
+            (tmp_path / library).mkdir(exist_ok=True)
+            return dataclasses.replace(library_settings(*args), library_root=tmp_path / library)
+
+        monkeypatch.setattr(api_fixtures, "library_settings", settings)
+        return processing_app(
+            tmp_path, clock, new_id, monkeypatch, folder=folder, catalog=catalog,
+            perceive=PaintedCameraPerception, open_camera=Cameras().open,
+        )  # fmt: skip
+
+    async def names(api: Api) -> list[str]:
+        return [c["display_name"] for c in (await api.client.get("/api/v1/cameras")).json()]
+
+    async with run("first", "a") as api:
+        await configure(api, "Hall")
+        gone = await configure(api, "Gate", device="USB")
+        deleted = await configure(api, "Yard", device="Outdoor")
+        await api.client.delete(f"/api/v1/cameras/{gone}")
+        await api.client.delete(f"/api/v1/cameras/{deleted}", params={"history": "true"})
+        first = api.catalog
+
+    async with run("second", "b") as api:
+        assert await names(api) == ["Hall"]
+        (camera,) = (await api.client.get("/api/v1/cameras")).json()
+        assert camera["device_path"] == "@Integrated Camera"
+        assert camera["session"]["state"] is None  # nothing starts on its own
+        await configure(api, "Shop", device="Till")
+
+    async with run("first", "c", first) as api:
+        assert await names(api) == ["Hall", "Shop"]
+
+
+async def test_a_camera_list_made_before_this_feature_is_taken_from_the_library(
+    tmp_path: Path, clock: FrozenClock, new_id: SeededUUIDs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with processing_app(
+        tmp_path, clock, new_id, monkeypatch, open_camera=Cameras().open
+    ) as api:
+        await configure(api, "Hall")
+        catalog = api.catalog
+    remembered = RememberedCameras(tmp_path / "local")
+    (tmp_path / "local" / FILE_NAME).unlink()
+    async with processing_app(
+        tmp_path, clock, new_id, monkeypatch, folder="again", catalog=catalog,
+        open_camera=Cameras().open,
+    ):  # fmt: skip
+        assert remembered.read() == [
+            ("Hall", CaptureDevice("Integrated Camera", "@Integrated Camera"))
+        ]
+
+
+async def test_cameras_work_when_the_list_cannot_be_written(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: Any) -> None:
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(RememberedCameras, "_write", refuse)
+    monkeypatch.setattr(RememberedCameras, "read", lambda _self: None)
+    assert api.backend.cameras is not None
+    api.backend.cameras.carry_over()
+    camera = await configure(api)
+    assert (await api.client.delete(f"/api/v1/cameras/{camera}")).status_code == 204
 
 
 async def test_devices_are_listed_from_the_pinned_tool(
