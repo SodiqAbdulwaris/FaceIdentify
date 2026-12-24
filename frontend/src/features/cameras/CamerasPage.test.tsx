@@ -131,7 +131,7 @@ describe('cameras', () => {
       expect(within(card).getByRole('status')).toHaveTextContent('Off')
 
       plugged = false // and unplugged again, while it is off
-      await act(() => vi.advanceTimersByTimeAsync(16_000))
+      await act(() => vi.advanceTimersByTimeAsync(6000))
       await waitFor(() => expect(start).toBeDisabled())
     } finally {
       vi.useRealTimers()

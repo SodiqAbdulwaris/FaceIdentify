@@ -15,10 +15,8 @@ import { ConfirmButton } from './ConfirmButton'
 import { isMissing, isOn, NOT_CONNECTED, sessionLabel } from './session'
 
 const POLL_MS = 1000
-// How often to look which cameras are there: soon for a missing one, so it is ready once it is plugged
-// in, and less often for one that is off (a look takes most of a second of work).
-const MISSING_MS = 5000
-const IDLE_MS = 15_000
+// How often to look which cameras are plugged in, while one is off.
+const LOOK_MS = 5000
 // The pause between two live pictures (each is asked for once the last has come), so the picture moves
 // about as fast as the camera is read (15 a second).
 const PREVIEW_MS = 50
@@ -39,11 +37,7 @@ export function CamerasPage() {
   const devices = useQuery({
     queryKey: keys.cameraDevices,
     queryFn: endpoints.cameraDevices,
-    refetchInterval: (query) => {
-      const off = (cameras.data ?? []).filter((c) => !isOn(c.session))
-      if (off.length === 0) return false
-      return off.some((c) => isMissing(c, query.state.data)) ? MISSING_MS : IDLE_MS
-    },
+    refetchInterval: cameras.data?.some((c) => !isOn(c.session)) ? LOOK_MS : false,
   })
   const [notice, setNotice] = useState<string | null>(null)
 

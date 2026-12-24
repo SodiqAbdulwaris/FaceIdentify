@@ -50,6 +50,8 @@ PREVIEW_EVERY = 3  # frames read for each one sampled: the live picture moves at
 MAX_SIDE = 1920  # the largest side a frame is given at (as for videos)
 LIST_TIMEOUT_SECONDS = 20
 _DEVICE = re.compile(r'"(?P<name>[^"]+)"\s+\((?P<kinds>[^)]*)\)')
+# The dummy input always fails to open, once every device has been listed.
+_LISTED = "error opening input"
 _ALTERNATIVE = re.compile(r'Alternative name\s+"(?P<path>[^"]+)"')
 
 
@@ -112,7 +114,10 @@ def list_devices(
             )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise CameraError(f"the capture devices could not be listed: {error}") from error
-    devices = parse_devices(completed.stderr.decode("utf-8", "replace"))
+    log = completed.stderr.decode("utf-8", "replace")
+    if _LISTED not in log.lower():  # (it broke: an empty list would say that no camera is there)
+        raise CameraError("the capture devices could not be listed: the tool ended early")
+    devices = parse_devices(log)
     if devices:
         record_successful_use(tools)
     return devices
