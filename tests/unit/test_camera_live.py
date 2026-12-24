@@ -16,6 +16,7 @@ from backend.app.cameras.capture import BACKOFF_SECONDS, Gap, LiveCamera
 from backend.infrastructure.media import camera as camera_module
 from backend.infrastructure.media.camera import (
     CameraAccessDeniedError,
+    CameraCannotOpenError,
     CameraError,
     CameraInUseError,
     CameraNotFoundError,
@@ -119,6 +120,18 @@ def test_devices_are_parsed_with_their_paths_and_audio_is_left_out() -> None:
     assert parse_devices("nothing here") == []
 
 
+def test_a_device_that_could_not_be_looked_into_is_still_there_unless_it_is_audio() -> None:
+    log = (
+        '"Cam" (none)\n  Alternative name "@device_pnp_x"\n'
+        '"Mic" (none)\n  Alternative name "@device_cm_{33D9A762-90C8-11D0-BD43-00A0C911CE86}\\w"\n'
+        '"Webcam" (audio, video)\n  Alternative name "@device_pnp_y"\n'
+    )
+    assert parse_devices(log) == [
+        CaptureDevice("Cam", "@device_pnp_x"),
+        CaptureDevice("Webcam", "@device_pnp_y"),
+    ]
+
+
 def test_successful_device_listing_resets_runtime_repair_budget(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -194,6 +207,11 @@ def test_the_capture_command_samples_and_bounds_the_size_inside_the_tool() -> No
     [
         ("Could not find video device with name [X] among source devices", CameraNotFoundError),
         ("Could not enumerate video devices (or none found).", CameraNotFoundError),
+        (
+            "Unable to BindToObject for X\nCould not find video device with name [X]",
+            CameraCannotOpenError,
+        ),
+        ("Could not find output pin from video capture device.", CameraCannotOpenError),
         ("Could not run graph (sometimes caused by a device already in use", CameraInUseError),
         ("Error: Access is denied.", CameraAccessDeniedError),
         ("returned 0x80070005", CameraAccessDeniedError),

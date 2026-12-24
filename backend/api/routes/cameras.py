@@ -371,6 +371,7 @@ def delete_history(
 
 _CAMERA_ERRORS = {
     "CAMERA_IN_USE": (409, "Another program is using the camera."),
+    "CAMERA_CANNOT_OPEN": (503, "Windows lists the camera, but it could not be opened."),
     "CAMERA_ACCESS_DENIED": (403, "Windows does not let desktop apps use the camera."),
     "CAMERA_DISCONNECTED": (503, "The camera gave no picture."),
 }
