@@ -43,7 +43,7 @@ from backend.app.cameras.session import (
     start_camera_session,
 )
 from backend.app.sources.models import Source, SourceKind, SourceState
-from backend.infrastructure.db.unit_of_work import UnitOfWork
+from backend.infrastructure.db.unit_of_work import DatabaseBusyError, UnitOfWork
 from backend.infrastructure.media.camera import (
     CameraError,
     CameraStreamError,
@@ -155,7 +155,7 @@ class CameraService:
         try:
             for display_name, device in self._remembered.merge(self._uow.read(configured)):
                 self._configure(display_name, device)
-        except (OSError, SQLAlchemyError):
+        except (OSError, SQLAlchemyError, DatabaseBusyError):
             logger.exception("the cameras of this computer could not be carried over")
 
     def configure(self, display_name: str, device: CaptureDevice) -> uuid.UUID:
