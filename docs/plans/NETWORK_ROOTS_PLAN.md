@@ -45,3 +45,7 @@ open.
 An unwired test-only experiment explores a generated-data child and controller; see the
 [experiment](../implementations/2026-12-20-synthetic-network-read-experiment.md). Its choices are
 not production contracts and step C remains unbuilt.
+
+The [proposed production boundary contract and synthetic acceptance plan](BOUNDED_NETWORK_READ_CONTRACT.md)
+details the outstanding authorization, ownership, deadline and failure requirements. It does not
+approve a policy change, enable network reads, or establish real SMB behavior.
