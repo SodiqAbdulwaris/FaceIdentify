@@ -52,6 +52,8 @@ LIST_TIMEOUT_SECONDS = 20
 _DEVICE = re.compile(r'"(?P<name>[^"]+)"\s+\((?P<kinds>[^)]*)\)')
 # The dummy input always fails to open, once every device has been listed.
 _LISTED = "error opening input"
+# DirectShow itself did not start, so nothing was listed. (Not the "none found" message.)
+_NOT_LISTED = ("could not create capture graph", "could not enumerate system devices")
 _ALTERNATIVE = re.compile(r'Alternative name\s+"(?P<path>[^"]+)"')
 
 
@@ -115,8 +117,9 @@ def list_devices(
     except (OSError, subprocess.TimeoutExpired) as error:
         raise CameraError(f"the capture devices could not be listed: {error}") from error
     log = completed.stderr.decode("utf-8", "replace")
-    if _LISTED not in log.lower():  # (it broke: an empty list would say that no camera is there)
-        raise CameraError("the capture devices could not be listed: the tool ended early")
+    text = log.lower()  # (when it broke, an empty list would say that no camera is there)
+    if _LISTED not in text or any(message in text for message in _NOT_LISTED):
+        raise CameraError("the capture devices could not be listed: the tool did not finish")
     devices = parse_devices(log)
     if devices:
         record_successful_use(tools)
