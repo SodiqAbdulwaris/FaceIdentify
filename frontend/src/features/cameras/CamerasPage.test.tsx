@@ -155,6 +155,32 @@ describe('cameras', () => {
     }
   })
 
+  it('offers a second camera plugged in while the first is on', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      let listed = devices
+      renderApp('/cameras', [
+        { path: CAMERAS, respond: [camera({ session: { ...camera().session, state: 'RUNNING' } })] },
+        { path: `${CAMERAS}/devices`, respond: () => listed },
+      ])
+      await screen.findByRole('option', { name: 'Integrated Camera' })
+      listed = [...devices, { name: 'USB Camera', path: '@device_pnp_2' }]
+      await act(() => vi.advanceTimersByTimeAsync(6000))
+      expect(await screen.findByRole('option', { name: 'USB Camera' })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('finds a camera saved by name only when the computer now gives its path', async () => {
+    renderApp('/cameras', [
+      { path: CAMERAS, respond: [camera({ device_name: 'Integrated Camera', device_path: null })] },
+      { path: `${CAMERAS}/devices`, respond: devices },
+    ])
+    await screen.findByRole('option', { name: 'Integrated Camera' })
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled()
+  })
+
   it('does not call a camera missing while the list of cameras is unknown', async () => {
     renderApp('/cameras', [
       { path: CAMERAS, respond: [camera()] },
