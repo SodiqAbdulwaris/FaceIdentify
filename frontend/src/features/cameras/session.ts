@@ -10,11 +10,14 @@ export const isOn = (session: CameraSession) => session.state !== null && ON.inc
 export const NOT_CONNECTED =
   'Not connected. Plug it in and it will be ready in a few seconds. If you moved it to another USB port, you may need to add it again below.'
 
-/** The computer does not offer this camera now. Unknown (no list yet) is not missing. */
+/** The computer does not offer this camera now. Unknown (no list yet) is not missing. A camera
+ * saved without a path is opened by its name, so it is looked for by name. */
 export const isMissing = (camera: CameraSummary, devices: CaptureDevice[] | undefined) =>
   devices !== undefined &&
   !isOn(camera.session) &&
-  !devices.some((d) => (d.path ?? d.name) === (camera.device_path ?? camera.device_name))
+  !devices.some((d) =>
+    camera.device_path === null ? d.name === camera.device_name : d.path === camera.device_path,
+  )
 
 /** Why a session ended, in words a person can act on. */
 export function failureMessage(code: string | null): string {
