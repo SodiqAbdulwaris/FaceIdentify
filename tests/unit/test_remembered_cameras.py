@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -33,6 +34,19 @@ def test_a_library_s_own_cameras_are_remembered_but_not_one_the_user_removed(
     assert cameras.merge([("Door", DOOR)]) == [("Yard", YARD)]  # still in the first library
     assert cameras.merge([]) == [("Yard", YARD)]
     cameras.add("Door", DOOR)  # added again on purpose
+    assert cameras.merge([("Yard", YARD)]) == [("Door", DOOR)]
+
+
+def test_known_cameras_are_given_even_when_the_list_cannot_be_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cameras = RememberedCameras(tmp_path)
+    cameras.add("Door", DOOR)
+
+    def locked(*_: Any) -> None:
+        raise PermissionError("locked")
+
+    monkeypatch.setattr("backend.app.cameras.remembered.os.replace", locked)
     assert cameras.merge([("Yard", YARD)]) == [("Door", DOOR)]
 
 

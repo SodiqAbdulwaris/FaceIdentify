@@ -8,11 +8,14 @@ open library fills again.
 """
 
 import json
+import logging
 import os
 import threading
 from pathlib import Path
 
 from backend.infrastructure.media.camera import CaptureDevice
+
+logger = logging.getLogger(__name__)
 
 FILE_NAME = "cameras.json"
 
@@ -39,7 +42,10 @@ class RememberedCameras:
             missing = [camera for camera in cameras if device_key(camera[1]) not in held]
             new = {device_key(c[1]): c for c in here if device_key(c[1]) not in known}
             if new:
-                self._write([*cameras, *new.values()], removed)
+                try:
+                    self._write([*cameras, *new.values()], removed)
+                except OSError:  # (what was read still counts; the next start tries again)
+                    logger.exception("this library's cameras could not be remembered")
             return missing
 
     def add(self, display_name: str, device: CaptureDevice) -> None:
