@@ -71,6 +71,15 @@ pub fn library_in(folder: &Path) -> PathBuf {
     folder.join("FaceIdentify")
 }
 
+/// Make the library folder and check that files can be put in it, so that a folder that cannot be
+/// used is refused when it is chosen and not at the next start.
+pub fn prepare_library(root: &Path) -> io::Result<()> {
+    fs::create_dir_all(root)?;
+    let probe = root.join(".faceidentify-write-test");
+    fs::write(&probe, "")?;
+    fs::remove_file(&probe)
+}
+
 /// The default library this application opened last (the user had chosen none).
 pub fn load_last_default(config_dir: &Path) -> Option<PathBuf> {
     load_root(config_dir, LAST_DEFAULT_FILE)
@@ -167,7 +176,7 @@ pub fn onedrive_roots() -> Vec<PathBuf> {
 
 /// Whether OneDrive uploads what is put at `path`: it is under one of OneDrive's folders, or under
 /// one with the name OneDrive gives them (the variables can be missing, and a warning too many is
-/// better than one too few).
+/// better than one too few). A link is followed: what counts is where the files really go.
 pub fn in_onedrive(path: &Path, onedrive_roots: &[PathBuf]) -> bool {
     let names = |path: &Path| -> Vec<String> {
         let text = path.to_string_lossy().to_lowercase();
@@ -177,12 +186,19 @@ pub fn in_onedrive(path: &Path, onedrive_roots: &[PathBuf]) -> bool {
             .map(|part| part.as_os_str().to_string_lossy().into_owned())
             .collect()
     };
-    let path = names(path);
-    path.iter()
-        .any(|name| name == "onedrive" || name.starts_with("onedrive - "))
-        || onedrive_roots
-            .iter()
-            .any(|root| root.is_absolute() && path.starts_with(&names(root)))
+    // (a folder that is not there yet: the nearest one above it that is)
+    let real = path.ancestors().find_map(|at| fs::canonicalize(at).ok());
+    [Some(path.to_path_buf()), real]
+        .into_iter()
+        .flatten()
+        .any(|path| {
+            let path = names(&path);
+            path.iter()
+                .any(|name| name == "onedrive" || name.starts_with("onedrive - "))
+                || onedrive_roots
+                    .iter()
+                    .any(|root| root.is_absolute() && path.starts_with(&names(root)))
+        })
 }
 
 /// The library folder when the user has chosen none. The default library opened `last` is used while
@@ -563,6 +579,38 @@ mod tests {
             default_library_root(None, Some(documents), None, legacy.clone(), &[]),
             legacy
         );
+    }
+
+    #[test]
+    fn a_library_folder_is_made_and_must_take_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("a").join("FaceIdentify");
+        prepare_library(&root).unwrap();
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0, "nothing is left");
+
+        // a file cannot be written there (as in a folder the user may only read)
+        fs::create_dir(root.join(".faceidentify-write-test")).unwrap();
+        assert!(prepare_library(&root).is_err());
+        let file = dir.path().join("file");
+        fs::write(&file, "").unwrap();
+        assert!(prepare_library(&file).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_link_into_onedrive_is_in_onedrive() {
+        let dir = tempfile::tempdir().unwrap();
+        let (cloud, link) = (dir.path().join("OneDrive"), dir.path().join("link"));
+        fs::create_dir(&cloud).unwrap();
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([&link, &cloud])
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        assert!(in_onedrive(&link, &[]));
+        assert!(in_onedrive(&link.join("FaceIdentify"), &[]), "not made yet");
+        assert!(!in_onedrive(&dir.path().join("other"), &[]));
     }
 
     #[test]

@@ -187,6 +187,7 @@ describe('cameras', () => {
       { path: `${CAMERAS}/devices`, respond: failure(503, 'CAMERA_DISCONNECTED', 'No list.') },
     ])
     await screen.findByText(/could not be listed/)
+    expect(screen.queryByRole('option', { name: 'No camera found' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled()
   })
 

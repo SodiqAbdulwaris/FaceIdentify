@@ -274,7 +274,9 @@ function AddCamera({ onNotice }: { onNotice: (message: string | null) => void })
               ? 'Looking for cameras…'
               : list.length
                 ? 'Choose a camera'
-                : 'No camera found'}
+                : devices.isError
+                  ? 'Cameras not listed'
+                  : 'No camera found'}
           </option>
           {list.map((d) => (
             <option key={d.path ?? d.name} value={d.path ?? d.name}>

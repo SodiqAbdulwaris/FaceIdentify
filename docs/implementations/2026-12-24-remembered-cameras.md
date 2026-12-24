@@ -6,7 +6,8 @@
 
 - **Library folder:** choosing a folder puts the library in a `FaceIdentify` folder inside it, not
   loose among the user's files (`config::library_in`). A folder that already holds a library is opened
-  as it is, and so is an empty folder already named `FaceIdentify`. Nothing is moved.
+  as it is, and so is an empty folder already named `FaceIdentify`. Nothing is moved. A folder that
+  takes no files is refused when it is chosen, and the OneDrive warning follows links.
 - **Cameras in every library:** a camera belongs to one library, so another library folder started with
   none. Their names and devices are now also in `cameras.json` in the local state root, and a library
   that is opened gets those it lacks (`CameraService.carry_over`). The open
