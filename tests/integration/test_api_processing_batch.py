@@ -164,6 +164,11 @@ async def test_stop_never_asks_a_run_that_has_just_started_to_stop(
     states = {run["id"]: run["state"] for run in (await api.client.get(RUNS)).json()["items"]}
     assert states[first["id"]] == "RUNNING"  # left to end by itself
     assert states[second["id"]] == "CANCELLED"
+    assert api.backend.library is not None
+    use_case = CancelProcessingUseCase(
+        api.backend.library.unit_of_work, clock=api.backend.settings.clock
+    )
+    assert use_case.cancel_queued([uuid.UUID(first["id"])]) == []  # asked directly: still refused
 
 
 async def test_process_all_goes_on_past_a_picture_deleted_meanwhile(
