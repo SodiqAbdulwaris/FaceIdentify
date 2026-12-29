@@ -14,6 +14,9 @@ import { cardKey, type Card } from './types'
 const GROUPS_AT_A_TIME = 20
 const TILE = 96
 
+/** One per card on screen (the same server group can be on two pages). */
+const headingId = (card: Card) => `group-${cardKey(card)}`
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /** The same set, with `id` added or removed. */
@@ -62,7 +65,8 @@ export function FacesToNamePage() {
     .flatMap((group) => {
       const fresh = group.faces.filter((face) => !seen.has(face.representation_id))
       fresh.forEach((face) => seen.add(face.representation_id))
-      const origin = fresh.map((face) => face.representation_id).join('+')
+      // (the faces the server put in the group, so that hiding a repeat does not make a new card)
+      const origin = group.faces.map((face) => face.representation_id).join('+')
       const inside = fresh.filter((face) => !apart.has(face.representation_id))
       return [
         ...(inside.length > 0
@@ -144,7 +148,7 @@ export function FacesToNamePage() {
               onUnseen={(id) => setUnticked((now) => new Set(now).add(id))}
               onTakeOut={(id) => {
                 setApart(new Set(apart).add(id))
-                setFocus(`group-${card.id}`) // the button goes away: keep the keyboard in the card
+                setFocus(headingId(card)) // the button goes away: keep the keyboard in the card
               }}
               selected={ticked(card).map((f) => f.representation_id)}
             />
@@ -191,15 +195,11 @@ function GroupCard({
 }) {
   const alone = card.faces.length === 1
   const title = alone ? 'A face on its own' : `${card.faces.length} faces that look alike`
-  const headingId = `group-${card.id}`
+  const id = headingId(card)
   return (
-    <div
-      role="group"
-      aria-labelledby={headingId}
-      className="flex flex-col gap-3 rounded-md border p-3"
-    >
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-3 rounded-md border p-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 id={headingId} tabIndex={-1} className="font-medium outline-none">
+        <h2 id={id} tabIndex={-1} className="font-medium outline-none">
           {title}
         </h2>
         {card.suggested ? (
@@ -306,6 +306,7 @@ function Crop({ face, onUnseen }: { face: FaceToName; onUnseen: () => void }) {
       box={face.bounding_box}
       size={TILE}
       label="A face to name"
+      onFail={onUnseen}
     />
   )
 }
