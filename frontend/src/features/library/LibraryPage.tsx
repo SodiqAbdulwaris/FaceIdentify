@@ -5,7 +5,7 @@ import { keys } from '@/api/keys'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { chooseImages } from '@/native/backend'
-import { useUi } from '@/state/ui'
+import { useUi, whileWorking } from '@/state/ui'
 import { FfmpegRetry } from '../FfmpegRetry'
 import { OneDriveWarning } from '../OneDriveWarning'
 import { SourceCard } from './SourceCard'
@@ -63,24 +63,32 @@ export function LibraryPage() {
 
   const batch = useQuery({
     queryKey: keys.batch,
-    queryFn: () => endpoints.batchCounts(useUi.getState().idleSince),
+    queryFn: async () => {
+      const before = useUi.getState()
+      const counts = await endpoints.batchCounts(before.idleSince)
+      const after = useUi.getState()
+      // The queue is empty, and no import or Process all was under way at any moment of the
+      // reading: a batch that starts now is counted from this moment.
+      if (
+        counts.active === 0 &&
+        before.working === 0 &&
+        after.working === 0 &&
+        before.workSeq === after.workSeq
+      ) {
+        useUi.setState({ idleSince: counts.as_of })
+      }
+      return counts
+    },
     enabled: !bin,
   })
   const counts = batch.data
-  // The queue is empty (and no import is between two files): a batch that starts now is counted
-  // from this moment.
-  useEffect(() => {
-    if (counts && counts.active === 0 && useUi.getState().importRun === null) {
-      useUi.setState({ idleSince: counts.as_of })
-    }
-  }, [counts])
   const leftovers = counts ? counts.failed + counts.waiting : 0
   const importing = importImages.isPending || importRun !== null
-  const summary = !bin && counts ? batchSummary(counts, importRun !== null) : null
+  const summary = !bin && counts ? batchSummary(counts) : null
   const refreshBatch = () => queryClient.invalidateQueries({ queryKey: keys.sources })
 
   const startAll = useMutation({
-    mutationFn: () => endpoints.startBatch(),
+    mutationFn: () => whileWorking(() => endpoints.startBatch()),
     onSuccess: () => setNotice(null),
     onError: (error) => setNotice(errorMessage(error)),
     onSettled: refreshBatch,

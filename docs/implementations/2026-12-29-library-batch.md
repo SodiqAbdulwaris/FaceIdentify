@@ -30,7 +30,16 @@
   twice. Stop only cancels a run that is still queued (`queued_only`), so a run claimed a moment
   earlier is never asked to stop.
 
-**Limits:** a batch that began while no Library screen saw the queue empty (a restart) has no total. A picture requested just as Stop is pressed is queued after it; Stop runs again when the
+- **Not mistaken for idle:** an import and Process all queue one picture at a time, so the queue can
+  look empty between two of them. A reading taken while either is under way (or across the start of
+  one) never moves `idleSince`. The reading that ends a batch still shows "80 of 80 done"; the next
+  reading starts afresh and shows only the failures.
+
+**Limits:** a batch that began while no Library screen saw the queue empty (a restart, or work
+started from another screen after a batch ended while the Library was closed) has no total or a
+total that includes the earlier batch. An import begun before the Library's first reading arrives
+shows "N left". A run asked for by another client in the few milliseconds between its timestamp and
+its commit can be missing from the batch total. A picture requested just as Stop is pressed is queued after it; Stop runs again when the
 import ends to catch it, and the scheduler may already have started that one. A picture whose file
 was deleted outside the app counts until the app next checks it (it is checked when processed, as
 elsewhere). A reprocess that fails is queued again by every Process all.
