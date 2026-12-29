@@ -70,6 +70,17 @@ above 10 s). 4,000 faces that are all near copies of one another, each from its 
 pictures (100 per picture, which one person's faces never do), took 29 s because every pair is
 tried; real libraries, where a person has one face per picture, sit far below it.
 
+## Known limits
+
+- Each page request groups all the faces again (about 0.3 s for 2,000). The screen reads every page
+  at one moment and hides a face it has already shown, but a library that changes between two page
+  reads can skip a group until "Reload the faces".
+- A card is new when the server's group changes on a reload: its pick and any typed name are
+  dropped, so a name is never given to faces that were swapped under it.
+- A face whose picture cannot be loaded starts unticked.
+- When a database write fails, the diagnostic log (not the reply) can hold the bound values,
+  including a typed name. That is how every write already logs; it was not changed here.
+
 ## Checks
 
 Backend: `tests/unit/test_lookalike_groups.py`, `tests/integration/test_api_faces_to_name.py`,

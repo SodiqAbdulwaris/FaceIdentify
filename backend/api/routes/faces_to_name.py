@@ -21,7 +21,6 @@ from backend.api.errors import ApiError
 from backend.api.routes.corrections import Likely, likely_people
 from backend.api.routes.memory import BoundingBox, PersonReference, identity_not_found
 from backend.api.routes.people import Name
-from backend.api.routes.sources import GONE
 from backend.api.startup import Backend
 from backend.app.identities.corrections import resolve_representation
 from backend.app.identities.models import Identity, IdentityState
@@ -203,7 +202,8 @@ def name_faces(
                 .join(Source, Source.id == Observation.source_id)
                 .where(
                     Representation.id.in_(body.representation_ids),
-                    Source.state.not_in(GONE),
+                    Source.state == SourceState.ACTIVE,  # (what the screen lists)
+                    Source.kind == SourceKind.IMAGE,
                 )
             )
         )

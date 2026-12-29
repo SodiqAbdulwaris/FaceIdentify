@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { failure, page, renderApp, type Handler } from '@/test/harness'
 import { identity } from '@/test/fixtures'
 
@@ -344,6 +344,69 @@ describe('faces to name', () => {
 
     expect(await screen.findByText(/At most 500 faces can be named at a time/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'A new person…' })).toBeNull()
+  })
+
+  it('starts afresh when a reload puts other faces in a group', async () => {
+    const user = userEvent.setup()
+    let members = [face(1), face(2)]
+    open([], [{ path: FACES, respond: () => listing([group('g1', members)]) }])
+    await user.click(await screen.findByRole('button', { name: 'A new person…' }))
+    await user.type(screen.getByLabelText('Name of the new person'), 'Cara')
+
+    members = [face(1), face(3)] // the same group, one face swapped
+    await user.click(screen.getByRole('button', { name: 'Reload the faces' }))
+
+    await screen.findByRole('group', { name: '2 faces that look alike' })
+    await vi.waitFor(() => expect(screen.queryByLabelText('Name of the new person')).toBeNull())
+    expect(screen.getByRole('button', { name: 'A new person…' })).toBeInTheDocument()
+  })
+
+  it('shows a face once when pages overlap', async () => {
+    const user = userEvent.setup()
+    open(
+      [],
+      [
+        {
+          path: FACES,
+          respond: (call) =>
+            call.query.get('offset') === '0'
+              ? listing([alikeTwo], { total_groups: 21 })
+              : listing([group('g3', [face(4), face(6)])], { total_groups: 21 }),
+        },
+      ],
+    )
+
+    await screen.findByRole('group', { name: '2 faces that look alike' })
+    await user.click(screen.getByRole('button', { name: 'Show more groups' }))
+
+    expect(await screen.findByRole('group', { name: 'A face on its own' })).toBeInTheDocument()
+    expect(screen.getAllByRole('checkbox', { name: /^Face \d$/ })).toHaveLength(3) // r4 once
+  })
+
+  it('does not name a face whose picture could not be shown unless it is ticked', async () => {
+    open(
+      [group('g1', [face(1), face(2)])],
+      [{ path: '/api/v1/sources/s2/media', respond: () => failure(404, 'NOT_FOUND', 'Gone.') }],
+    )
+
+    const lookalikes = await screen.findByRole('group', { name: '2 faces that look alike' })
+
+    expect(await within(lookalikes).findByText(/picture could not be loaded/)).toBeInTheDocument()
+    expect(within(lookalikes).getByRole('checkbox', { name: 'Face 1' })).toBeChecked()
+    expect(within(lookalikes).getByRole('checkbox', { name: 'Face 2' })).not.toBeChecked()
+  })
+
+  it('keeps the keyboard in the group when a face is taken out', async () => {
+    const user = userEvent.setup()
+    open([alikeThree])
+    const lookalikes = await screen.findByRole('group', { name: '3 faces that look alike' })
+    within(lookalikes).getAllByRole('button', { name: 'Not this person' })[0].focus()
+
+    await user.keyboard('{Enter}')
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { name: '2 faces that look alike' }),
+    )
   })
 
   it('works by keyboard alone', async () => {
