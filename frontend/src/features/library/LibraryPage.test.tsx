@@ -24,7 +24,9 @@ describe('the library', () => {
     libraryInOneDrive.mockResolvedValue(true)
     renderApp('/library', [{ path: SOURCES, respond: page([]) }])
 
-    const warning = await screen.findByRole('status', { name: 'Library in OneDrive' })
+    const warning = await screen.findByRole('status', {
+      name: 'Library in OneDrive',
+    })
     expect(within(warning).getByRole('link', { name: /Setup/ })).toHaveAttribute('href', '/setup')
   })
 
@@ -37,11 +39,17 @@ describe('the library', () => {
         path: `${SOURCES}/import`,
         respond: () => failure(503, 'MEDIA_TOOLS_UNAVAILABLE', 'Video support is unavailable.'),
       },
-      { method: 'POST', path: '/api/v1/runtime/ffmpeg/retry', respond: { available: true } },
+      {
+        method: 'POST',
+        path: '/api/v1/runtime/ffmpeg/retry',
+        respond: { available: true },
+      },
     ])
     await userEvent.click(await screen.findByRole('button', { name: 'Import images' }))
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Retry video and camera support' }),
+      await screen.findByRole('button', {
+        name: 'Retry video and camera support',
+      }),
     )
     expect(
       await screen.findByText('Video and camera support is ready. Try importing again.'),
@@ -251,7 +259,12 @@ describe('the library', () => {
     const { calls } = renderApp('/library', [
       { path: SOURCES, respond: page([source()]) },
       media,
-      { method: 'POST', path: '/api/v1/sources/s1/process', status: 202, respond: run() },
+      {
+        method: 'POST',
+        path: '/api/v1/sources/s1/process',
+        status: 202,
+        respond: run(),
+      },
     ])
 
     await user.click(await screen.findByRole('button', { name: 'Process beach.png' }))
@@ -342,6 +355,12 @@ describe('importing', () => {
           return new Reply(201, source({ display_name: 'a.png' }))
         },
       },
+      {
+        method: 'POST',
+        path: '/api/v1/sources/s1/process',
+        status: 202,
+        respond: run(),
+      },
     ])
 
     await user.click(await screen.findByRole('button', { name: 'Import images' }))
@@ -368,6 +387,12 @@ describe('importing', () => {
         path: `${SOURCES}/import`,
         status: 201,
         respond: source(),
+      },
+      {
+        method: 'POST',
+        path: '/api/v1/sources/s1/process',
+        status: 202,
+        respond: run(),
       },
     ])
 
@@ -412,7 +437,9 @@ describe('importing', () => {
     ])
 
     queryClient.setQueryData(['source', 's1'], { state: 'ACTIVE' }) // as if its page was visited
-    await screen.findByRole('button', { name: 'Move beach.png to the recycle bin' })
+    await screen.findByRole('button', {
+      name: 'Move beach.png to the recycle bin',
+    })
     expect(screen.queryByRole('button', { name: /permanently/ })).toBeNull() // only from the bin
     await user.click(screen.getByRole('button', { name: 'Move beach.png to the recycle bin' }))
 
@@ -507,7 +534,11 @@ describe('importing', () => {
       inTheBin({ status: 204 })
       await user.click(await screen.findByRole('button', { name: 'Recycle bin' }))
 
-      await user.click(await screen.findByRole('button', { name: 'Delete beach.png permanently' }))
+      await user.click(
+        await screen.findByRole('button', {
+          name: 'Delete beach.png permanently',
+        }),
+      )
 
       expect(screen.getByRole('button', { name: 'Keep it' })).toHaveFocus()
       expect(screen.getByRole('alertdialog')).toHaveAccessibleDescription(/cannot be brought back/)
@@ -522,9 +553,15 @@ describe('importing', () => {
       await user.click(await screen.findByRole('button', { name: 'Recycle bin' }))
       queryClient.setQueryData(['source', 's1', 'media'], new Blob(['pixels']))
       queryClient.setQueryData(['runs'], [])
-      queryClient.setQueryData(['search', 'beach', 'include'], { query: 'beach' })
+      queryClient.setQueryData(['search', 'beach', 'include'], {
+        query: 'beach',
+      })
 
-      await user.click(await screen.findByRole('button', { name: 'Delete beach.png permanently' }))
+      await user.click(
+        await screen.findByRole('button', {
+          name: 'Delete beach.png permanently',
+        }),
+      )
       await user.click(screen.getByRole('button', { name: 'Yes, delete it' }))
 
       expect(await screen.findByText('The recycle bin is empty')).toBeInTheDocument()
@@ -572,7 +609,11 @@ describe('importing', () => {
       inTheBin({ status: 202 })
       await user.click(await screen.findByRole('button', { name: 'Recycle bin' }))
 
-      await user.click(await screen.findByRole('button', { name: 'Delete beach.png permanently' }))
+      await user.click(
+        await screen.findByRole('button', {
+          name: 'Delete beach.png permanently',
+        }),
+      )
       await user.click(screen.getByRole('button', { name: 'Yes, delete it' }))
 
       expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
@@ -599,7 +640,11 @@ describe('importing', () => {
       ])
       await user.click(await screen.findByRole('button', { name: 'Recycle bin' }))
 
-      await user.click(await screen.findByRole('button', { name: 'Delete beach.png permanently' }))
+      await user.click(
+        await screen.findByRole('button', {
+          name: 'Delete beach.png permanently',
+        }),
+      )
       await user.click(screen.getByRole('button', { name: 'Yes, delete it' }))
 
       expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
@@ -614,7 +659,10 @@ describe('importing', () => {
   it('says why an image could not be recycled, and leaves it where it is', async () => {
     const user = userEvent.setup()
     renderApp('/library', [
-      { path: SOURCES, respond: page([source({ id: 's1', display_name: 'beach.png' })]) },
+      {
+        path: SOURCES,
+        respond: page([source({ id: 's1', display_name: 'beach.png' })]),
+      },
       {
         method: 'DELETE',
         path: `${SOURCES}/s1`,
@@ -624,12 +672,279 @@ describe('importing', () => {
     ])
 
     await user.click(
-      await screen.findByRole('button', { name: 'Move beach.png to the recycle bin' }),
+      await screen.findByRole('button', {
+        name: 'Move beach.png to the recycle bin',
+      }),
     )
 
     expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
       'being processed',
     )
     expect(screen.getByRole('img', { name: 'beach.png' })).toBeInTheDocument()
+  })
+})
+
+describe('a batch of pictures', () => {
+  const BATCH = '/api/v1/processing/batch'
+  const counts = (over: Record<string, number> = {}) => ({
+    pictures: 80,
+    done: 12,
+    active: 60,
+    failed: 2,
+    waiting: 6,
+    ...over,
+  })
+
+  /** An import the test lets through one file at a time. */
+  function heldImports(kinds: string[]) {
+    const waiting: Array<() => void> = []
+    const added: ReturnType<typeof source>[] = []
+    let asked = 0
+    const handlers = [
+      { path: SOURCES, respond: () => page([...added].reverse()) },
+      media,
+      {
+        method: 'POST',
+        path: `${SOURCES}/import`,
+        respond: (call: { body: unknown }) =>
+          new Promise<Reply>((resolve) => {
+            const name = (call.body as { path: string }).path.split('\\').pop()!
+            asked += 1
+            const item = source({
+              id: `s${asked}`,
+              display_name: name,
+              type: kinds[asked - 1] ?? 'IMAGE',
+            })
+            waiting.push(() => {
+              added.push(item)
+              resolve(new Reply(201, item))
+            })
+          }),
+      },
+      {
+        method: 'POST',
+        path: /\/api\/v1\/sources\/[^/]+\/process$/,
+        status: 202,
+        respond: run(),
+      },
+    ]
+    const letThrough = async (n: number) => {
+      await waitFor(() => expect(waiting.length).toBeGreaterThanOrEqual(n))
+      waiting[n - 1]()
+    }
+    return { handlers, letThrough }
+  }
+
+  const processed = (calls: { method: string; path: string }[]) =>
+    calls.filter((c) => c.method === 'POST' && c.path.endsWith('/process')).map((c) => c.path)
+
+  it('shows how far the whole library has got, failures apart, however many pages it has', async () => {
+    renderApp('/library', [
+      { path: SOURCES, respond: page([source()], 'more') }, // the list has another page
+      media,
+      { path: BATCH, respond: counts() },
+    ])
+
+    expect(await screen.findByLabelText('Batch progress')).toHaveTextContent(
+      '12 of 80 pictures done · 2 failed · 6 not started',
+    )
+  })
+
+  it('is still right after leaving the screen and coming back', async () => {
+    const user = userEvent.setup()
+    renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      { path: BATCH, respond: counts() },
+      { path: '/api/v1/identities', respond: page([]) },
+      { path: '/api/v1/people', respond: page([]) },
+    ])
+    await screen.findByLabelText('Batch progress')
+
+    await user.click(screen.getByRole('link', { name: 'People' }))
+    await screen.findByRole('heading', { name: 'People' })
+    await user.click(screen.getByRole('link', { name: 'Library' }))
+
+    expect(await screen.findByLabelText('Batch progress')).toHaveTextContent('12 of 80 pictures')
+  })
+
+  it('starts each picture as it arrives, and never a video', async () => {
+    const user = userEvent.setup()
+    chooseImages.mockResolvedValue(['C:\\a.png', 'C:\\clip.mp4', 'C:\\b.png'])
+    const held = heldImports(['IMAGE', 'VIDEO', 'IMAGE'])
+    const { calls } = renderApp('/library', held.handlers)
+
+    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await held.letThrough(1)
+
+    // processing begins before the import has ended
+    await waitFor(() => expect(processed(calls)).toEqual([`${SOURCES}/s1/process`]))
+    expect(screen.getByRole('button', { name: 'Importing 1 of 3…' })).toBeDisabled()
+    await held.letThrough(2)
+    await held.letThrough(3)
+
+    await screen.findByRole('status', { name: 'Library notice' })
+    expect(processed(calls)).toEqual([`${SOURCES}/s1/process`, `${SOURCES}/s3/process`])
+  })
+
+  it('shows each card as its file arrives, not after the last one', async () => {
+    const user = userEvent.setup()
+    chooseImages.mockResolvedValue(['C:\\a.png', 'C:\\b.png'])
+    const held = heldImports([])
+    renderApp('/library', held.handlers)
+
+    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await held.letThrough(1)
+
+    expect(await screen.findByText('a.png')).toBeInTheDocument() // the second is still on its way
+    expect(screen.queryByText('b.png')).toBeNull()
+    await held.letThrough(2)
+    expect(await screen.findByText('b.png')).toBeInTheDocument()
+  })
+
+  it('keeps importing, and still says how far, after the screen was left and came back', async () => {
+    const user = userEvent.setup()
+    chooseImages.mockResolvedValue(['C:\\a.png', 'C:\\b.png'])
+    const held = heldImports([])
+    const { calls } = renderApp('/library', [
+      ...held.handlers,
+      { path: '/api/v1/identities', respond: page([]) },
+      { path: '/api/v1/people', respond: page([]) },
+    ])
+    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await held.letThrough(1)
+    await screen.findByText('a.png')
+
+    await user.click(screen.getByRole('link', { name: 'People' }))
+    await screen.findByRole('heading', { name: 'People' })
+    await user.click(screen.getByRole('link', { name: 'Library' }))
+
+    expect(await screen.findByRole('button', { name: 'Importing 1 of 2…' })).toBeDisabled()
+    await held.letThrough(2)
+    await waitFor(() => expect(processed(calls)).toHaveLength(2))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import images' })).toBeEnabled())
+  })
+
+  it('stops: cancels what is queued and imports no further file', async () => {
+    const user = userEvent.setup()
+    chooseImages.mockResolvedValue(['C:\\a.png', 'C:\\b.png', 'C:\\c.png'])
+    const held = heldImports([])
+    const { calls } = renderApp('/library', [
+      ...held.handlers,
+      { path: BATCH, respond: counts({ active: 1 }) },
+      {
+        method: 'POST',
+        path: `${BATCH}/stop`,
+        status: 202,
+        respond: counts({ active: 0 }),
+      },
+    ])
+    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await held.letThrough(1)
+    await screen.findByText('a.png')
+
+    await user.click(await screen.findByRole('button', { name: 'Stop' }))
+    await held.letThrough(2) // the file in hand still arrives, safely
+
+    expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
+      /Imported 2 images\. Stopped: 1 file was not imported\./,
+    )
+    expect(calls.filter((c) => c.path === `${SOURCES}/import`)).toHaveLength(2)
+    expect(calls.filter((c) => c.path === `${BATCH}/stop`).length).toBeGreaterThanOrEqual(1)
+    expect(processed(calls)).toEqual([`${SOURCES}/s1/process`]) // none after the click
+  })
+
+  it('stops queued pictures when nothing is being imported', async () => {
+    const user = userEvent.setup()
+    const { calls } = renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      { path: BATCH, respond: counts({ active: 3 }) },
+      {
+        method: 'POST',
+        path: `${BATCH}/stop`,
+        status: 202,
+        respond: counts({ active: 0 }),
+      },
+    ])
+
+    await user.click(await screen.findByRole('button', { name: 'Stop' }))
+
+    expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
+      'Stopped. Pictures already finished are kept.',
+    )
+    expect(calls.filter((c) => c.path === `${BATCH}/stop`)).toHaveLength(1)
+  })
+
+  it('offers Process all for the leftovers and queues them with one request', async () => {
+    const user = userEvent.setup()
+    let started = false
+    const { calls } = renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      {
+        path: BATCH,
+        respond: () => (started ? counts({ failed: 0, waiting: 0 }) : counts()),
+      },
+      {
+        method: 'POST',
+        path: `${BATCH}/start`,
+        status: 202,
+        respond: () => {
+          started = true
+          return counts({ failed: 0, waiting: 0 })
+        },
+      },
+    ])
+
+    await user.click(await screen.findByRole('button', { name: 'Process all (8)' })) // 2 + 6
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Process all/ })).toBeNull())
+    expect(calls.filter((c) => c.path === `${BATCH}/start`)).toHaveLength(1)
+  })
+
+  it('offers no Process all when nothing is left over, and no Stop when nothing is queued', async () => {
+    renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      {
+        path: BATCH,
+        respond: counts({ done: 80, active: 0, failed: 0, waiting: 0 }),
+      },
+    ])
+
+    await screen.findByLabelText('Batch progress')
+
+    expect(screen.queryByRole('button', { name: /Process all/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+  })
+
+  it('imports anyway when processing is not available, and says so once', async () => {
+    const user = userEvent.setup()
+    chooseImages.mockResolvedValue(['C:\\a.png', 'C:\\b.png', 'C:\\c.png'])
+    let n = 0
+    const { calls } = renderApp('/library', [
+      { path: SOURCES, respond: page([]) },
+      media,
+      {
+        method: 'POST',
+        path: `${SOURCES}/import`,
+        respond: () => new Reply(201, source({ id: `s${++n}` })),
+      },
+      {
+        method: 'POST',
+        path: /\/process$/,
+        ...apiError('PROCESSING_UNAVAILABLE', 'No processing configuration is available.', 503),
+      },
+    ])
+
+    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+
+    const notice = await screen.findByRole('status', {
+      name: 'Library notice',
+    })
+    expect(notice.textContent).toMatch(/^Imported 3 images\./)
+    expect(notice.textContent?.match(/not available/g)).toHaveLength(1) // said once
+    expect(processed(calls)).toHaveLength(1) // asked once, not three times
   })
 })

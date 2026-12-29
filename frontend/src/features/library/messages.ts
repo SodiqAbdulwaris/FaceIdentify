@@ -1,4 +1,5 @@
 import { ApiError } from '@/api/client'
+import type { BatchCounts } from '@/api/types'
 
 /** What to tell a person about a failed request: the API's own message, never a stack or an id. */
 export function errorMessage(error: unknown): string {
@@ -9,12 +10,39 @@ export function errorMessage(error: unknown): string {
 export interface ImportOutcome {
   imported: number
   failed: { path: string; message: string }[]
+  /** Files left alone because Stop was pressed. */
+  skipped: number
+  /** The pictures were imported but processing could not be started for them. */
+  processingUnavailable: boolean
 }
 
-export function importSummary({ imported, failed }: ImportOutcome): string {
-  const done = `Imported ${imported} ${imported === 1 ? 'image' : 'images'}.`
-  if (failed.length === 0) return done
-  const first = failed[0]
-  const name = first.path.split(/[\\/]/).pop()
-  return `${done} ${failed.length} could not be imported (${name}: ${first.message}).`
+export function importSummary({
+  imported,
+  failed,
+  skipped,
+  processingUnavailable,
+}: ImportOutcome): string {
+  const parts = [`Imported ${imported} ${imported === 1 ? 'image' : 'images'}.`]
+  if (failed.length > 0) {
+    const first = failed[0]
+    const name = first.path.split(/[\\/]/).pop()
+    parts.push(`${failed.length} could not be imported (${name}: ${first.message}).`)
+  }
+  if (skipped > 0) {
+    parts.push(`Stopped: ${skipped} ${skipped === 1 ? 'file was' : 'files were'} not imported.`)
+  }
+  if (processingUnavailable) {
+    parts.push(
+      'Processing is not available yet, so the pictures were not started. Use Process all once it is.',
+    )
+  }
+  return parts.join(' ')
+}
+
+/** How far the library's pictures have got, failures counted apart from what is done. */
+export function batchSummary({ pictures, done, failed, waiting }: BatchCounts): string {
+  const parts = [`${done} of ${pictures} ${pictures === 1 ? 'picture' : 'pictures'} done`]
+  if (failed > 0) parts.push(`${failed} failed`)
+  if (waiting > 0) parts.push(`${waiting} not started`)
+  return parts.join(' · ')
 }

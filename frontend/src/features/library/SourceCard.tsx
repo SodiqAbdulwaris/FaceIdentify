@@ -92,40 +92,43 @@ export function SourceCard({ source, recycled = false, onNotice }: Props) {
             compact
           />
         ) : null}
-        <div className="mt-auto flex items-center justify-between gap-2">
+        <div className="mt-auto flex flex-col items-start gap-2">
           <StatusBadge state={source.processing_status} />
-          {recycled ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={move.isPending}
-              onClick={() => move.mutate()}
-              aria-label={`Restore ${source.display_name}`}
-            >
-              Restore
-            </Button>
-          ) : canProcess(source.processing_status) && !missing ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={process.isPending}
-              onClick={() => process.mutate()}
-              aria-label={`Process ${source.display_name}`}
-            >
-              Process
-            </Button>
-          ) : null}
-          {recycled ? null : (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={move.isPending}
-              onClick={() => move.mutate()}
-              aria-label={`Move ${source.display_name} to the recycle bin`}
-            >
-              Recycle
-            </Button>
-          )}
+          {/* a row of its own that wraps: a card is only 12rem wide at the narrowest */}
+          <div className="flex flex-wrap gap-2">
+            {recycled ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={move.isPending}
+                onClick={() => move.mutate()}
+                aria-label={`Restore ${source.display_name}`}
+              >
+                Restore
+              </Button>
+            ) : canProcess(source.processing_status) && !missing ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={process.isPending}
+                onClick={() => process.mutate()}
+                aria-label={`Process ${source.display_name}`}
+              >
+                Process
+              </Button>
+            ) : null}
+            {recycled ? null : (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={move.isPending}
+                onClick={() => move.mutate()}
+                aria-label={`Move ${source.display_name} to the recycle bin`}
+              >
+                Recycle
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </li>
