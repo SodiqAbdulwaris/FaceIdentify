@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { failure, page, renderApp, type Handler } from '@/test/harness'
@@ -393,6 +393,18 @@ describe('faces to name', () => {
 
     expect(await within(lookalikes).findByText(/picture could not be loaded/)).toBeInTheDocument()
     expect(within(lookalikes).getByRole('checkbox', { name: 'Face 1' })).toBeChecked()
+    expect(within(lookalikes).getByRole('checkbox', { name: 'Face 2' })).not.toBeChecked()
+  })
+
+  it('does not name a face whose picture cannot be drawn either', async () => {
+    open([group('g1', [face(1), face(2)])])
+    const lookalikes = await screen.findByRole('group', { name: '2 faces that look alike' })
+    await vi.waitFor(() => expect(within(lookalikes).getAllByRole('img')).toHaveLength(2))
+    const pictures = within(lookalikes).getAllByRole('img')
+
+    fireEvent.error(pictures[1]) // the bytes came, but they are not a picture
+
+    expect(await within(lookalikes).findByText(/picture could not be loaded/)).toBeInTheDocument()
     expect(within(lookalikes).getByRole('checkbox', { name: 'Face 2' })).not.toBeChecked()
   })
 
