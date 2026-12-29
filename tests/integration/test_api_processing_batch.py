@@ -320,6 +320,7 @@ async def test_the_batch_counts_only_what_was_queued_since_the_library_went_busy
     assert idle["batch"] is None  # nothing was asked about
     since = idle["as_of"]
     assert (await read(api, since))["batch"] == {"total": 0, "done": 0, "failed": 0, "active": 0}
+    assert (await read(api, since.removesuffix("Z")))["batch"]["total"] == 0  # (no zone: UTC)
 
     api.clock.advance(seconds=1)
     batch = [await process(api, source) for source in shelf[3:6]]  # this batch: three pictures

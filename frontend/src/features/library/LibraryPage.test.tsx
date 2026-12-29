@@ -763,6 +763,7 @@ describe('a batch of pictures', () => {
     const user = userEvent.setup()
     chooseImages.mockResolvedValue(['C:\\a.png'])
     let busy: Record<string, unknown> | null = null
+    let ending: Record<string, number> | null = null
     const { calls, queryClient } = renderApp('/library', [
       { path: SOURCES, respond: page([source()]) },
       media,
@@ -770,7 +771,7 @@ describe('a batch of pictures', () => {
         path: BATCH,
         respond: (call) =>
           busy === null
-            ? idle()
+            ? idle({ batch: ending })
             : counts({
                 ...busy,
                 pictures: 1080,
@@ -810,12 +811,48 @@ describe('a batch of pictures', () => {
       /^12 of 90 done · 1 failed$/,
     )
 
-    // and it ends: no batch line is left behind
+    // it ends: the reading that finds nothing running still says how it ended ...
     busy = null
+    ending = { total: 90, done: 89, failed: 1, active: 0 }
+    await queryClient.invalidateQueries({ queryKey: ['sources'] })
+    expect(await screen.findByLabelText('Batch progress')).toHaveTextContent(
+      /^89 of 90 done · 1 failed$/,
+    )
+    // ... and the next one starts afresh: no batch line is left behind
+    ending = null
     await queryClient.invalidateQueries({ queryKey: ['sources'] })
     await waitFor(() =>
       expect(screen.getByLabelText('Batch progress')).toHaveTextContent(/^2 failed$/),
     )
+  })
+
+  it('does not take the queue for empty while Process all is part way through', async () => {
+    const user = userEvent.setup()
+    let release: () => void = () => undefined
+    let asOf = 'T0'
+    const { calls, queryClient } = renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      { path: BATCH, respond: () => idle({ as_of: asOf }) },
+      {
+        method: 'POST',
+        path: `${BATCH}/start`,
+        status: 202,
+        respond: () => new Promise<object>((resolve) => (release = () => resolve(idle()))),
+      },
+    ])
+    await user.click(await screen.findByRole('button', { name: 'Process all (2)' }))
+
+    asOf = 'T9' // the queue looks empty between two of its pictures
+    await queryClient.invalidateQueries({ queryKey: ['sources'] })
+    release()
+    asOf = 'T10'
+    await queryClient.invalidateQueries({ queryKey: ['sources'] })
+
+    await waitFor(() => expect(calls.filter((c) => c.path === BATCH).length).toBeGreaterThan(2))
+    const since = calls.filter((c) => c.path === BATCH).map((c) => c.query.get('since'))
+    expect(since).not.toContain('T9') // the batch is still counted from before Process all began
+    expect(since.at(-1)).toBe('T0')
   })
 
   it('is still the same batch after leaving the screen and coming back', async () => {

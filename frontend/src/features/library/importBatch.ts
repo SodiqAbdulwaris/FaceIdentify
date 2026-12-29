@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/api/client'
 import type { endpoints as makeEndpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
-import { useUi } from '@/state/ui'
+import { useUi, whileWorking } from '@/state/ui'
 import { errorMessage, type ImportOutcome } from './messages'
 
 type Endpoints = ReturnType<typeof makeEndpoints>
@@ -15,7 +15,7 @@ const QUEUED_ALREADY = new Set(['SOURCE_BUSY', 'SOURCE_ALREADY_PROCESSED'])
  * own click). It lives outside the screen, so leaving the screen does not end it; `importRun` in
  * the UI store says how far it has got and carries Stop.
  */
-export async function importBatch(
+async function run(
   paths: string[],
   { endpoints, queryClient }: { endpoints: Endpoints; queryClient: QueryClient },
 ): Promise<void> {
@@ -77,3 +77,8 @@ export async function importBatch(
     refresh()
   }
 }
+
+export const importBatch = (
+  paths: string[],
+  deps: { endpoints: Endpoints; queryClient: QueryClient },
+) => whileWorking(() => run(paths, deps))

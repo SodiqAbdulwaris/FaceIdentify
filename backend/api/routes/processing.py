@@ -26,7 +26,7 @@ and 6; M4 W3.3).
 import threading
 import uuid
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
@@ -589,6 +589,8 @@ def _counts(session: Session, as_of: datetime, since: datetime | None) -> BatchC
 
 
 def _read_counts(library: Library, backend: Backend, since: datetime | None = None) -> BatchCounts:
+    if since is not None and since.tzinfo is None:
+        since = since.replace(tzinfo=UTC)  # (a time with no zone is UTC, as all times are)
     as_of = backend.settings.clock()  # (before the read: a run queued after it is after `as_of`)
     return library.unit_of_work.read(lambda session: _counts(session, as_of, since))
 
