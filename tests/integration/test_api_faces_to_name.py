@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from backend.app.identities.models import (
     Evidence,
@@ -19,9 +19,10 @@ from backend.app.identities.models import (
     EvidenceRepresentation,
     Identity,
 )
-from backend.app.memory.models import Observation, Occurrence
+from backend.app.memory.models import Observation, Occurrence, Representation
 from backend.app.people.models import Person
 from backend.app.processing.models import ExecutionSegment, ProcessingRun
+from backend.app.sources.models import Source
 from backend.infrastructure.db.engine import Base
 from tests.factories.models import ModelFactory, float32_vector
 from tests.fixtures.api import Api, error
@@ -428,6 +429,43 @@ async def test_a_face_of_a_deleted_picture_cannot_be_named(api: Api, new_id: See
     )
 
     error(response, 409, "FACES_CHANGED")
+    assert dump(api) == before
+
+
+async def test_a_picture_recycled_after_it_was_shown_cannot_be_named(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    shown = s.add(ALICE)
+    video = s.add(ALICE, source_fields={"kind": "VIDEO"})  # never listed, so never nameable here
+    recycled = s.add(ALICE)
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        session.execute(
+            update(Source)
+            .where(
+                Source.id
+                == session.scalar(
+                    select(Observation.source_id)
+                    .join(Representation, Representation.observation_id == Observation.id)
+                    .where(Representation.id == recycled)
+                )
+            )
+            .values(state="RECYCLED")
+        )
+        session.commit()
+    before = dump(api)
+
+    response = await api.client.post(
+        NAME,
+        json={
+            "representation_ids": [str(shown), str(video), str(recycled)],
+            "new_person_name": "Cara",
+        },
+    )
+
+    body = error(response, 409, "FACES_CHANGED")
+    assert sorted(body["details"]["representation_ids"]) == sorted([str(video), str(recycled)])
     assert dump(api) == before
 
 

@@ -5,10 +5,11 @@ import type { FaceToName } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { FaceCrop } from '../FaceCrop'
+import { useSourceImage } from '../useSourceImage'
 import { personLabel } from '../identities/label'
 import { errorMessage } from '../library/messages'
 import { NameFaces } from './NameFaces'
-import type { Card } from './types'
+import { cardKey, type Card } from './types'
 
 const GROUPS_AT_A_TIME = 20
 const TILE = 96
@@ -48,24 +49,37 @@ export function FacesToNamePage() {
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
   const [joined, setJoined] = useState<ReadonlySet<string>>(new Set()) // groups put together
 
+  const [focus, setFocus] = useState<string | null>(null)
+  useEffect(() => {
+    if (focus) document.getElementById(focus)?.focus()
+  }, [focus, apart])
+
   const pages = found.data?.pages ?? []
+  // Pages are read at different moments, so a face can come twice (or a group move): shown once.
+  const seen = new Set<string>()
   const cards: Card[] = pages
     .flatMap((page) => page.groups)
     .flatMap((group) => {
-      const inside = group.faces.filter((face) => !apart.has(face.representation_id))
+      const fresh = group.faces.filter((face) => !seen.has(face.representation_id))
+      fresh.forEach((face) => seen.add(face.representation_id))
+      const origin = fresh.map((face) => face.representation_id).join('+')
+      const inside = fresh.filter((face) => !apart.has(face.representation_id))
       return [
-        ...(inside.length > 0 ? [{ id: group.id, suggested: group.suggested, faces: inside }] : []),
-        ...group.faces
+        ...(inside.length > 0
+          ? [{ id: group.id, suggested: group.suggested, faces: inside, origin }]
+          : []),
+        ...fresh
           .filter((face) => apart.has(face.representation_id))
           .map((face) => ({
             id: `alone-${face.representation_id}`,
             suggested: null,
             faces: [face],
+            origin: face.representation_id,
           })),
       ]
     })
   const ticked = (card: Card) => card.faces.filter((f) => !unticked.has(f.representation_id))
-  const together = cards.filter((card) => joined.has(card.id))
+  const together = cards.filter((card) => joined.has(cardKey(card)))
   const first = pages[0]
 
   return (
@@ -120,14 +134,18 @@ export function FacesToNamePage() {
       ) : null}
       <ul className="flex flex-col gap-3">
         {cards.map((card) => (
-          <li key={card.id}>
+          <li key={cardKey(card)}>
             <GroupCard
               card={card}
               unticked={unticked}
-              picked={joined.has(card.id)}
-              onPick={() => setJoined(toggled(joined, card.id))}
+              picked={joined.has(cardKey(card))}
+              onPick={() => setJoined(toggled(joined, cardKey(card)))}
               onTick={(id) => setUnticked(toggled(unticked, id))}
-              onTakeOut={(id) => setApart(new Set(apart).add(id))}
+              onUnseen={(id) => setUnticked((now) => new Set(now).add(id))}
+              onTakeOut={(id) => {
+                setApart(new Set(apart).add(id))
+                setFocus(`group-${card.id}`) // the button goes away: keep the keyboard in the card
+              }}
               selected={ticked(card).map((f) => f.representation_id)}
             />
           </li>
@@ -159,6 +177,7 @@ function GroupCard({
   selected,
   onPick,
   onTick,
+  onUnseen,
   onTakeOut,
 }: {
   card: Card
@@ -167,6 +186,7 @@ function GroupCard({
   selected: string[]
   onPick: () => void
   onTick: (id: string) => void
+  onUnseen: (id: string) => void
   onTakeOut: (id: string) => void
 }) {
   const alone = card.faces.length === 1
@@ -179,7 +199,7 @@ function GroupCard({
       className="flex flex-col gap-3 rounded-md border p-3"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 id={headingId} className="font-medium">
+        <h2 id={headingId} tabIndex={-1} className="font-medium outline-none">
           {title}
         </h2>
         {card.suggested ? (
@@ -202,6 +222,7 @@ function GroupCard({
               canTakeOut={!alone}
               scored={card.suggested !== null}
               onTick={() => onTick(face.representation_id)}
+              onUnseen={() => onUnseen(face.representation_id)}
               onTakeOut={() => onTakeOut(face.representation_id)}
             />
           </li>
@@ -225,6 +246,7 @@ function Tile({
   canTakeOut,
   scored,
   onTick,
+  onUnseen,
   onTakeOut,
 }: {
   face: FaceToName
@@ -233,18 +255,26 @@ function Tile({
   canTakeOut: boolean
   scored: boolean // the score is to the person suggested for this card, if it has one
   onTick: () => void
+  onUnseen: () => void
   onTakeOut: () => void
 }) {
+  const [unseen, setUnseen] = useState(false)
   return (
     <div className="flex w-28 flex-col items-start gap-1">
       <OnScreen size={TILE}>
-        <FaceCrop
-          sourceId={face.source_id}
-          box={face.bounding_box}
-          size={TILE}
-          label="A face to name"
+        <Crop
+          face={face}
+          onUnseen={() => {
+            setUnseen(true)
+            onUnseen()
+          }}
         />
       </OnScreen>
+      {unseen ? (
+        <span role="alert" className="text-xs text-destructive">
+          Its picture could not be loaded, so it is not ticked.
+        </span>
+      ) : null}
       <label className="flex items-center gap-1 text-sm">
         <input type="checkbox" checked={ticked} onChange={onTick} />
         Face {position}
@@ -260,6 +290,23 @@ function Tile({
         </Button>
       ) : null}
     </div>
+  )
+}
+
+/** The face's crop. A face whose picture cannot be shown is not named unseen: it starts unticked. */
+function Crop({ face, onUnseen }: { face: FaceToName; onUnseen: () => void }) {
+  const { isError } = useSourceImage(face.source_id)
+  useEffect(() => {
+    if (isError) onUnseen()
+    // oxlint-disable-next-line react/exhaustive-deps -- once, when the picture fails
+  }, [isError])
+  return (
+    <FaceCrop
+      sourceId={face.source_id}
+      box={face.bounding_box}
+      size={TILE}
+      label="A face to name"
+    />
   )
 }
 

@@ -7,4 +7,9 @@ export interface Card {
   id: string
   suggested: Suggested | null
   faces: FaceToName[]
+  /** The faces the server put in this group: a card whose faces changed on a refresh is a new card. */
+  origin: string
 }
+
+/** What a pick and a React key stand for: this card, with these faces. */
+export const cardKey = (card: Card) => `${card.id}@${card.origin}`
