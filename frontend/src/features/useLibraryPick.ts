@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { chooseLibrary, keepPickedLibrary } from '@/native/backend'
 
 /**
@@ -10,7 +10,11 @@ export function useLibraryPick() {
   const [waiting, setWaiting] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
 
+  const picking = useRef(false) // (one dialog at a time: the shell holds one waiting folder)
+
   async function choose() {
+    if (picking.current) return
+    picking.current = true
     setFailed(false)
     setWaiting(null)
     try {
@@ -20,13 +24,16 @@ export function useLibraryPick() {
       else setSaved(picked.library_root)
     } catch {
       setFailed(true)
+    } finally {
+      picking.current = false
     }
   }
 
   async function keepAnyway() {
+    if (waiting === null) return
     setFailed(false)
     try {
-      setSaved(await keepPickedLibrary())
+      setSaved(await keepPickedLibrary(waiting))
       setWaiting(null)
     } catch {
       setFailed(true)

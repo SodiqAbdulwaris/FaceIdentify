@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 pub const LIBRARY_ROOT_ENV: &str = "FACEIDENTIFY_LIBRARY_ROOT";
 pub const LOCAL_STATE_ENV: &str = "FACEIDENTIFY_LOCAL_STATE_ROOT";
@@ -104,6 +105,27 @@ pub fn pick_library(
 pub fn adopt_library(config_dir: &Path, root: &Path) -> io::Result<()> {
     prepare_library(root)?;
     save_library_root(config_dir, root)
+}
+
+/// Use the folder the shell is holding, if it is the one the person was shown. The held folder is
+/// kept when the save fails, so that they can try again.
+pub fn adopt_held_library(
+    config_dir: &Path,
+    held: &Mutex<Option<PathBuf>>,
+    shown: &Path,
+) -> io::Result<PathBuf> {
+    let mut held = held.lock().expect("held lock");
+    let root = match held.as_deref() {
+        Some(root) if root == shown => root.to_path_buf(),
+        _ => {
+            return Err(io::Error::other(
+                "that folder is not the one waiting to be used",
+            ))
+        }
+    };
+    adopt_library(config_dir, &root)?;
+    *held = None;
+    Ok(root)
 }
 
 fn write_probe(root: &Path) -> PathBuf {
@@ -649,6 +671,35 @@ mod tests {
         adopt_library(&config, &pick.root).unwrap();
         assert!(pick.root.is_dir());
         assert_eq!(load_saved_library_root(&config), Some(pick.root));
+    }
+
+    #[test]
+    fn only_the_folder_that_was_shown_is_used_and_a_failed_save_can_be_retried() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config");
+        let (shown, other) = (dir.path().join("a"), dir.path().join("b"));
+        let held = Mutex::new(Some(shown.clone()));
+
+        assert!(adopt_held_library(&config, &held, &other).is_err());
+        assert!(!shown.exists() && load_saved_library_root(&config).is_none());
+        assert_eq!(*held.lock().unwrap(), Some(shown.clone()), "still waiting");
+
+        fs::write(&shown, "a file, so the folder cannot be made").unwrap();
+        assert!(adopt_held_library(&config, &held, &shown).is_err());
+        assert_eq!(
+            *held.lock().unwrap(),
+            Some(shown.clone()),
+            "kept for another try"
+        );
+        fs::remove_file(&shown).unwrap();
+
+        assert_eq!(adopt_held_library(&config, &held, &shown).unwrap(), shown);
+        assert_eq!(load_saved_library_root(&config), Some(shown));
+        assert!(held.lock().unwrap().is_none());
+        assert!(
+            adopt_held_library(&config, &held, &other).is_err(),
+            "nothing is left to use"
+        );
     }
 
     #[test]

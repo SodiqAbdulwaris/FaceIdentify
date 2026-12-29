@@ -167,7 +167,38 @@ describe('first-run setup', () => {
 
     expect(await screen.findByText(/used after you restart/)).toHaveTextContent(inside.library_root)
     expect(screen.queryByRole('alert', { name: 'Picked folder in OneDrive' })).toBeNull()
-    expect(keepPickedLibrary).toHaveBeenCalledOnce()
+    expect(keepPickedLibrary).toHaveBeenCalledExactlyOnceWith(inside.library_root)
+  })
+
+  it('keeps the question open when saving fails, so that it can be tried again', async () => {
+    const user = userEvent.setup()
+    chooseLibrary.mockResolvedValueOnce(inside)
+    keepPickedLibrary.mockRejectedValueOnce(new Error('disk')).mockResolvedValueOnce(inside.library_root)
+    setup()
+    await user.click(await screen.findByRole('button', { name: 'Choose another folder…' }))
+    const warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+
+    await user.click(within(warning).getByRole('button', { name: 'Use it anyway' }))
+    expect(await screen.findByText('That folder could not be used. Try again, or choose another one.')).toBeInTheDocument()
+    expect(screen.getByRole('alert', { name: 'Picked folder in OneDrive' })).toBeInTheDocument()
+
+    await user.click(within(screen.getByRole('alert', { name: 'Picked folder in OneDrive' })).getByRole('button', { name: 'Use it anyway' }))
+    expect(await screen.findByText(/used after you restart/)).toBeInTheDocument()
+  })
+
+  it('opens one folder dialog at a time', async () => {
+    const user = userEvent.setup()
+    let finish: (choice: LibraryChoice) => void = () => {}
+    chooseLibrary.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    setup()
+    const choose = await screen.findByRole('button', { name: 'Choose another folder…' })
+
+    await user.click(choose)
+    await user.click(choose)
+    finish(inside)
+
+    await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+    expect(chooseLibrary).toHaveBeenCalledOnce()
   })
 
   it('offers no other folder while the environment names it, as the choice would not be used', async () => {
