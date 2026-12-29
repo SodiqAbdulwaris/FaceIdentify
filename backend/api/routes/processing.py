@@ -23,6 +23,7 @@ and 6; M4 W3.3).
   not-resumable run (a new job and run, linked; the old attempt is left as it ended).
 """
 
+import threading
 import uuid
 from collections.abc import Callable
 from datetime import datetime
@@ -499,6 +500,11 @@ _FAILED = (
 )
 
 
+# Stop and Process all each look at the queue and then change it, so they take turns: a Stop that
+# comes while Process all is queueing waits, then cancels what it queued.
+_batch_turn = threading.Lock()
+
+
 class BatchCounts(BaseModel):
     """Every visible picture whose original is there, by its newest run: `done`, `active` (queued
     or being processed), `failed`, and `waiting` (never processed, or stopped)."""
@@ -567,13 +573,14 @@ def stop_batch(library: Library, backend: Annotated[Backend, Depends(get_backend
         )
 
     cancel = CancelProcessingUseCase(library.unit_of_work, clock=backend.settings.clock)
-    for run_id in library.unit_of_work.read(queued):
-        try:
-            result = cancel.cancel(run_id)
-        except CancelError:  # it ended or moved on meanwhile: nothing left to cancel
-            continue
-        if result.outcome != CancelOutcome.ALREADY:
-            backend.announce_run(result.run_id)
+    with _batch_turn:
+        for run_id in library.unit_of_work.read(queued):
+            try:
+                result = cancel.cancel(run_id, queued_only=True)
+            except CancelError:  # it has started or ended meanwhile: it is the picture in hand
+                continue
+            if result.outcome != CancelOutcome.ALREADY:
+                backend.announce_run(result.run_id)
     return library.unit_of_work.read(_counts)
 
 
@@ -581,15 +588,17 @@ def stop_batch(library: Library, backend: Annotated[Backend, Depends(get_backend
 def start_batch(library: Library, backend: Annotated[Backend, Depends(get_backend)]) -> BatchCounts:
     """Process all: queue the pictures never processed, stopped or failed. One already queued or
     running is left alone, so a repeat queues nothing twice."""
-    leftovers = [
-        (id_, has_result)
-        for id_, state, has_result in library.unit_of_work.read(_pictures)
-        if state is None or state == ProcessingRunState.CANCELLED or state in _FAILED
-    ]
-    for source_id, has_result in leftovers:
-        try:
-            _schedule(library, backend, source_id, reprocess=has_result)
-        except ApiError as refused:
-            if refused.status_code != 409:  # 409: it changed since it was read; 503: no models
-                raise
+    with _batch_turn:  # (read inside: a second request sees what the first queued)
+        leftovers = [
+            (id_, has_result)
+            for id_, state, has_result in library.unit_of_work.read(_pictures)
+            if state is None or state == ProcessingRunState.CANCELLED or state in _FAILED
+        ]
+        for source_id, has_result in leftovers:
+            try:
+                _schedule(library, backend, source_id, reprocess=has_result)
+            except ApiError as refused:
+                # 404 and 409: it was deleted or changed since it was read; 503: no models
+                if refused.status_code not in (404, 409):
+                    raise
     return library.unit_of_work.read(_counts)

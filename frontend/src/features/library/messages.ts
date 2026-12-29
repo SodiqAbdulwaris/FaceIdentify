@@ -14,6 +14,10 @@ export interface ImportOutcome {
   skipped: number
   /** The pictures were imported but processing could not be started for them. */
   processingUnavailable: boolean
+  /** Pictures imported whose processing was refused for another reason (Process all retries). */
+  notStarted: number
+  /** A video could not be imported because the media tools are not there. */
+  mediaToolsMissing: boolean
 }
 
 export function importSummary({
@@ -21,6 +25,7 @@ export function importSummary({
   failed,
   skipped,
   processingUnavailable,
+  notStarted,
 }: ImportOutcome): string {
   const parts = [`Imported ${imported} ${imported === 1 ? 'image' : 'images'}.`]
   if (failed.length > 0) {
@@ -34,6 +39,11 @@ export function importSummary({
   if (processingUnavailable) {
     parts.push(
       'Processing is not available yet, so the pictures were not started. Use Process all once it is.',
+    )
+  }
+  if (notStarted > 0) {
+    parts.push(
+      `${notStarted} ${notStarted === 1 ? 'picture was' : 'pictures were'} not started. Use Process all to try again.`,
     )
   }
   return parts.join(' ')

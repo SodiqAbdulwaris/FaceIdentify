@@ -14,6 +14,9 @@ This use case writes it, in one transaction that takes the run's write lock firs
   next boundary like any running one;
 * a request naming a job (`job_id`) acts only if it is the run's current attempt (a resumed video
   run has an older, finished job: commands to it must not reach the newer one);
+* a request that says it is for a queued run only (`queued_only`, used by the library's Stop) is
+  refused for a run that is not queued any more, so a run that has just started is never asked to
+  stop;
 * anything else (`FINALIZING`, whose FINAL result is being made authoritative, or a run that is
   over or interrupted) cannot be cancelled here.
 """
@@ -59,11 +62,17 @@ class CancelProcessingUseCase:
         self._uow = unit_of_work
         self._clock = clock
 
-    def cancel(self, run_id: uuid.UUID, *, job_id: uuid.UUID | None = None) -> CancelResult:
-        return self._uow.write(lambda session: self._cancel(session, run_id, job_id))
+    def cancel(
+        self, run_id: uuid.UUID, *, job_id: uuid.UUID | None = None, queued_only: bool = False
+    ) -> CancelResult:
+        return self._uow.write(lambda session: self._cancel(session, run_id, job_id, queued_only))
 
     def _cancel(
-        self, session: Session, run_id: uuid.UUID, job_id: uuid.UUID | None = None
+        self,
+        session: Session,
+        run_id: uuid.UUID,
+        job_id: uuid.UUID | None = None,
+        queued_only: bool = False,
     ) -> CancelResult:
         run = ProcessingRunRepository(session).lock(run_id)
         if run is None:
@@ -71,6 +80,8 @@ class CancelProcessingUseCase:
         job = JobRepository(session).current_for_run(run_id)
         if job_id is not None and (job is None or job.id != job_id):  # (before any repeat answer)
             raise CancelError(f"job {job_id} is not the current attempt of run {run_id}")
+        if queued_only and not (job and job.state == JobState.QUEUED):
+            raise CancelError(f"run {run_id} is {run.state}, not queued")
         if run.state in (ProcessingRunState.CANCELLING, ProcessingRunState.CANCELLED):
             return CancelResult(run_id, CancelOutcome.ALREADY)
         if job and job.state == JobState.QUEUED:  # its run is PENDING: nothing has started

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useUi } from '@/state/ui'
 import { Reply, apiError, failure, page, renderApp, run, source } from '@/test/harness'
 
 const chooseImages = vi.hoisted(() => vi.fn<() => Promise<string[]>>())
@@ -823,6 +824,49 @@ describe('a batch of pictures', () => {
     await held.letThrough(2)
     await waitFor(() => expect(processed(calls)).toHaveLength(2))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Import images' })).toBeEnabled())
+  })
+
+  it('tells how an import ended, even when it ended while another screen was open', async () => {
+    const user = userEvent.setup()
+    chooseImages.mockResolvedValue(['C:\\a.png'])
+    const held = heldImports([])
+    renderApp('/library', [
+      ...held.handlers,
+      { path: '/api/v1/identities', respond: page([]) },
+      { path: '/api/v1/people', respond: page([]) },
+    ])
+    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(screen.getByRole('link', { name: 'People' }))
+    await screen.findByRole('heading', { name: 'People' })
+
+    await held.letThrough(1) // the import ends here, away from the Library
+    await waitFor(() => expect(useUi.getState().importRun).toBeNull())
+    await user.click(screen.getByRole('link', { name: 'Library' }))
+
+    expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
+      'Imported 1 image.',
+    )
+  })
+
+  it('says when a picture was imported but could not be started, other than for want of models', async () => {
+    const user = userEvent.setup()
+    chooseImages.mockResolvedValue(['C:\\a.png'])
+    renderApp('/library', [
+      { path: SOURCES, respond: page([]) },
+      media,
+      { method: 'POST', path: `${SOURCES}/import`, respond: () => new Reply(201, source()) },
+      {
+        method: 'POST',
+        path: /\/process$/,
+        ...apiError('SOURCE_NOT_PROCESSABLE', 'The source cannot be processed now.', 409),
+      },
+    ])
+
+    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+
+    expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
+      'Imported 1 image. 1 picture was not started. Use Process all to try again.',
+    )
   })
 
   it('stops: cancels what is queued and imports no further file', async () => {

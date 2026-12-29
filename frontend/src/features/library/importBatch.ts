@@ -14,21 +14,15 @@ type Endpoints = ReturnType<typeof makeEndpoints>
  */
 export async function importBatch(
   paths: string[],
-  {
-    endpoints,
-    queryClient,
-    onFfmpegMissing,
-  }: {
-    endpoints: Endpoints
-    queryClient: QueryClient
-    onFfmpegMissing: () => void
-  },
-): Promise<ImportOutcome> {
+  { endpoints, queryClient }: { endpoints: Endpoints; queryClient: QueryClient },
+): Promise<void> {
   const outcome: ImportOutcome = {
     imported: 0,
     failed: [],
     skipped: 0,
     processingUnavailable: false,
+    notStarted: 0,
+    mediaToolsMissing: false,
   }
   const stopping = () => useUi.getState().importRun?.stopping === true
   const progress = (done: number) =>
@@ -55,15 +49,19 @@ export async function importBatch(
           try {
             await endpoints.processSource(added.id)
           } catch (error) {
-            // Any other refusal leaves the picture as "not processed": Process all picks it up.
+            // Any other refusal leaves the picture "not processed": Process all picks it up.
             if (error instanceof ApiError && error.code === 'PROCESSING_UNAVAILABLE') {
               outcome.processingUnavailable = true
+            } else {
+              outcome.notStarted += 1
             }
           }
           refresh()
         }
       } catch (error) {
-        if (error instanceof ApiError && error.code === 'MEDIA_TOOLS_UNAVAILABLE') onFfmpegMissing()
+        if (error instanceof ApiError && error.code === 'MEDIA_TOOLS_UNAVAILABLE') {
+          outcome.mediaToolsMissing = true
+        }
         outcome.failed.push({ path, message: errorMessage(error) })
       }
       progress(index + 1)
@@ -71,8 +69,8 @@ export async function importBatch(
     // A picture requested just as Stop was pressed may have been queued after Stop ran.
     if (stopping()) await endpoints.stopBatch().catch(() => undefined)
   } finally {
-    useUi.setState({ importRun: null })
+    // Left for the Library screen to show: it may not be on screen when the import ends.
+    useUi.setState({ importRun: null, importResult: outcome })
     refresh()
   }
-  return outcome
 }
