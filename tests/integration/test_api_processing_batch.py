@@ -5,10 +5,12 @@ test needs; the restart test runs the real scheduler.
 """
 
 import asyncio
+import threading
 import uuid
 from pathlib import Path
 from typing import Any
 
+import anyio
 import pytest
 from sqlalchemy import select, update
 
@@ -163,6 +165,35 @@ async def test_process_all_goes_on_past_a_picture_deleted_meanwhile(
 
     assert response.status_code == 202
     assert sorted(run_states(api)) == sorted(source["id"] for source in shelf)
+
+
+async def test_a_stop_that_comes_while_process_all_is_queueing_waits_and_cancels_all_of_it(
+    processing_api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    await pictures(api, 3)
+    entered, release = threading.Event(), threading.Event()
+    schedule = processing_routes._schedule
+
+    def slowly(*args: Any, **kwargs: Any) -> Any:
+        queued = schedule(*args, **kwargs)
+        entered.set()
+        release.wait(30)  # Process all is part way through when Stop arrives
+        return queued
+
+    monkeypatch.setattr(processing_routes, "_schedule", slowly)
+    starting = asyncio.create_task(api.client.post(f"{BATCH}/start"))
+    await anyio.to_thread.run_sync(entered.wait, 30)
+
+    stopping = asyncio.create_task(api.client.post(f"{BATCH}/stop"))
+    await asyncio.sleep(0.3)
+    waited = not stopping.done()
+    release.set()
+    await asyncio.gather(starting, stopping)
+
+    assert waited
+    assert [states for states in run_states(api).values()] == [["CANCELLED"]] * 3
 
 
 async def test_two_process_all_requests_at_once_queue_each_picture_once(

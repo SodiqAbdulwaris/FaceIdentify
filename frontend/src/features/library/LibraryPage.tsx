@@ -10,7 +10,7 @@ import { FfmpegRetry } from '../FfmpegRetry'
 import { OneDriveWarning } from '../OneDriveWarning'
 import { SourceCard } from './SourceCard'
 import { importBatch } from './importBatch'
-import { batchSummary, errorMessage, importSummary } from './messages'
+import { batchSummary, errorMessage, importSummary, type ImportOutcome } from './messages'
 
 export function LibraryPage() {
   const { endpoints } = useBackend()
@@ -20,7 +20,7 @@ export function LibraryPage() {
   // An import that ended while another screen was open is told about when this one opens.
   const ended = useUi.getState().importResult
   const [notice, setNotice] = useState<string | null>(
-    arrived ?? (ended === null ? null : importSummary(ended)),
+    [arrived, ended === null ? null : importSummary(ended)].filter(Boolean).join(' ') || null,
   )
   const [ffmpegUnavailable, setFfmpegUnavailable] = useState(ended?.mediaToolsMissing === true)
   const [view, setView] = useState<'library' | 'bin'>('library')
@@ -42,15 +42,24 @@ export function LibraryPage() {
     onError: (error) => setNotice(errorMessage(error)),
   })
   useEffect(() => {
-    useUi.setState({ importResult: null }) // (shown by the initial state above, if there was one)
-    return useUi.subscribe((ui, before) => {
-      const result = ui.importResult
-      if (result === null || result === before.importResult) return
+    const show = (result: ImportOutcome) => {
       useUi.setState({ importResult: null })
       setNotice(importSummary(result))
       if (result.mediaToolsMissing) setFfmpegUnavailable(true)
+    }
+    // (the one read at the first render is shown already: take it out of the store)
+    if (ended !== null && useUi.getState().importResult === ended) {
+      useUi.setState({ importResult: null })
+    }
+    const unsubscribe = useUi.subscribe((ui, before) => {
+      if (ui.importResult !== null && ui.importResult !== before.importResult) {
+        show(ui.importResult)
+      }
     })
-  }, [])
+    const late = useUi.getState().importResult // an import that ended since that render
+    if (late !== null && late !== ended) queueMicrotask(() => show(late))
+    return unsubscribe
+  }, [ended])
 
   const batch = useQuery({
     queryKey: keys.batch,

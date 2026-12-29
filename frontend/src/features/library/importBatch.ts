@@ -7,6 +7,9 @@ import { errorMessage, type ImportOutcome } from './messages'
 
 type Endpoints = ReturnType<typeof makeEndpoints>
 
+// Refused because the picture is already queued, running or done: nothing is left to retry.
+const QUEUED_ALREADY = new Set(['SOURCE_BUSY', 'SOURCE_ALREADY_PROCESSED'])
+
 /**
  * Import the chosen files one by one, starting each picture as it arrives (a video waits for its
  * own click). It lives outside the screen, so leaving the screen does not end it; `importRun` in
@@ -52,7 +55,7 @@ export async function importBatch(
             // Any other refusal leaves the picture "not processed": Process all picks it up.
             if (error instanceof ApiError && error.code === 'PROCESSING_UNAVAILABLE') {
               outcome.processingUnavailable = true
-            } else {
+            } else if (!(error instanceof ApiError && QUEUED_ALREADY.has(error.code))) {
               outcome.notStarted += 1
             }
           }
