@@ -45,6 +45,9 @@
 **Known limits:**
 - A picture whose request was already on its way when Stop was pressed may still be processed.
 - A picture retried from its own page while Process all is running may be processed twice.
+- Two requests that arrive at the same instant (a Stop and a Process all) may take effect in either
+  order; one that arrives after the other has started is ordered by its arrival. Pressing Stop or
+  Process all twice before the screen has drawn can send two requests; the second changes nothing.
 - Setting the computer's clock back during a batch can make the batch counts wrong (they compare
   times).
 - The counts are read again after each event (about 0.3 s with 10,000 pictures).
