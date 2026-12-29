@@ -99,17 +99,17 @@ async fn choose_library(app: AppHandle) -> Result<Option<LibraryChoice>, String>
     }))
 }
 
-/// Save the folder `choose_library` held back, after the person chose to use it anyway.
+/// Save the folder `choose_library` held back, once the person chose to use it anyway. The web view
+/// names the folder it showed only so that a different pick cannot be saved in its place.
 #[tauri::command]
-fn use_picked_library(backend: State<'_, Backend>) -> Result<String, String> {
-    let root = backend
-        .picked_library
-        .lock()
-        .expect("picked lock")
-        .take()
-        .ok_or("no folder is waiting to be used")?;
-    config::adopt_library(&backend.config_dir, &root).map_err(|error| error.to_string())?;
-    Ok(root.display().to_string())
+fn use_picked_library(backend: State<'_, Backend>, folder: String) -> Result<String, String> {
+    config::adopt_held_library(
+        &backend.config_dir,
+        &backend.picked_library,
+        Path::new(&folder),
+    )
+    .map(|root| root.display().to_string())
+    .map_err(|error| error.to_string())
 }
 
 /// Let the user pick one picture to search with. Like `choose_images`, only the path crosses to the

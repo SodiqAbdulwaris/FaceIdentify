@@ -68,10 +68,11 @@ export async function chooseLibrary(): Promise<LibraryChoice | null> {
   return inShell() ? invoke<LibraryChoice | null>('choose_library') : null
 }
 
-/** Save the folder in OneDrive that the shell is holding, once the user chose to use it anyway. */
-export async function keepPickedLibrary(): Promise<string> {
+/** Save the folder in OneDrive that the shell is holding, once the user chose to use it anyway.
+ * `folder` is the one the user was shown; the shell saves what it holds, and only if it is that. */
+export async function keepPickedLibrary(folder: string): Promise<string> {
   if (!inShell()) throw new Error(NO_SHELL_MESSAGE)
-  return invoke<string>('use_picked_library')
+  return invoke<string>('use_picked_library', { folder })
 }
 
 /** Where the library is kept (empty outside the shell). */
