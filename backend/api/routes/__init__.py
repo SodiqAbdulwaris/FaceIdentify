@@ -7,6 +7,7 @@ from backend.api.routes import (
     cameras,
     corrections,
     face_search,
+    faces_to_name,
     identity_changes,
     jobs,
     memory,
@@ -30,6 +31,7 @@ api_router.include_router(jobs.router)
 api_router.include_router(memory.router)
 api_router.include_router(people.router)
 api_router.include_router(corrections.router)
+api_router.include_router(faces_to_name.router)
 api_router.include_router(identity_changes.router)
 api_router.include_router(search.router)
 api_router.include_router(face_search.router)
