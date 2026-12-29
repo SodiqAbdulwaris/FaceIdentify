@@ -182,7 +182,9 @@ describe('first-run setup', () => {
     expect(await screen.findByText('That folder could not be used. Try again, or choose another one.')).toBeInTheDocument()
     expect(screen.getByRole('alert', { name: 'Picked folder in OneDrive' })).toBeInTheDocument()
 
-    await user.click(within(screen.getByRole('alert', { name: 'Picked folder in OneDrive' })).getByRole('button', { name: 'Use it anyway' }))
+    const retry = within(screen.getByRole('alert', { name: 'Picked folder in OneDrive' })).getByRole('button', { name: 'Use it anyway' })
+    await waitFor(() => expect(retry).toHaveFocus()) // not moved away from the retry
+    await user.click(retry)
     expect(await screen.findByText(/used after you restart/)).toBeInTheDocument()
   })
 
@@ -260,6 +262,23 @@ describe('first-run setup', () => {
     expect(warning).toHaveTextContent(`${inside.library_root} is in a OneDrive folder`)
     expect(warning).toHaveTextContent('This folder is not saved yet')
     expect(warning).not.toHaveTextContent('Nothing has been saved')
+  })
+
+  it('does not say a folder is unsaved when it is the one that was just saved', async () => {
+    const user = userEvent.setup()
+    chooseLibrary.mockResolvedValue(inside)
+    keepPickedLibrary.mockResolvedValueOnce(inside.library_root)
+    setup()
+    const opener = await screen.findByRole('button', { name: 'Choose another folder…' })
+    await user.click(opener)
+    await user.click(await screen.findByRole('button', { name: 'Use it anyway' }))
+    await screen.findByText(/used after you restart/)
+
+    await user.click(opener)
+
+    const warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+    expect(warning).toHaveTextContent('This folder is already saved')
+    expect(warning).not.toHaveTextContent('not saved yet')
   })
 
   it('offers no other folder while the environment names it, as the choice would not be used', async () => {

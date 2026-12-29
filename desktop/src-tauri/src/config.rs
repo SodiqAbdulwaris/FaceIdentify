@@ -116,7 +116,7 @@ impl<'a> OneAtATime<'a> {
     pub fn take(flag: &'a AtomicBool) -> Option<Self> {
         flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_ok()
-            .then_some(Self(flag))
+            .then(|| Self(flag)) // (not `then_some`: a guard made and dropped would free the flag)
     }
 }
 
@@ -260,14 +260,24 @@ pub fn in_onedrive(path: &Path, onedrive_roots: &[PathBuf]) -> bool {
     };
     // (a folder that is not there yet: the nearest one above it that is)
     let real = path.ancestors().find_map(|at| fs::canonicalize(at).ok());
-    // (a root can itself be a link: it counts as written and where it really is)
-    let roots: Vec<Vec<String>> = onedrive_roots
+    // (a root can itself be a link: it counts as written and where it really is. The real form is
+    // only looked up when the rest did not match: it is disk access, and this runs at startup)
+    let written: Vec<Vec<String>> = onedrive_roots
         .iter()
         .filter(|root| root.is_absolute())
-        .flat_map(|root| [Some(root.clone()), fs::canonicalize(root).ok()])
-        .flatten()
-        .map(|root| names(&root))
+        .map(|root| names(root))
         .collect();
+    let resolved = std::cell::OnceCell::new();
+    let resolved = || {
+        resolved.get_or_init(|| -> Vec<Vec<String>> {
+            onedrive_roots
+                .iter()
+                .filter(|root| root.is_absolute())
+                .filter_map(|root| fs::canonicalize(root).ok())
+                .map(|root| names(&root))
+                .collect()
+        })
+    };
     [Some(path.to_path_buf()), real]
         .into_iter()
         .flatten()
@@ -275,7 +285,8 @@ pub fn in_onedrive(path: &Path, onedrive_roots: &[PathBuf]) -> bool {
             let path = names(&path);
             path.iter()
                 .any(|name| name == "onedrive" || name.starts_with("onedrive - "))
-                || roots.iter().any(|root| path.starts_with(root))
+                || written.iter().any(|root| path.starts_with(root))
+                || resolved().iter().any(|root| path.starts_with(root))
         })
 }
 
@@ -800,6 +811,10 @@ mod tests {
         assert!(
             OneAtATime::take(&flag).is_none(),
             "busy while the first is held"
+        );
+        assert!(
+            OneAtATime::take(&flag).is_none(),
+            "a refused choice does not free it for the next one"
         );
         drop(first);
         assert!(OneAtATime::take(&flag).is_some(), "free again");
