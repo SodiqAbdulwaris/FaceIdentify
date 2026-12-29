@@ -146,6 +146,19 @@ def test_a_weak_or_close_suggestion_is_not_clear() -> None:
     assert group_suggestion([[Hint(ADA, 0.45)]], **RULE) == ADA  # a lone candidate has no rival
 
 
+def test_a_lead_of_exactly_the_margin_counts_whatever_the_rounding() -> None:
+    # 0.60 - 0.50 is 0.0999...98 in floating point: still a lead of 0.10
+    ben_clear = [Hint(BEN, 0.60), Hint(ADA, 0.50)]
+    ada_clear = [Hint(ADA, 0.60), Hint(BEN, 0.20)]
+
+    assert group_suggestion([ben_clear, ada_clear], **RULE) is None  # Ben's vote is not lost
+    assert group_suggestion([ben_clear, ben_clear], **RULE) == BEN
+
+
+def test_one_clear_dissent_in_a_large_group_suggests_nobody() -> None:
+    assert group_suggestion([*[clear(ADA)] * 7, clear(BEN)], **RULE) is None
+
+
 def test_ten_faces_of_one_stranger_are_one_group_whatever_they_faintly_resemble() -> None:
     # the grouping never sees a suggestion, so a weak one per picture cannot split them
     faces = [face(n, unit(1, 0.05 * n)) for n in range(1, 11)]

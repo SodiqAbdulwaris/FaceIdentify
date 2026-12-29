@@ -114,7 +114,8 @@ def faces_to_name(
         )
         likely: dict[uuid.UUID, list[Likely]] = {}
         for start in range(0, len(rows), HINT_CHUNK):  # (bound parameters per statement)
-            likely |= likely_people(session, [r.id for r, _ in rows[start : start + HINT_CHUNK]])
+            ids = [r.id for r, _ in rows[start : start + HINT_CHUNK]]
+            likely |= likely_people(session, ids, keep=None)  # (every one it compared)
         boxes = {r.id: o for r, o in rows}
         faces = []
         space_of = {}

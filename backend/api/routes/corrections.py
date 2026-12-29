@@ -204,7 +204,7 @@ def _members(details: dict[str, Any]) -> dict[uuid.UUID, float]:
 
 
 def likely_people(
-    session: Session, representation_ids: list[uuid.UUID]
+    session: Session, representation_ids: list[uuid.UUID], keep: int | None = LIKELY_PEOPLE
 ) -> dict[uuid.UUID, list[Likely]]:
     """For each face, the identities its abstention compared it with, best similarity first.
 
@@ -267,7 +267,7 @@ def likely_people(
             Likely(identity_id=str(i), person=people.get(i), similarity=score)
             for i, score in sorted(per.items(), key=lambda item: -item[1])
             if i in active
-        ][:LIKELY_PEOPLE]
+        ][:keep]
         for representation_id, per in best.items()
     }
 
