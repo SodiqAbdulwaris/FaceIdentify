@@ -869,6 +869,27 @@ describe('a batch of pictures', () => {
     )
   })
 
+  it('does not call a picture "not started" when it is already queued', async () => {
+    const user = userEvent.setup()
+    chooseImages.mockResolvedValue(['C:\\a.png'])
+    renderApp('/library', [
+      { path: SOURCES, respond: page([]) },
+      media,
+      { method: 'POST', path: `${SOURCES}/import`, respond: () => new Reply(201, source()) },
+      {
+        method: 'POST',
+        path: /\/process$/,
+        ...apiError('SOURCE_BUSY', 'The source is being processed; cancel that first.', 409),
+      },
+    ])
+
+    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+
+    expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
+      /^Imported 1 image\.$/,
+    )
+  })
+
   it('stops: cancels what is queued and imports no further file', async () => {
     const user = userEvent.setup()
     chooseImages.mockResolvedValue(['C:\\a.png', 'C:\\b.png', 'C:\\c.png'])
