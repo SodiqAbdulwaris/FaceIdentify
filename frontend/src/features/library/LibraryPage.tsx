@@ -69,7 +69,11 @@ export function LibraryPage() {
       const after = useUi.getState()
       // The queue is empty, and no import or Process all was under way at any moment of the
       // reading: a batch that starts now is counted from this moment.
+      // (a reading that arrives late, after a newer one, must not move it back)
+      const newest =
+        after.idleSince === null || Date.parse(counts.as_of) > Date.parse(after.idleSince)
       if (
+        newest &&
         counts.active === 0 &&
         before.working === 0 &&
         after.working === 0 &&

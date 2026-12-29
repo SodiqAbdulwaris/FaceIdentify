@@ -744,7 +744,15 @@ describe('a batch of pictures', () => {
 
   /** A library that already holds 1,000 finished pictures and 2 failed ones, with nothing running. */
   const idle = (over: Record<string, unknown> = {}) =>
-    counts({ pictures: 1002, done: 1000, active: 0, failed: 2, waiting: 0, as_of: 'T0', ...over })
+    counts({
+      pictures: 1002,
+      done: 1000,
+      active: 0,
+      failed: 2,
+      waiting: 0,
+      as_of: '2026-01-01T00:00:00Z',
+      ...over,
+    })
 
   it('shows no batch when nothing is running, only the failures and Process all', async () => {
     renderApp('/library', [
@@ -777,8 +785,8 @@ describe('a batch of pictures', () => {
                 pictures: 1080,
                 done: 1012,
                 active: 68,
-                as_of: 'T1',
-                batch: call.query.get('since') === 'T0' ? busy.batch : null,
+                as_of: '2026-01-01T00:01:00Z',
+                batch: call.query.get('since') === '2026-01-01T00:00:00Z' ? busy.batch : null,
               }),
       },
       { method: 'POST', path: `${SOURCES}/import`, respond: () => new Reply(201, source()) },
@@ -802,7 +810,7 @@ describe('a batch of pictures', () => {
         .filter((c) => c.path === BATCH)
         .at(-1)!
         .query.get('since'),
-    ).toBe('T0')
+    ).toBe('2026-01-01T00:00:00Z')
 
     // more pictures join it: the total grows
     busy = { batch: { total: 90, done: 12, failed: 1, active: 77 } }
@@ -829,7 +837,7 @@ describe('a batch of pictures', () => {
   it('does not take the queue for empty while Process all is part way through', async () => {
     const user = userEvent.setup()
     let release: () => void = () => undefined
-    let asOf = 'T0'
+    let asOf = '2026-01-01T00:00:00Z'
     const { calls, queryClient } = renderApp('/library', [
       { path: SOURCES, respond: page([source()]) },
       media,
@@ -843,16 +851,47 @@ describe('a batch of pictures', () => {
     ])
     await user.click(await screen.findByRole('button', { name: 'Process all (2)' }))
 
-    asOf = 'T9' // the queue looks empty between two of its pictures
+    asOf = '2026-01-01T00:09:00Z' // the queue looks empty between two of its pictures
     await queryClient.invalidateQueries({ queryKey: ['sources'] })
     release()
-    asOf = 'T10'
+    asOf = '2026-01-01T00:10:00Z'
     await queryClient.invalidateQueries({ queryKey: ['sources'] })
 
     await waitFor(() => expect(calls.filter((c) => c.path === BATCH).length).toBeGreaterThan(2))
     const since = calls.filter((c) => c.path === BATCH).map((c) => c.query.get('since'))
-    expect(since).not.toContain('T9') // the batch is still counted from before Process all began
-    expect(since.at(-1)).toBe('T0')
+    expect(since).not.toContain('2026-01-01T00:09:00Z') // the batch is still counted from before Process all began
+    expect(since.at(-1)).toBe('2026-01-01T00:00:00Z')
+  })
+
+  it('keeps the newest idle time when an older reading arrives late', async () => {
+    let reads = 0
+    let late: () => void = () => undefined
+    const { queryClient } = renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      {
+        path: BATCH,
+        respond: () => {
+          reads += 1
+          if (reads === 2) {
+            return new Promise<object>(
+              (resolve) => (late = () => resolve(idle({ as_of: '2026-01-01T00:01:00Z' }))),
+            )
+          }
+          return idle({ as_of: reads === 1 ? '2026-01-01T00:00:00Z' : '2026-01-01T00:02:00Z' })
+        },
+      },
+    ])
+    await waitFor(() => expect(useUi.getState().idleSince).toBe('2026-01-01T00:00:00Z'))
+
+    void queryClient.invalidateQueries({ queryKey: ['sources'] }) // a reading that is held ...
+    await waitFor(() => expect(reads).toBe(2))
+    void queryClient.invalidateQueries({ queryKey: ['sources'] }) // ... and a newer one
+    await waitFor(() => expect(useUi.getState().idleSince).toBe('2026-01-01T00:02:00Z'))
+    late()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(useUi.getState().idleSince).toBe('2026-01-01T00:02:00Z')
   })
 
   it('is still the same batch after leaving the screen and coming back', async () => {
@@ -866,9 +905,9 @@ describe('a batch of pictures', () => {
         respond: (call) =>
           busy
             ? counts({
-                as_of: 'T1',
+                as_of: '2026-01-01T00:01:00Z',
                 batch:
-                  call.query.get('since') === 'T0'
+                  call.query.get('since') === '2026-01-01T00:00:00Z'
                     ? { total: 80, done: 12, failed: 0, active: 68 }
                     : null,
               })
@@ -889,7 +928,7 @@ describe('a batch of pictures', () => {
         .filter((c) => c.path === BATCH)
         .at(-1)!
         .query.get('since'),
-    ).toBe('T0')
+    ).toBe('2026-01-01T00:00:00Z')
   })
 
   it('says how many are left, and invents no total, when the start of the batch is unknown', async () => {
