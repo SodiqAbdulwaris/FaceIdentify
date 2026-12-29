@@ -15,6 +15,10 @@ and 6; M4 W3.3).
 * `POST /processing-runs/{id}/cancel` cancels a queued run at once and asks a running one to stop
   (`CancelProcessingUseCase`); a repeat is harmless; a run being made authoritative or already over
   is refused.
+* `GET /processing/batch` counts every visible, available picture by how far processing has got
+  (not one page of the list); `POST /processing/batch/stop` cancels the picture runs still queued
+  (a picture in hand ends by itself); `POST /processing/batch/start` ("Process all") queues the
+  pictures never processed, stopped or failed, none twice. Videos are never started in a batch.
 * `POST /processing-runs/{id}/retry` queues a new attempt for a failed, interrupted or
   not-resumable run (a new job and run, linked; the old attempt is left as it ended).
 """
@@ -67,6 +71,8 @@ from backend.app.processing.process_source import (
 )
 from backend.app.processing.retry import RetryProcessingUseCase
 from backend.app.recognition.reasoner import MAX_SIMILARITY
+from backend.app.sources.lifecycle import IN_FLIGHT
+from backend.app.sources.models import Artifact, ArtifactState, Source, SourceKind, SourceState
 
 router = APIRouter(tags=["processing"])
 
@@ -482,3 +488,108 @@ def retry_run(
     return library.unit_of_work.read(
         lambda session: run_detail(session, scheduled.processing_run_id)
     )
+
+
+# --- the library batch ----------------------------------------------------------------------
+
+_FAILED = (
+    ProcessingRunState.FAILED,
+    ProcessingRunState.INTERRUPTED,
+    ProcessingRunState.NOT_RESUMABLE,
+)
+
+
+class BatchCounts(BaseModel):
+    """Every visible picture whose original is there, by its newest run: `done`, `active` (queued
+    or being processed), `failed`, and `waiting` (never processed, or stopped)."""
+
+    pictures: int
+    done: int
+    active: int
+    failed: int
+    waiting: int
+
+
+def _pictures(session: Session) -> list[tuple[uuid.UUID, str | None, bool]]:
+    """Each picture's id, its newest run's state (None: never processed) and whether it has a
+    result, oldest first. A recycled, deleted or missing picture, a video and a camera are not
+    in it."""
+    newest = (
+        select(ProcessingRun.state)
+        .where(ProcessingRun.source_id == Source.id)
+        .order_by(ProcessingRun.created_at.desc(), ProcessingRun.id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    rows = session.execute(
+        select(Source.id, newest, Source.current_processing_run_id.is_not(None))
+        .join(Artifact, Artifact.id == Source.original_artifact_id)
+        .where(
+            Source.kind == SourceKind.IMAGE,
+            Source.state == SourceState.ACTIVE,
+            Artifact.state == ArtifactState.AVAILABLE,
+        )
+        .order_by(Source.created_at, Source.id)
+    )
+    return [(id_, state, has_result) for id_, state, has_result in rows]
+
+
+def _counts(session: Session) -> BatchCounts:
+    states = [state for _id, state, _result in _pictures(session)]
+    return BatchCounts(
+        pictures=len(states),
+        done=states.count(ProcessingRunState.COMPLETED),
+        active=sum(state in IN_FLIGHT for state in states),
+        failed=sum(state in _FAILED for state in states),
+        waiting=sum(state is None or state == ProcessingRunState.CANCELLED for state in states),
+    )
+
+
+@router.get("/processing/batch")
+def batch_counts(library: Library) -> BatchCounts:
+    return library.unit_of_work.read(_counts)
+
+
+@router.post("/processing/batch/stop", status_code=202)
+def stop_batch(library: Library, backend: Annotated[Backend, Depends(get_backend)]) -> BatchCounts:
+    """Cancel every picture run still queued. A run already started is left to end by itself, so
+    nothing is cut off half way and finished results stay. A repeat is harmless."""
+
+    def queued(session: Session) -> list[uuid.UUID]:
+        pictures = [id_ for id_, _state, _result in _pictures(session)]
+        return list(
+            session.scalars(
+                select(ProcessingRun.id).where(
+                    ProcessingRun.source_id.in_(pictures),
+                    ProcessingRun.state == ProcessingRunState.PENDING,
+                )
+            )
+        )
+
+    cancel = CancelProcessingUseCase(library.unit_of_work, clock=backend.settings.clock)
+    for run_id in library.unit_of_work.read(queued):
+        try:
+            result = cancel.cancel(run_id)
+        except CancelError:  # it ended or moved on meanwhile: nothing left to cancel
+            continue
+        if result.outcome != CancelOutcome.ALREADY:
+            backend.announce_run(result.run_id)
+    return library.unit_of_work.read(_counts)
+
+
+@router.post("/processing/batch/start", status_code=202)
+def start_batch(library: Library, backend: Annotated[Backend, Depends(get_backend)]) -> BatchCounts:
+    """Process all: queue the pictures never processed, stopped or failed. One already queued or
+    running is left alone, so a repeat queues nothing twice."""
+    leftovers = [
+        (id_, has_result)
+        for id_, state, has_result in library.unit_of_work.read(_pictures)
+        if state is None or state == ProcessingRunState.CANCELLED or state in _FAILED
+    ]
+    for source_id, has_result in leftovers:
+        try:
+            _schedule(library, backend, source_id, reprocess=has_result)
+        except ApiError as refused:
+            if refused.status_code != 409:  # 409: it changed since it was read; 503: no models
+                raise
+    return library.unit_of_work.read(_counts)

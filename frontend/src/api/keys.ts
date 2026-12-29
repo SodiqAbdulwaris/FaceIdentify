@@ -6,6 +6,7 @@ export const keys = {
   recognitionMode: ['runtime', 'recognition-mode'] as const,
   sources: ['sources'] as const,
   recycledSources: ['sources', 'recycled'] as const, // under `sources`: one invalidation covers both
+  batch: ['sources', 'batch'] as const, // under `sources`: an event that refreshes the list does it
   source: (id: string) => ['source', id] as const,
   sourceRuns: (id: string) => ['source', id, 'runs'] as const,
   sourceUnresolved: (id: string) => ['source', id, 'unresolved'] as const,

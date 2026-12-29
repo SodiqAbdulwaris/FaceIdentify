@@ -173,9 +173,9 @@ class ProcessSourceUseCase:
         if reprocess:
             if current is None:
                 raise SourceNotProcessedError(f"source {source_id} has no accepted result")
-            require_no_run_in_flight(session, source_id)
         elif current is not None:
             raise SourceAlreadyProcessedError(f"source {source_id} already has a result")
+        require_no_run_in_flight(session, source_id)  # a repeated request queues nothing twice
         try:
             JobPriority(priority)
         except ValueError:
