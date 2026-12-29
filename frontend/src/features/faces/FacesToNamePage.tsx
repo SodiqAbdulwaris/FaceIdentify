@@ -9,13 +9,13 @@ import { useSourceImage } from '../useSourceImage'
 import { personLabel } from '../identities/label'
 import { errorMessage } from '../library/messages'
 import { NameFaces } from './NameFaces'
-import { cardKey, type Card } from './types'
+import type { Card } from './types'
 
 const GROUPS_AT_A_TIME = 20
 const TILE = 96
 
 /** One per card on screen (the same server group can be on two pages). */
-const headingId = (card: Card) => `group-${cardKey(card)}`
+const headingId = (card: Card) => `group-${card.key}`
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -70,33 +70,30 @@ export function FacesToNamePage() {
   const pages = found.data?.pages ?? []
   // Pages are read at different moments, so a face can come twice (or a group move): shown once.
   const seen = new Set<string>()
-  const cards: Card[] = pages
+  const drawn: Omit<Card, 'key'>[] = pages
     .flatMap((page) => page.groups)
     .flatMap((group) => {
       const fresh = group.faces.filter((face) => !seen.has(face.representation_id))
       fresh.forEach((face) => seen.add(face.representation_id))
-      // (a card is new when the faces it shows change on a reload, not when one is taken out)
-      const origin = fresh.map((face) => face.representation_id).join('+')
       const inside = fresh.filter((face) => !apart.has(face.representation_id))
       return [
-        ...(inside.length > 0
-          ? [{ id: group.id, suggested: group.suggested, faces: inside, origin }]
-          : []),
+        ...(inside.length > 0 ? [{ id: group.id, suggested: group.suggested, faces: inside }] : []),
         ...fresh
           .filter((face) => apart.has(face.representation_id))
           .map((face) => ({
             id: `alone-${face.representation_id}`,
             suggested: null,
             faces: [face],
-            origin: face.representation_id,
           })),
       ]
     })
+  const keyOf = useCardKeys(drawn)
+  const cards: Card[] = drawn.map((card) => ({ ...card, key: keyOf(card) }))
   const stateOf = (face: FaceToName): FaceState =>
-    shown.has(face.representation_id)
-      ? 'ready'
-      : failed.has(face.representation_id)
-        ? 'failed'
+    failed.has(face.representation_id)
+      ? 'failed'
+      : shown.has(face.representation_id)
+        ? 'ready'
         : 'loading'
   const ticked = (face: FaceToName) =>
     stateOf(face) === 'ready'
@@ -104,7 +101,7 @@ export function FacesToNamePage() {
       : stateOf(face) === 'failed' && forced.has(face.representation_id)
   const named = (card: Card) => card.faces.filter(ticked)
   const add = (set: ReadonlySet<string>, id: string) => (set.has(id) ? set : new Set(set).add(id))
-  const together = cards.filter((card) => joined.has(cardKey(card)))
+  const together = cards.filter((card) => joined.has(card.key))
   const first = pages[0]
 
   return (
@@ -173,17 +170,15 @@ export function FacesToNamePage() {
       ) : null}
       <ul className="flex flex-col gap-3">
         {cards.map((card) => (
-          <li key={cardKey(card)}>
+          <li key={card.key}>
             <GroupCard
               card={card}
               stateOf={stateOf}
               ticked={ticked}
-              picked={joined.has(cardKey(card))}
-              onPick={() => setJoined(toggled(joined, cardKey(card)))}
+              picked={joined.has(card.key)}
+              onPick={() => setJoined(toggled(joined, card.key))}
               onTick={(id) =>
-                failed.has(id) && !shown.has(id)
-                  ? setForced(toggled(forced, id))
-                  : setUnticked(toggled(unticked, id))
+                failed.has(id) ? setForced(toggled(forced, id)) : setUnticked(toggled(unticked, id))
               }
               onShown={(id) => setShown((now) => add(now, id))}
               onFail={(id) => setFailed((now) => add(now, id))}
@@ -218,6 +213,34 @@ export function FacesToNamePage() {
 
 type FaceState = 'loading' | 'ready' | 'failed'
 
+/**
+ * What names a card and so what a person has done in it (a typed name, a pick). A card keeps its key
+ * while it only loses faces (one taken out, or named elsewhere) and gets a new one when a face it
+ * did not show appears in it, so a name is never given to faces that came in under it. Keys only
+ * ever move forward, so a pick a reload dropped cannot come back.
+ */
+function useCardKeys(cards: Omit<Card, 'key'>[]): (card: Omit<Card, 'key'>) => string {
+  const [known, setKnown] = useState<
+    ReadonlyMap<string, { faces: ReadonlySet<string>; epoch: number }>
+  >(new Map())
+  let changed: Map<string, { faces: ReadonlySet<string>; epoch: number }> | null = null
+  const edit = () => (changed ??= new Map(known))
+  for (const card of cards) {
+    const faces = new Set(card.faces.map((face) => face.representation_id))
+    const before = (changed ?? known).get(card.id)
+    if (!before) {
+      edit().set(card.id, { faces, epoch: 0 })
+    } else if ([...faces].some((id) => !before.faces.has(id))) {
+      edit().set(card.id, { faces, epoch: before.epoch + 1 })
+    } else if (faces.size !== before.faces.size) {
+      edit().set(card.id, { faces, epoch: before.epoch }) // (a face that leaves and returns is new)
+    }
+  }
+  if (changed) setKnown(changed)
+  const current = changed ?? known
+  return (card) => `${card.id}#${current.get(card.id)?.epoch ?? 0}`
+}
+
 function GroupCard({
   card,
   stateOf,
@@ -249,9 +272,8 @@ function GroupCard({
   // The suggestion rests on the faces that clearly resemble the person: it is offered only while
   // at least half the faces still being named do (the rule the server used on the whole group).
   const carried = selected.filter((face) => face.clear).length
-  const holds = card.suggested !== null && 2 * carried >= selected.length
-  const suggested =
-    card.suggested !== null && (selected.length === 0 || holds) ? card.suggested : null
+  const holds = card.suggested !== null && selected.length > 0 && 2 * carried >= selected.length
+  const suggested = holds ? card.suggested : null
   const loading = card.faces.filter((face) => stateOf(face) === 'loading').length
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-3 rounded-md border p-3">

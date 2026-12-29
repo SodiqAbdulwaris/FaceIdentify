@@ -94,11 +94,13 @@ tried; real libraries, where a person has one face per picture, sit far below it
 
 - **Only a face whose crop has been drawn is named.** A face still loading (or in a card that never
   came near the screen) is not ticked and not counted; the button counts exactly the faces that
-  will be sent, and the card says how many are still loading. A face whose picture failed says so
-  and is named only if ticked on purpose.
-- **A card is new when the faces it shows change on a reload** (a face the server added, or one an
+  will be sent, and the card says how many are still loading. A face whose picture failed (to
+  fetch, or to draw, even after it loaded) says so and is named only if ticked on purpose.
+- **A card is new when a face it did not show appears in it** (one the server added, or one an
   overlap between pages stopped hiding): its pick, typed name and chosen person are dropped, so a
-  name is never given to faces that were swapped under it. Taking a face out keeps them.
+  name is never given to faces that came in under it. Losing faces keeps them (one taken out, or
+  named elsewhere), and a dropped pick cannot come back. What is sent, and counted in the
+  confirmation, is what was on the button when it was pressed.
 - **The suggestion must still hold.** The response marks which faces clearly resemble the suggested
   person (`clear`). The screen applies the half rule again to the faces still being named, so after
   "Not this person" or unticking, "These are Ada" and the "Suggested" line go if the faces left do
@@ -115,7 +117,8 @@ tried; real libraries, where a person has one face per picture, sit far below it
   ahead of the next by 0.10). Its other checks are not repeated, and a neighbour that is itself
   unplaced does not count as a rival, though it is often the same person's other picture.
 - A picture recycled in another window stays on this screen until a reload; the server already
-  refuses to name it. The same for a suggested identity linked to another person meanwhile.
+  refuses to name it. A suggested identity that is linked to another person meanwhile is still
+  named under its old label until a reload: the server checks only that the identity is active.
 - With thousands of near-identical faces grouping tries every pair (29 s for a contrived 4,000),
   and the full originals of the pictures scrolled past stay in memory until small previews exist
   (a later task).
