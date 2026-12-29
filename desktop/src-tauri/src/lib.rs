@@ -8,6 +8,7 @@ use serde::Serialize;
 use sidecar::{Connection, Sidecar, SidecarConfig};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, RunEvent, State};
@@ -36,6 +37,8 @@ struct Backend {
     /// A picked folder inside OneDrive, kept here (never taken from the web view) until the person
     /// decides.
     picked_library: Mutex<Option<PathBuf>>,
+    /// A folder choice is running (see `config::OneAtATime`).
+    choosing: AtomicBool,
 }
 
 #[derive(Serialize)]
@@ -70,12 +73,16 @@ struct LibraryChoice {
     in_onedrive: bool,
 }
 
+const CHOICE_BUSY: &str = "another folder choice is still running";
+
 /// Let the user pick the library folder. A folder outside OneDrive is saved at once and takes effect
 /// at the next start (changing the library under a running backend is not supported). One inside
-/// OneDrive waits, here in the shell, for the answer: nothing is made or saved before it.
+/// OneDrive waits, here in the shell, for the answer: nothing is made or saved before it. Only one
+/// choice runs at a time, and the files are made off the async threads: a slow disk must not stall them.
 #[tauri::command]
 async fn choose_library(app: AppHandle) -> Result<Option<LibraryChoice>, String> {
     let backend = app.state::<Backend>();
+    let _only = config::OneAtATime::take(&backend.choosing).ok_or(CHOICE_BUSY)?;
     *backend.picked_library.lock().expect("picked lock") = None; // (an earlier pick is dropped)
     let picked = tauri::async_runtime::spawn_blocking({
         let app = app.clone();
@@ -87,29 +94,48 @@ async fn choose_library(app: AppHandle) -> Result<Option<LibraryChoice>, String>
         return Ok(None);
     };
     let folder = folder.into_path().map_err(|error| error.to_string())?;
-    let pick = config::pick_library(&backend.config_dir, &folder, &config::onedrive_roots())
-        .map_err(|error| error.to_string())?;
-    let library_root = pick.root.display().to_string();
-    if !pick.saved {
-        *backend.picked_library.lock().expect("picked lock") = Some(pick.root);
-    }
-    Ok(Some(LibraryChoice {
-        library_root,
-        in_onedrive: !pick.saved,
-    }))
+    tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || {
+            let backend = app.state::<Backend>();
+            let pick =
+                config::pick_library(&backend.config_dir, &folder, &config::onedrive_roots())
+                    .map_err(|error| error.to_string())?;
+            let library_root = pick.root.display().to_string();
+            if !pick.saved {
+                *backend.picked_library.lock().expect("picked lock") = Some(pick.root);
+            }
+            Ok(Some(LibraryChoice {
+                library_root,
+                in_onedrive: !pick.saved,
+            }))
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Save the folder `choose_library` held back, once the person chose to use it anyway. The web view
 /// names the folder it showed only so that a different pick cannot be saved in its place.
 #[tauri::command]
-fn use_picked_library(backend: State<'_, Backend>, folder: String) -> Result<String, String> {
-    config::adopt_held_library(
-        &backend.config_dir,
-        &backend.picked_library,
-        Path::new(&folder),
-    )
-    .map(|root| root.display().to_string())
-    .map_err(|error| error.to_string())
+async fn use_picked_library(app: AppHandle, folder: String) -> Result<String, String> {
+    let backend = app.state::<Backend>();
+    let _only = config::OneAtATime::take(&backend.choosing).ok_or(CHOICE_BUSY)?;
+    tauri::async_runtime::spawn_blocking({
+        let app = app.clone();
+        move || {
+            let backend = app.state::<Backend>();
+            config::adopt_held_library(
+                &backend.config_dir,
+                &backend.picked_library,
+                Path::new(&folder),
+            )
+            .map(|root| root.display().to_string())
+            .map_err(|error| error.to_string())
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Let the user pick one picture to search with. Like `choose_images`, only the path crosses to the
@@ -291,6 +317,7 @@ pub fn run() {
                 is_default,
                 config_dir,
                 picked_library: Mutex::new(None),
+                choosing: AtomicBool::new(false),
             });
             start_backend(app.handle());
             Ok(())

@@ -18,10 +18,12 @@ export function OneDriveWarning({ children }: { children?: ReactNode }) {
 /** The answer asked for when the folder just picked is inside OneDrive. Nothing is saved yet. */
 export function PickedInOneDrive({
   folder,
+  busy,
   onPickAnother,
   onUseAnyway,
 }: {
   folder: string
+  busy: boolean
   onPickAnother: () => void
   onUseAnyway: () => void
 }) {
@@ -33,13 +35,13 @@ export function PickedInOneDrive({
     >
       <p>
         <code className="break-all">{folder}</code> is in a OneDrive folder, so your pictures and
-        face data may be uploaded to Microsoft. Nothing has been saved yet.
+        face data may be uploaded to Microsoft. This folder is not saved yet.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={onPickAnother}>
+        <Button variant="outline" disabled={busy} onClick={onPickAnother}>
           Pick a different folder
         </Button>
-        <Button variant="outline" onClick={onUseAnyway}>
+        <Button variant="outline" disabled={busy} onClick={onUseAnyway}>
           Use it anyway
         </Button>
       </div>

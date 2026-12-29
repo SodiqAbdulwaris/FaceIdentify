@@ -18,3 +18,14 @@ warning looked at the folder in use.
 
 **Limits:** the shell holds one waiting folder; leaving the screen with the question open leaves the
 setting and the disk as they were.
+
+**Follow-up (edge cases found after the first merge):**
+
+- A OneDrive folder that is itself a link counts: `in_onedrive` compares with each root as written and
+  where it really is, so picking the real folder is warned about (and a new default library avoids it).
+- "Use it anyway" and the pickers take one click at a time; the buttons are unavailable meanwhile.
+  The shell refuses a second choice while one runs (`config::OneAtATime`) and makes the folder off the
+  async threads.
+- When the warning closes the keyboard returns to the button that opens the picker, and the warning
+  says "This folder is not saved yet", which stays true after an earlier folder was saved.
+

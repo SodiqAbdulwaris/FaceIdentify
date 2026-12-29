@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 pub const LIBRARY_ROOT_ENV: &str = "FACEIDENTIFY_LIBRARY_ROOT";
@@ -105,6 +106,24 @@ pub fn pick_library(
 pub fn adopt_library(config_dir: &Path, root: &Path) -> io::Result<()> {
     prepare_library(root)?;
     save_library_root(config_dir, root)
+}
+
+/// Held while one folder choice runs (the dialog, then the files it makes), so that two cannot be
+/// saving at once. Another choice meanwhile is refused, not queued.
+pub struct OneAtATime<'a>(&'a AtomicBool);
+
+impl<'a> OneAtATime<'a> {
+    pub fn take(flag: &'a AtomicBool) -> Option<Self> {
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+            .then_some(Self(flag))
+    }
+}
+
+impl Drop for OneAtATime<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 /// Use the folder the shell is holding, if it is the one the person was shown. The held folder is
@@ -228,7 +247,8 @@ pub fn onedrive_roots() -> Vec<PathBuf> {
 
 /// Whether OneDrive uploads what is put at `path`: it is under one of OneDrive's folders, or under
 /// one with the name OneDrive gives them (the variables can be missing, and a warning too many is
-/// better than one too few). A link is followed: what counts is where the files really go.
+/// better than one too few). A link is followed, in the path and in the roots: what counts is where
+/// the files really go.
 pub fn in_onedrive(path: &Path, onedrive_roots: &[PathBuf]) -> bool {
     let names = |path: &Path| -> Vec<String> {
         let text = path.to_string_lossy().to_lowercase();
@@ -240,6 +260,14 @@ pub fn in_onedrive(path: &Path, onedrive_roots: &[PathBuf]) -> bool {
     };
     // (a folder that is not there yet: the nearest one above it that is)
     let real = path.ancestors().find_map(|at| fs::canonicalize(at).ok());
+    // (a root can itself be a link: it counts as written and where it really is)
+    let roots: Vec<Vec<String>> = onedrive_roots
+        .iter()
+        .filter(|root| root.is_absolute())
+        .flat_map(|root| [Some(root.clone()), fs::canonicalize(root).ok()])
+        .flatten()
+        .map(|root| names(&root))
+        .collect();
     [Some(path.to_path_buf()), real]
         .into_iter()
         .flatten()
@@ -247,9 +275,7 @@ pub fn in_onedrive(path: &Path, onedrive_roots: &[PathBuf]) -> bool {
             let path = names(&path);
             path.iter()
                 .any(|name| name == "onedrive" || name.starts_with("onedrive - "))
-                || onedrive_roots
-                    .iter()
-                    .any(|root| root.is_absolute() && path.starts_with(&names(root)))
+                || roots.iter().any(|root| path.starts_with(root))
         })
 }
 
@@ -731,6 +757,52 @@ mod tests {
         assert!(in_onedrive(&link, &[]));
         assert!(in_onedrive(&link.join("FaceIdentify"), &[]), "not made yet");
         assert!(!in_onedrive(&dir.path().join("other"), &[]));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_onedrive_root_that_is_a_link_counts_by_where_it_really_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let (real, sync) = (dir.path().join("CloudData"), dir.path().join("Sync"));
+        fs::create_dir_all(real.join("Photos")).unwrap();
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([&sync, &real])
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        let roots = [sync.clone()]; // (what the OneDrive variable says: the link)
+
+        assert!(in_onedrive(&sync.join("Photos"), &roots), "by the link");
+        assert!(
+            in_onedrive(&real.join("Photos"), &roots),
+            "by the real folder"
+        );
+        assert!(!in_onedrive(&dir.path().join("Other"), &roots));
+        // and a new library is not put there either
+        let legacy = dir.path().join("legacy");
+        assert_eq!(
+            default_library_root(
+                None,
+                Some(real.join("Documents")),
+                None,
+                legacy.clone(),
+                &roots
+            ),
+            legacy
+        );
+    }
+
+    #[test]
+    fn only_one_folder_choice_runs_at_a_time() {
+        let flag = std::sync::atomic::AtomicBool::new(false);
+        let first = OneAtATime::take(&flag).expect("free");
+        assert!(
+            OneAtATime::take(&flag).is_none(),
+            "busy while the first is held"
+        );
+        drop(first);
+        assert!(OneAtATime::take(&flag).is_some(), "free again");
     }
 
     #[test]
