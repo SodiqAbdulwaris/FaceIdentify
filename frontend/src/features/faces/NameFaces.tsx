@@ -13,6 +13,9 @@ export const NAME_AT_ONCE = 500
 
 const plural = (n: number) => `${n} ${n === 1 ? 'face' : 'faces'}`
 
+/** Who the faces go to, and what to call them in the confirmation. */
+type Who = ({ identity_id: string } | { new_person_name: string }) & { label: string }
+
 /**
  * Gives the faces to a person in one all-or-nothing change: the person suggested, anyone in the
  * library, or one new person with a name. If a face changed meanwhile, nothing is saved and this
@@ -21,9 +24,12 @@ const plural = (n: number) => `${n} ${n === 1 ? 'face' : 'faces'}`
 export function NameFaces({
   faceIds,
   suggested,
+  onNamed,
 }: {
   faceIds: string[]
   suggested?: Suggested | null
+  /** Told what was saved (the card may be gone by then, so the screen says it). */
+  onNamed: (done: string) => void
 }) {
   const { endpoints } = useBackend()
   const queryClient = useQueryClient()
@@ -33,14 +39,16 @@ export function NameFaces({
   const { choices, query: others } = usePeopleChoices(how === 'library')
 
   const naming = useMutation({
-    mutationFn: (who: { identity_id: string } | { new_person_name: string }) =>
+    mutationFn: ({ label: _shownToThePerson, ...who }: Who) =>
       endpoints.nameFaces({ representation_ids: faceIds, ...who }),
-    onSuccess: () =>
-      Promise.all(
+    onSuccess: (_named, { label }) => {
+      onNamed(`Named ${plural(faceIds.length)} as ${label}.`)
+      return Promise.all(
         [keys.facesToName, keys.identities, keys.people, ['identity'], ['source'], ['search']].map(
           (queryKey) => queryClient.invalidateQueries({ queryKey }),
         ),
-      ),
+      )
+    },
   })
 
   const count = plural(faceIds.length)
@@ -63,7 +71,12 @@ export function NameFaces({
             size="sm"
             variant="outline"
             disabled={busy}
-            onClick={() => naming.mutate({ identity_id: suggested.identity_id })}
+            onClick={() =>
+              naming.mutate({
+                identity_id: suggested.identity_id,
+                label: personLabel(suggested.identity_id, suggested.person),
+              })
+            }
           >
             These are {personLabel(suggested.identity_id, suggested.person)}
           </Button>
@@ -96,7 +109,12 @@ export function NameFaces({
             size="sm"
             variant="outline"
             disabled={busy || !target}
-            onClick={() => naming.mutate({ identity_id: target })}
+            onClick={() =>
+              naming.mutate({
+                identity_id: target,
+                label: personLabel(target, choices.find((c) => c.id === target)?.person),
+              })
+            }
           >
             Give {count} to this person
           </Button>
@@ -117,7 +135,9 @@ export function NameFaces({
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (name.trim() && !busy) naming.mutate({ new_person_name: name.trim() })
+            if (name.trim() && !busy) {
+              naming.mutate({ new_person_name: name.trim(), label: name.trim() })
+            }
           }}
         >
           <label className="flex flex-col gap-1 text-sm">

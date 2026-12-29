@@ -37,6 +37,7 @@ from backend.app.people.use_cases import name_identity
 from backend.app.recognition.lookalike_groups import (
     Face,
     Hint,
+    clear_person,
     group_suggestion,
     lookalike_groups,
 )
@@ -63,6 +64,9 @@ class FaceToName(BaseModel):
     bounding_box: BoundingBox
     # How close this face looked to the suggested person: a score, not a probability.
     similarity: float | None
+    # Whether this face clearly resembles the group's suggested person: what the suggestion rests
+    # on, so the screen can drop it when the faces still being named no longer carry it.
+    clear: bool
 
 
 class Lookalikes(BaseModel):
@@ -135,12 +139,12 @@ def faces_to_name(
             groups += lookalike_groups([f for f in faces if space_of[f.id] == space])
         groups.sort(key=lambda g: (-len(g), g[0].id.int))
 
+        def hints_of(face: Face) -> list[Hint]:
+            return [Hint(uuid.UUID(h.identity_id), h.similarity) for h in likely.get(face.id, [])]
+
         def suggestion(group: list[Face]) -> Suggested | None:
             who = group_suggestion(
-                [
-                    [Hint(uuid.UUID(h.identity_id), h.similarity) for h in likely.get(f.id, [])]
-                    for f in group
-                ],
+                [hints_of(f) for f in group],
                 match_threshold=MATCHING["match_threshold"],
                 margin=MATCHING["margin"],
             )
@@ -182,6 +186,13 @@ def faces_to_name(
                                 height=boxes[f.id].bbox_height,
                             ),
                             similarity=score(f, suggested),
+                            clear=suggested is not None
+                            and clear_person(
+                                hints_of(f),
+                                match_threshold=MATCHING["match_threshold"],
+                                margin=MATCHING["margin"],
+                            )
+                            == uuid.UUID(suggested.identity_id),
                         )
                         for f in group
                     ],

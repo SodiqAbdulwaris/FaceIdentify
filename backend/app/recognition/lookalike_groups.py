@@ -52,23 +52,36 @@ def lookalike_groups(faces: list[Face], limit: float = LIMIT) -> list[list[Face]
     return sorted(groups, key=lambda g: (-len(g), g[0].id.int))
 
 
+def clear_person(
+    face: Sequence[Hint], *, match_threshold: float, margin: float
+) -> uuid.UUID | None:
+    """The one person a face clearly resembles, or None. `face` holds its hints, best first.
+
+    Clearly is by the two cut-offs automatic matching uses (the owner-approved policy): the best
+    hint reaches `match_threshold` and leads the next person by `margin`. Only those two: the
+    policy's other checks (detection quality, retrieval completeness) are not repeated, and a
+    neighbour that is itself unplaced does not count as a rival."""
+    if not face or face[0].similarity < match_threshold:
+        return None
+    if len(face) > 1 and face[0].similarity - face[1].similarity < margin - ROUNDING:
+        return None
+    return face[0].identity_id
+
+
 def group_suggestion(
     hints: Sequence[Sequence[Hint]], *, match_threshold: float, margin: float
 ) -> uuid.UUID | None:
     """The person to offer a group, or None. `hints` holds each face's hints, best first.
 
-    A face clearly resembles someone by the test automatic matching already uses (the owner-approved
-    policy): its best hint reaches `match_threshold` and leads the next person by `margin`. The
-    group is offered that person if every clear face names the same one and at least half the
-    group's faces do. Faces that resemble nobody clearly are neither for nor against, but too few
-    clear faces offer nothing, and a clear disagreement (Ada for some, Ben for others) offers
-    nobody rather than hide it. The half is a judgement, not a measurement."""
+    The group is offered a person if every face that clearly resembles anyone (`clear_person`)
+    names the same one and at least half the group's faces do. Faces that resemble nobody clearly
+    are neither for nor against, but too few clear faces offer nothing, and a clear disagreement
+    (Ada for some, Ben for others) offers nobody rather than hide it. The half is a judgement, not a
+    measurement. The screen applies the same rule again to the faces still being named."""
     clear = [
-        face[0].identity_id
+        who
         for face in hints
-        if face
-        and face[0].similarity >= match_threshold
-        and (len(face) == 1 or face[0].similarity - face[1].similarity >= margin - ROUNDING)
+        if (who := clear_person(face, match_threshold=match_threshold, margin=margin)) is not None
     ]
     people = set(clear)
     if len(people) != 1 or 2 * len(clear) < len(hints):

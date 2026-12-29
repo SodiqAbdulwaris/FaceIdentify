@@ -270,6 +270,7 @@ async def test_weak_suggestions_do_not_split_one_person_into_groups(
     assert sorted(shown(body)[0]) == sorted(map(str, faces))
     assert body["groups"][0]["suggested"] is None  # nobody the faces hardly resemble
     assert [f["similarity"] for f in body["groups"][0]["faces"]] == [None] * 10
+    assert [f["clear"] for f in body["groups"][0]["faces"]] == [False] * 10
 
 
 def vector(n: int) -> list[float]:
@@ -297,6 +298,8 @@ async def test_a_group_is_suggested_the_person_most_of_its_faces_clearly_resembl
     scores = [f["similarity"] for f in body["groups"][0]["faces"]]
     assert sorted(x for x in scores if x is not None) == [0.6] * 6
     assert scores.count(None) == 4  # a score only where the face has one for her
+    # the screen needs to know which faces the suggestion rests on, to keep applying the half rule
+    assert [f["clear"] for f in body["groups"][0]["faces"]].count(True) == 6
 
 
 async def test_a_clear_disagreement_inside_a_group_suggests_nobody(
@@ -314,6 +317,7 @@ async def test_a_clear_disagreement_inside_a_group_suggests_nobody(
     assert [len(g) for g in shown(body)] == [8]
     assert suggested_for(body) == [None]
     assert {f["similarity"] for f in body["groups"][0]["faces"]} == {None}
+    assert {f["clear"] for f in body["groups"][0]["faces"]} == {False}
 
 
 async def test_one_clear_dissent_in_a_large_group_suggests_nobody(
