@@ -505,30 +505,52 @@ _FAILED = (
 _batch_turn = threading.Lock()
 
 
+class BatchProgress(BaseModel):
+    """The pictures whose newest run was requested after `since`: this batch, whatever the library
+    held before. A stopped or recycled picture is not in it."""
+
+    total: int
+    done: int
+    failed: int
+    active: int
+
+
 class BatchCounts(BaseModel):
     """Every visible picture whose original is there, by its newest run: `done`, `active` (queued
-    or being processed), `failed`, and `waiting` (never processed, or stopped)."""
+    or being processed), `failed`, and `waiting` (never processed, or stopped). `as_of` is the
+    server's time of the reading: a screen that sees nothing active keeps it as the `since` of the
+    next batch. `batch` is set when `since` was asked for."""
 
     pictures: int
     done: int
     active: int
     failed: int
     waiting: int
+    as_of: datetime
+    batch: BatchProgress | None
 
 
-def _pictures(session: Session) -> list[tuple[uuid.UUID, str | None, bool]]:
-    """Each picture's id, its newest run's state (None: never processed) and whether it has a
-    result, oldest first. A recycled, deleted or missing picture, a video and a camera are not
-    in it."""
-    newest = (
-        select(ProcessingRun.state)
-        .where(ProcessingRun.source_id == Source.id)
-        .order_by(ProcessingRun.created_at.desc(), ProcessingRun.id.desc())
-        .limit(1)
-        .scalar_subquery()
-    )
+def _pictures(session: Session) -> list[tuple[uuid.UUID, str | None, bool, datetime | None]]:
+    """Each picture's id, its newest run's state (None: never processed), whether it has a result
+    and when that run was requested, oldest first. A recycled, deleted or missing picture, a video
+    and a camera are not in it."""
+
+    def newest(column: Any) -> Any:
+        return (
+            select(column)
+            .where(ProcessingRun.source_id == Source.id)
+            .order_by(ProcessingRun.created_at.desc(), ProcessingRun.id.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+
     rows = session.execute(
-        select(Source.id, newest, Source.current_processing_run_id.is_not(None))
+        select(
+            Source.id,
+            newest(ProcessingRun.state),
+            Source.current_processing_run_id.is_not(None),
+            newest(ProcessingRun.requested_at),
+        )
         .join(Artifact, Artifact.id == Source.original_artifact_id)
         .where(
             Source.kind == SourceKind.IMAGE,
@@ -537,23 +559,47 @@ def _pictures(session: Session) -> list[tuple[uuid.UUID, str | None, bool]]:
         )
         .order_by(Source.created_at, Source.id)
     )
-    return [(id_, state, has_result) for id_, state, has_result in rows]
+    return [(id_, state, has_result, at) for id_, state, has_result, at in rows]
 
 
-def _counts(session: Session) -> BatchCounts:
-    states = [state for _id, state, _result in _pictures(session)]
+def _counts(session: Session, as_of: datetime, since: datetime | None) -> BatchCounts:
+    pictures = _pictures(session)
+    states = [state for _id, state, _result, _at in pictures]
+    batch = (
+        None
+        if since is None
+        else [state for _id, state, _result, at in pictures if at is not None and at > since]
+    )
     return BatchCounts(
         pictures=len(states),
         done=states.count(ProcessingRunState.COMPLETED),
         active=sum(state in IN_FLIGHT for state in states),
         failed=sum(state in _FAILED for state in states),
         waiting=sum(state is None or state == ProcessingRunState.CANCELLED for state in states),
+        as_of=as_of,
+        batch=None
+        if batch is None
+        else BatchProgress(
+            done=batch.count(ProcessingRunState.COMPLETED),
+            failed=sum(state in _FAILED for state in batch),
+            active=sum(state in IN_FLIGHT for state in batch),
+            total=sum(state != ProcessingRunState.CANCELLED for state in batch),
+        ),
     )
 
 
+def _read_counts(library: Library, backend: Backend, since: datetime | None = None) -> BatchCounts:
+    as_of = backend.settings.clock()  # (before the read: a run queued after it is after `as_of`)
+    return library.unit_of_work.read(lambda session: _counts(session, as_of, since))
+
+
 @router.get("/processing/batch")
-def batch_counts(library: Library) -> BatchCounts:
-    return library.unit_of_work.read(_counts)
+def batch_counts(
+    library: Library,
+    backend: Annotated[Backend, Depends(get_backend)],
+    since: Annotated[datetime | None, Query()] = None,
+) -> BatchCounts:
+    return _read_counts(library, backend, since)
 
 
 @router.post("/processing/batch/stop", status_code=202)
@@ -562,7 +608,7 @@ def stop_batch(library: Library, backend: Annotated[Backend, Depends(get_backend
     nothing is cut off half way and finished results stay. A repeat is harmless."""
 
     def queued(session: Session) -> list[uuid.UUID]:
-        pictures = [id_ for id_, _state, _result in _pictures(session)]
+        pictures = [id_ for id_, *_rest in _pictures(session)]
         return list(
             session.scalars(
                 select(ProcessingRun.id).where(
@@ -580,7 +626,7 @@ def stop_batch(library: Library, backend: Annotated[Backend, Depends(get_backend
             except CancelError:  # it has started or ended meanwhile: it is the picture in hand
                 continue
             backend.announce_run(cancelled.run_id)
-    return library.unit_of_work.read(_counts)
+    return _read_counts(library, backend)
 
 
 @router.post("/processing/batch/start", status_code=202)
@@ -590,7 +636,7 @@ def start_batch(library: Library, backend: Annotated[Backend, Depends(get_backen
     with _batch_turn:  # (read inside: a second request sees what the first queued)
         leftovers = [
             (id_, has_result)
-            for id_, state, has_result in library.unit_of_work.read(_pictures)
+            for id_, state, has_result, _at in library.unit_of_work.read(_pictures)
             if state is None or state == ProcessingRunState.CANCELLED or state in _FAILED
         ]
         for source_id, has_result in leftovers:
@@ -600,4 +646,4 @@ def start_batch(library: Library, backend: Annotated[Backend, Depends(get_backen
                 # 404 and 409: it was deleted or changed since it was read; 503: no models
                 if refused.status_code not in (404, 409):
                     raise
-    return library.unit_of_work.read(_counts)
+    return _read_counts(library, backend)

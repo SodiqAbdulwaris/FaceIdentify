@@ -49,10 +49,20 @@ export function importSummary({
   return parts.join(' ')
 }
 
-/** How far the library's pictures have got, failures counted apart from what is done. */
-export function batchSummary({ pictures, done, failed, waiting }: BatchCounts): string {
-  const parts = [`${done} of ${pictures} ${pictures === 1 ? 'picture' : 'pictures'} done`]
-  if (failed > 0) parts.push(`${failed} failed`)
-  if (waiting > 0) parts.push(`${waiting} not started`)
-  return parts.join(' · ')
+/**
+ * How far this batch has got, failures apart; when the batch's start is not known (after a restart)
+ * only how many are left, never an invented total. With nothing running, only the failures.
+ */
+export function batchSummary(
+  { active, failed, batch }: BatchCounts,
+  importing: boolean,
+): string | null {
+  if (active > 0 || importing) {
+    if (batch === null) return active > 0 ? `${active} left` : null
+    if (batch.total === 0) return null
+    const parts = [`${batch.done} of ${batch.total} done`]
+    if (batch.failed > 0) parts.push(`${batch.failed} failed`)
+    return parts.join(' · ')
+  }
+  return failed > 0 ? `${failed} failed` : null
 }

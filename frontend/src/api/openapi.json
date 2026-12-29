@@ -16,11 +16,26 @@
         "type": "object"
       },
       "BatchCounts": {
-        "description": "Every visible picture whose original is there, by its newest run: `done`, `active` (queued\nor being processed), `failed`, and `waiting` (never processed, or stopped).",
+        "description": "Every visible picture whose original is there, by its newest run: `done`, `active` (queued\nor being processed), `failed`, and `waiting` (never processed, or stopped). `as_of` is the\nserver's time of the reading: a screen that sees nothing active keeps it as the `since` of the\nnext batch. `batch` is set when `since` was asked for.",
         "properties": {
           "active": {
             "title": "Active",
             "type": "integer"
+          },
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BatchProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "done": {
             "title": "Done",
@@ -44,9 +59,40 @@
           "done",
           "active",
           "failed",
-          "waiting"
+          "waiting",
+          "as_of",
+          "batch"
         ],
         "title": "BatchCounts",
+        "type": "object"
+      },
+      "BatchProgress": {
+        "description": "The pictures whose newest run was requested after `since`: this batch, whatever the library\nheld before. A stopped or recycled picture is not in it.",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "done",
+          "failed",
+          "active"
+        ],
+        "title": "BatchProgress",
         "type": "object"
       },
       "BoundingBox": {
@@ -4489,6 +4535,25 @@
     "/api/v1/processing/batch": {
       "get": {
         "operationId": "batch_counts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

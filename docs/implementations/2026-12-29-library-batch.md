@@ -8,10 +8,15 @@
   processed (`features/library/importBatch.ts`). Videos wait for a click. If processing is not
   available (no models yet), the import still succeeds and the notice says so once. The import runs
   outside the screen, so leaving the Library does not end it; its progress is in the UI store.
-- **One count for the whole library:** `GET /processing/batch` counts every visible, available
-  picture by its newest run, so it is right for more than one page and after a restart. It counts
-  the whole library, not one import: with 1,000 finished pictures an import of 80 reads "1,012 of
-  1,080 done". The plan's "12 of 80" is the same line for a library that began empty.
+- **The batch, not the library:** `GET /processing/batch` counts every visible, available picture
+  by its newest run, so it is right for more than one page. The Library line counts the batch: the
+  Library keeps (in the UI store) the server's time when it last saw nothing queued or running and
+  nothing being imported (`idleSince`) and asks `?since=` that time, so importing 80 pictures into
+  a library of 1,000 finished ones reads "0 of 80 done" up to "80 of 80 done", failures apart, and
+  "Process all" counts the pictures it queued. Pictures added meanwhile join it (the total grows);
+  a stopped or recycled picture leaves it; older failures are not in it. With nothing running there
+  is no batch line, only "N failed" and Process all. Nothing is stored: after a restart mid-batch
+  the start is unknown and the line says "68 left", never a total.
 - **Stop and Process all:** `POST /processing/batch/stop` cancels the picture runs still queued and
   leaves the one in hand to end by itself, so no half-made result is kept. `POST /processing/batch/start`
   queues pictures never processed, stopped or failed. `ProcessSourceUseCase` now refuses a second run
@@ -25,7 +30,7 @@
   twice. Stop only cancels a run that is still queued (`queued_only`), so a run claimed a moment
   earlier is never asked to stop.
 
-**Limits:** a picture requested just as Stop is pressed is queued after it; Stop runs again when the
+**Limits:** a batch that began while no Library screen saw the queue empty (a restart) has no total. A picture requested just as Stop is pressed is queued after it; Stop runs again when the
 import ends to catch it, and the scheduler may already have started that one. A picture whose file
 was deleted outside the app counts until the app next checks it (it is checked when processed, as
 elsewhere). A reprocess that fails is queued again by every Process all.

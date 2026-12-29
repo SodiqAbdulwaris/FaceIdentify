@@ -83,7 +83,15 @@ function stubBackend(handlers: Handler[]) {
     { path: '/api/v1/cameras', respond: [] }, // the layout asks whether a camera is on
     {
       path: '/api/v1/processing/batch', // the library asks how far its pictures have got
-      respond: { pictures: 0, done: 0, active: 0, failed: 0, waiting: 0 },
+      respond: {
+        pictures: 0,
+        done: 0,
+        active: 0,
+        failed: 0,
+        waiting: 0,
+        as_of: '2026-01-01T00:00:00Z',
+        batch: null,
+      },
     },
     {
       path: '/api/v1/runtime/models/download/progress',

@@ -28,11 +28,23 @@ BATCH = "/api/v1/processing/batch"
 RUNS = "/api/v1/processing-runs"
 
 
-async def counts(api: Api) -> dict[str, int]:
-    response = await api.client.get(BATCH)
+LIBRARY = ("pictures", "done", "active", "failed", "waiting")
+
+
+def library(body: dict[str, Any]) -> dict[str, int]:
+    """The library-wide counts of an answer (the batch and the time it was read are apart)."""
+    return {name: body[name] for name in LIBRARY}
+
+
+async def read(api: Api, since: str | None = None) -> dict[str, Any]:
+    response = await api.client.get(BATCH, params={} if since is None else {"since": since})
     assert response.status_code == 200, response.text
-    body: dict[str, int] = response.json()
+    body: dict[str, Any] = response.json()
     return body
+
+
+async def counts(api: Api) -> dict[str, int]:
+    return library(await read(api))
 
 
 def run_states(api: Api) -> dict[str, list[str]]:
@@ -119,10 +131,10 @@ async def test_stop_cancels_what_is_queued_and_leaves_the_rest_alone(processing_
     assert states[in_hand["id"]] == "RUNNING"  # the picture in hand is left to end by itself
     assert states[finished_one["id"]] == "COMPLETED"  # finished results stay
     assert states[queued_video["id"]] == "PENDING"  # a video was a deliberate click
-    assert response.json() == {
+    assert library(response.json()) == {
         "pictures": 4, "done": 1, "active": 1, "failed": 0, "waiting": 2
     }  # fmt: skip
-    assert again.json() == response.json()  # a repeat changes nothing
+    assert library(again.json()) == library(response.json())  # a repeat changes nothing
 
 
 async def test_stop_never_asks_a_run_that_has_just_started_to_stop(
@@ -157,7 +169,7 @@ async def test_process_all_goes_on_past_a_picture_deleted_meanwhile(
     listed = processing_routes._pictures
 
     def with_a_ghost(session: Any) -> Any:
-        return [(uuid.uuid4(), None, False), *listed(session)]  # deleted since it was read
+        return [(uuid.uuid4(), None, False, None), *listed(session)]  # deleted since it was read
 
     monkeypatch.setattr(processing_routes, "_pictures", with_a_ghost)
 
@@ -238,7 +250,7 @@ async def test_process_all_queues_the_leftovers_once(processing_api: Api) -> Non
     assert states[busy["id"]] == ["PENDING"]
     assert states[shelf[5]["id"]] == ["PENDING"]  # never processed too
     assert video["id"] not in states  # a video waits for its own click
-    assert second.json() == first.json() == {
+    assert library(second.json()) == library(first.json()) == {
         "pictures": 6, "done": 1, "active": 5, "failed": 0, "waiting": 0
     }  # fmt: skip
 
@@ -285,5 +297,45 @@ async def test_after_a_restart_the_queue_goes_on_and_process_all_adds_only_what_
             await finished(second, run["id"])
         again = await second.client.post(f"{BATCH}/start")
 
-        assert again.json() == {"pictures": 2, "done": 2, "active": 0, "failed": 0, "waiting": 0}
+        assert library(again.json()) == {
+            "pictures": 2,
+            "done": 2,
+            "active": 0,
+            "failed": 0,
+            "waiting": 0,
+        }
         assert all(len(states) == 1 for states in run_states(second).values())  # none twice
+
+
+async def test_the_batch_counts_only_what_was_queued_since_the_library_went_busy(
+    processing_api: Api,
+) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    shelf = await pictures(api, 8)
+    for source, state in zip(shelf[:3], ["COMPLETED", "COMPLETED", "FAILED"], strict=True):
+        run = await process(api, source)  # finished or failed before the batch
+        set_states(api, run["id"], state, state)
+    idle = await read(api)
+    assert idle["batch"] is None  # nothing was asked about
+    since = idle["as_of"]
+    assert (await read(api, since))["batch"] == {"total": 0, "done": 0, "failed": 0, "active": 0}
+
+    api.clock.advance(seconds=1)
+    batch = [await process(api, source) for source in shelf[3:6]]  # this batch: three pictures
+    set_states(api, batch[0]["id"], "COMPLETED", "COMPLETED")
+    set_states(api, batch[1]["id"], "FAILED", "FAILED")
+
+    assert (await read(api, since))["batch"] == {"total": 3, "done": 1, "failed": 1, "active": 1}
+
+    # more pictures join it and the total grows; a stopped one and a recycled one leave it
+    joined = await process(api, shelf[6])
+    await api.client.post(f"{RUNS}/{joined['id']}/cancel")
+    await process(api, shelf[7])
+    await api.client.delete(f"/api/v1/sources/{shelf[3]['id']}")  # (it had finished)
+
+    assert (await read(api, since))["batch"] == {"total": 3, "done": 0, "failed": 1, "active": 2}
+    # the library as a whole still counts the older failure and the finished pictures
+    assert library(await read(api, since)) == {
+        "pictures": 7, "done": 2, "active": 2, "failed": 2, "waiting": 1,
+    }  # fmt: skip

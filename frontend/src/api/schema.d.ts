@@ -1171,11 +1171,19 @@ export interface components {
         /**
          * BatchCounts
          * @description Every visible picture whose original is there, by its newest run: `done`, `active` (queued
-         *     or being processed), `failed`, and `waiting` (never processed, or stopped).
+         *     or being processed), `failed`, and `waiting` (never processed, or stopped). `as_of` is the
+         *     server's time of the reading: a screen that sees nothing active keeps it as the `since` of the
+         *     next batch. `batch` is set when `since` was asked for.
          */
         BatchCounts: {
             /** Active */
             active: number;
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            batch: components["schemas"]["BatchProgress"] | null;
             /** Done */
             done: number;
             /** Failed */
@@ -1184,6 +1192,21 @@ export interface components {
             pictures: number;
             /** Waiting */
             waiting: number;
+        };
+        /**
+         * BatchProgress
+         * @description The pictures whose newest run was requested after `since`: this batch, whatever the library
+         *     held before. A stopped or recycled picture is not in it.
+         */
+        BatchProgress: {
+            /** Active */
+            active: number;
+            /** Done */
+            done: number;
+            /** Failed */
+            failed: number;
+            /** Total */
+            total: number;
         };
         /** BoundingBox */
         BoundingBox: {
@@ -3280,7 +3303,9 @@ export interface operations {
     };
     batch_counts: {
         parameters: {
-            query?: never;
+            query?: {
+                since?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;

@@ -63,12 +63,20 @@ export function LibraryPage() {
 
   const batch = useQuery({
     queryKey: keys.batch,
-    queryFn: () => endpoints.batchCounts(),
+    queryFn: () => endpoints.batchCounts(useUi.getState().idleSince),
     enabled: !bin,
   })
   const counts = batch.data
+  // The queue is empty (and no import is between two files): a batch that starts now is counted
+  // from this moment.
+  useEffect(() => {
+    if (counts && counts.active === 0 && useUi.getState().importRun === null) {
+      useUi.setState({ idleSince: counts.as_of })
+    }
+  }, [counts])
   const leftovers = counts ? counts.failed + counts.waiting : 0
   const importing = importImages.isPending || importRun !== null
+  const summary = !bin && counts ? batchSummary(counts, importRun !== null) : null
   const refreshBatch = () => queryClient.invalidateQueries({ queryKey: keys.sources })
 
   const startAll = useMutation({
@@ -153,9 +161,9 @@ export function LibraryPage() {
           Choose another folder in Setup
         </Link>
       </OneDriveWarning>
-      {!bin && counts && counts.pictures > 0 ? (
+      {summary ? (
         <p aria-label="Batch progress" role="status" className="text-sm text-muted-foreground">
-          {batchSummary(counts)}
+          {summary}
         </p>
       ) : null}
       {notice ? (
