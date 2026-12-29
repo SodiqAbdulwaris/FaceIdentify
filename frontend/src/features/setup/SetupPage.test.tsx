@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LibraryChoice } from '@/native/backend'
 import { apiError, failure, renderApp, type Handler } from '@/test/harness'
 
 const chooseModels = vi.hoisted(() => vi.fn<(kind: 'zip' | 'folder') => Promise<string | null>>())
-const chooseLibrary = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
+const chooseLibrary = vi.hoisted(() => vi.fn<() => Promise<LibraryChoice | null>>())
+const keepPickedLibrary = vi.hoisted(() => vi.fn<() => Promise<string>>())
 const libraryInOneDrive = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
 const librarySetByEnvironment = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
 vi.mock('@/native/backend', async (importOriginal) => ({
@@ -12,11 +14,17 @@ vi.mock('@/native/backend', async (importOriginal) => ({
   inShell: () => true,
   chooseModels,
   chooseLibrary,
+  keepPickedLibrary,
   libraryInOneDrive,
   librarySetByEnvironment,
   libraryRoot: async () => 'C:\\Users\\me\\Documents\\FaceIdentify',
 }))
 
+const outside = { library_root: 'D:\\Pictures\\FaceIdentify', in_onedrive: false }
+const inside = {
+  library_root: 'C:\\Users\\me\\OneDrive\\Pictures\\FaceIdentify',
+  in_onedrive: true,
+}
 const MODELS = '/api/v1/runtime/models'
 const MODE = '/api/v1/runtime/recognition-mode'
 
@@ -56,6 +64,7 @@ function setup(extra: Handler[] = [], installed = false, mode = 'NONE') {
 beforeEach(() => {
   chooseModels.mockReset()
   chooseLibrary.mockReset()
+  keepPickedLibrary.mockReset()
   libraryInOneDrive.mockReset().mockResolvedValue(false)
   librarySetByEnvironment.mockReset().mockResolvedValue(false)
 })
@@ -81,7 +90,7 @@ describe('first-run setup', () => {
 
   it('shows where the library is kept and saves another folder for the next start', async () => {
     const user = userEvent.setup()
-    chooseLibrary.mockResolvedValueOnce('D:\\Pictures\\FaceIdentify')
+    chooseLibrary.mockResolvedValueOnce(outside)
     setup()
 
     expect(await screen.findByText('C:\\Users\\me\\Documents\\FaceIdentify')).toBeInTheDocument()
@@ -102,6 +111,63 @@ describe('first-run setup', () => {
     expect(await screen.findByRole('status', { name: 'Library in OneDrive' })).toHaveTextContent(
       'may be uploaded to Microsoft',
     )
+  })
+
+  it('warns at once about a picked folder in OneDrive and saves nothing until told to', async () => {
+    const user = userEvent.setup()
+    chooseLibrary.mockResolvedValueOnce(inside)
+    setup()
+    await user.click(await screen.findByRole('button', { name: 'Choose another folder…' }))
+
+    const warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+    expect(warning).toHaveTextContent('may be uploaded to Microsoft')
+    expect(warning).toHaveTextContent(inside.library_root)
+    expect(screen.queryByText(/used after you restart/)).toBeNull()
+    expect(keepPickedLibrary).not.toHaveBeenCalled()
+  })
+
+  it('lets the person pick another folder instead of one in OneDrive', async () => {
+    const user = userEvent.setup()
+    chooseLibrary.mockResolvedValueOnce(inside).mockResolvedValueOnce(outside)
+    setup()
+    await user.click(await screen.findByRole('button', { name: 'Choose another folder…' }))
+    const warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+
+    await user.click(within(warning).getByRole('button', { name: 'Pick a different folder' }))
+
+    expect(await screen.findByText(/used after you restart/)).toHaveTextContent(outside.library_root)
+    expect(screen.queryByRole('alert', { name: 'Picked folder in OneDrive' })).toBeNull()
+    expect(keepPickedLibrary).not.toHaveBeenCalled()
+  })
+
+  it('leaves the library as it was when the other pick is cancelled', async () => {
+    const user = userEvent.setup()
+    chooseLibrary.mockResolvedValueOnce(inside).mockResolvedValueOnce(null)
+    setup()
+    await user.click(await screen.findByRole('button', { name: 'Choose another folder…' }))
+    const warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+
+    await user.click(within(warning).getByRole('button', { name: 'Pick a different folder' }))
+
+    await waitFor(() => expect(chooseLibrary).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('alert', { name: 'Picked folder in OneDrive' })).toBeNull()
+    expect(screen.queryByText(/used after you restart/)).toBeNull()
+    expect(keepPickedLibrary).not.toHaveBeenCalled()
+  })
+
+  it('saves the folder in OneDrive only when the person says to use it anyway', async () => {
+    const user = userEvent.setup()
+    chooseLibrary.mockResolvedValueOnce(inside)
+    keepPickedLibrary.mockResolvedValueOnce(inside.library_root)
+    setup()
+    await user.click(await screen.findByRole('button', { name: 'Choose another folder…' }))
+    const warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+
+    await user.click(within(warning).getByRole('button', { name: 'Use it anyway' }))
+
+    expect(await screen.findByText(/used after you restart/)).toHaveTextContent(inside.library_root)
+    expect(screen.queryByRole('alert', { name: 'Picked folder in OneDrive' })).toBeNull()
+    expect(keepPickedLibrary).toHaveBeenCalledOnce()
   })
 
   it('offers no other folder while the environment names it, as the choice would not be used', async () => {

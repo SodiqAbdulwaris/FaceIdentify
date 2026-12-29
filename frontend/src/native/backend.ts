@@ -57,9 +57,21 @@ export async function chooseModels(kind: 'zip' | 'folder'): Promise<string | nul
   return inShell() ? invoke<string | null>('choose_models', { kind }) : null
 }
 
+export interface LibraryChoice {
+  library_root: string
+  /** OneDrive would upload it: the shell has saved nothing and waits for `keepPickedLibrary`. */
+  in_onedrive: boolean
+}
+
 /** The folder the user picks to keep the library in (saved by the shell, used after a restart). */
-export async function chooseLibrary(): Promise<string | null> {
-  return inShell() ? invoke<string | null>('choose_library') : null
+export async function chooseLibrary(): Promise<LibraryChoice | null> {
+  return inShell() ? invoke<LibraryChoice | null>('choose_library') : null
+}
+
+/** Save the folder in OneDrive that the shell is holding, once the user chose to use it anyway. */
+export async function keepPickedLibrary(): Promise<string> {
+  if (!inShell()) throw new Error(NO_SHELL_MESSAGE)
+  return invoke<string>('use_picked_library')
 }
 
 /** Where the library is kept (empty outside the shell). */

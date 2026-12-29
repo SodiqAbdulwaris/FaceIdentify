@@ -5,14 +5,14 @@ import type { ModeOption } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import {
-  chooseLibrary,
   chooseModels,
   inShell,
   libraryRoot,
   librarySetByEnvironment,
 } from '@/native/backend'
 import { errorMessage } from '../library/messages'
-import { OneDriveWarning } from '../OneDriveWarning'
+import { OneDriveWarning, PickedInOneDrive } from '../OneDriveWarning'
+import { useLibraryPick } from '../useLibraryPick'
 
 const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`
 const modeName = (mode: string) => (mode === 'ASSISTED' ? 'Assisted' : 'Automatic')
@@ -40,18 +40,7 @@ function LibraryStep() {
     queryKey: ['library-set-by-environment'],
     queryFn: librarySetByEnvironment,
   })
-  const [saved, setSaved] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
-
-  async function choose() {
-    setFailed(false)
-    try {
-      const picked = await chooseLibrary()
-      if (picked !== null) setSaved(picked)
-    } catch {
-      setFailed(true)
-    }
-  }
+  const { saved, waiting, failed, choose, keepAnyway } = useLibraryPick()
 
   return (
     <section aria-labelledby="library-heading" className="flex flex-col gap-3">
@@ -77,6 +66,13 @@ function LibraryStep() {
             Choose another folder…
           </Button>
         </div>
+      ) : null}
+      {waiting !== null ? (
+        <PickedInOneDrive
+          folder={waiting}
+          onPickAnother={() => void choose()}
+          onUseAnyway={() => void keepAnyway()}
+        />
       ) : null}
       {saved !== null ? (
         <p role="status">

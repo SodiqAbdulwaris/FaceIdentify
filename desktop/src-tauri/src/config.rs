@@ -80,6 +80,32 @@ pub fn prepare_library(root: &Path) -> io::Result<()> {
     fs::remove_file(&probe)
 }
 
+/// What picking a folder came to: the library folder it means, and whether it was saved. A folder
+/// OneDrive uploads is not: the person decides first, and until then nothing is made or saved.
+pub struct Pick {
+    pub root: PathBuf,
+    pub saved: bool,
+}
+
+pub fn pick_library(
+    config_dir: &Path,
+    folder: &Path,
+    onedrive_roots: &[PathBuf],
+) -> io::Result<Pick> {
+    let root = library_in(folder);
+    if in_onedrive(&root, onedrive_roots) {
+        return Ok(Pick { root, saved: false });
+    }
+    adopt_library(config_dir, &root)?;
+    Ok(Pick { root, saved: true })
+}
+
+/// Use `root` from the next start: make it, check that it takes files, then save the choice.
+pub fn adopt_library(config_dir: &Path, root: &Path) -> io::Result<()> {
+    prepare_library(root)?;
+    save_library_root(config_dir, root)
+}
+
 fn write_probe(root: &Path) -> PathBuf {
     root.join(format!(".faceidentify-write-test-{}", std::process::id()))
 }
@@ -602,6 +628,41 @@ mod tests {
         let file = dir.path().join("file");
         fs::write(&file, "").unwrap();
         assert!(prepare_library(&file).is_err());
+    }
+
+    #[test]
+    fn a_pick_inside_onedrive_saves_and_makes_nothing_until_confirmed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (config, cloud) = (dir.path().join("config"), dir.path().join("Cloud"));
+        let before = dir.path().join("before");
+        save_library_root(&config, &before).unwrap();
+        let picked = cloud.join("Pictures");
+        fs::create_dir_all(&picked).unwrap();
+
+        let pick = pick_library(&config, &picked, std::slice::from_ref(&cloud)).unwrap();
+
+        assert_eq!(pick.root, picked.join("FaceIdentify"));
+        assert!(!pick.saved);
+        assert!(!pick.root.exists(), "no folder is made");
+        assert_eq!(load_saved_library_root(&config), Some(before.clone()));
+        // leaving it there (cancelling) is leaving everything as it was; confirming keeps it
+        adopt_library(&config, &pick.root).unwrap();
+        assert!(pick.root.is_dir());
+        assert_eq!(load_saved_library_root(&config), Some(pick.root));
+    }
+
+    #[test]
+    fn a_pick_outside_onedrive_is_saved_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config");
+        let picked = dir.path().join("Pictures");
+        fs::create_dir(&picked).unwrap();
+
+        let pick = pick_library(&config, &picked, &[dir.path().join("Cloud")]).unwrap();
+
+        assert!(pick.saved);
+        assert!(pick.root.is_dir());
+        assert_eq!(load_saved_library_root(&config), Some(pick.root));
     }
 
     #[cfg(windows)]
