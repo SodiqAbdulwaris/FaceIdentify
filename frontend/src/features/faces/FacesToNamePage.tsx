@@ -49,7 +49,17 @@ export function FacesToNamePage() {
     refetchOnWindowFocus: false,
   })
   const [apart, setApart] = useState<ReadonlySet<string>>(new Set()) // taken out of their group
-  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set())
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set()) // unticked by hand
+  // A face is named only once its crop has been drawn. One whose picture failed is named only if
+  // ticked on purpose.
+  const [shown, setShown] = useState<ReadonlySet<string>>(new Set())
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
+  const [forced, setForced] = useState<ReadonlySet<string>>(new Set())
+  const [notice, setNotice] = useState<{ text: string } | null>(null)
+  const noticeRef = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    noticeRef.current?.focus() // the button that was pressed is gone with its card
+  }, [notice])
   const [joined, setJoined] = useState<ReadonlySet<string>>(new Set()) // groups put together
 
   const [focus, setFocus] = useState<string | null>(null)
@@ -65,8 +75,8 @@ export function FacesToNamePage() {
     .flatMap((group) => {
       const fresh = group.faces.filter((face) => !seen.has(face.representation_id))
       fresh.forEach((face) => seen.add(face.representation_id))
-      // (the faces the server put in the group, so that hiding a repeat does not make a new card)
-      const origin = group.faces.map((face) => face.representation_id).join('+')
+      // (a card is new when the faces it shows change on a reload, not when one is taken out)
+      const origin = fresh.map((face) => face.representation_id).join('+')
       const inside = fresh.filter((face) => !apart.has(face.representation_id))
       return [
         ...(inside.length > 0
@@ -82,7 +92,18 @@ export function FacesToNamePage() {
           })),
       ]
     })
-  const ticked = (card: Card) => card.faces.filter((f) => !unticked.has(f.representation_id))
+  const stateOf = (face: FaceToName): FaceState =>
+    shown.has(face.representation_id)
+      ? 'ready'
+      : failed.has(face.representation_id)
+        ? 'failed'
+        : 'loading'
+  const ticked = (face: FaceToName) =>
+    stateOf(face) === 'ready'
+      ? !unticked.has(face.representation_id)
+      : stateOf(face) === 'failed' && forced.has(face.representation_id)
+  const named = (card: Card) => card.faces.filter(ticked)
+  const add = (set: ReadonlySet<string>, id: string) => (set.has(id) ? set : new Set(set).add(id))
   const together = cards.filter((card) => joined.has(cardKey(card)))
   const first = pages[0]
 
@@ -131,26 +152,47 @@ export function FacesToNamePage() {
         >
           <p className="font-medium">
             {plural(together.length, 'group', 'groups')} picked:{' '}
-            {plural(together.flatMap(ticked).length, 'face', 'faces')} will be named together
+            {plural(together.flatMap(named).length, 'face', 'faces')} will be named together
           </p>
-          <NameFaces faceIds={together.flatMap(ticked).map((f) => f.representation_id)} />
+          <NameFaces
+            faceIds={together.flatMap(named).map((f) => f.representation_id)}
+            onNamed={(text) => setNotice({ text })}
+          />
         </div>
+      ) : null}
+      {notice ? (
+        <p
+          ref={noticeRef}
+          role="status"
+          aria-label="Naming result"
+          tabIndex={-1}
+          className="sticky top-0 z-20 rounded-md border bg-background p-3 font-medium shadow-sm"
+        >
+          {notice.text}
+        </p>
       ) : null}
       <ul className="flex flex-col gap-3">
         {cards.map((card) => (
           <li key={cardKey(card)}>
             <GroupCard
               card={card}
-              unticked={unticked}
+              stateOf={stateOf}
+              ticked={ticked}
               picked={joined.has(cardKey(card))}
               onPick={() => setJoined(toggled(joined, cardKey(card)))}
-              onTick={(id) => setUnticked(toggled(unticked, id))}
-              onUnseen={(id) => setUnticked((now) => new Set(now).add(id))}
+              onTick={(id) =>
+                failed.has(id) && !shown.has(id)
+                  ? setForced(toggled(forced, id))
+                  : setUnticked(toggled(unticked, id))
+              }
+              onShown={(id) => setShown((now) => add(now, id))}
+              onFail={(id) => setFailed((now) => add(now, id))}
+              onNamed={(text) => setNotice({ text })}
               onTakeOut={(id) => {
                 setApart(new Set(apart).add(id))
                 setFocus(headingId(card)) // the button goes away: keep the keyboard in the card
               }}
-              selected={ticked(card).map((f) => f.representation_id)}
+              selected={named(card)}
             />
           </li>
         ))}
@@ -174,37 +216,52 @@ export function FacesToNamePage() {
   )
 }
 
+type FaceState = 'loading' | 'ready' | 'failed'
+
 function GroupCard({
   card,
-  unticked,
+  stateOf,
+  ticked,
   picked,
   selected,
   onPick,
   onTick,
-  onUnseen,
+  onShown,
+  onFail,
+  onNamed,
   onTakeOut,
 }: {
   card: Card
-  unticked: ReadonlySet<string>
+  stateOf: (face: FaceToName) => FaceState
+  ticked: (face: FaceToName) => boolean
   picked: boolean
-  selected: string[]
+  selected: FaceToName[] // the faces that would be named
   onPick: () => void
   onTick: (id: string) => void
-  onUnseen: (id: string) => void
+  onShown: (id: string) => void
+  onFail: (id: string) => void
+  onNamed: (done: string) => void
   onTakeOut: (id: string) => void
 }) {
   const alone = card.faces.length === 1
   const title = alone ? 'A face on its own' : `${card.faces.length} faces that look alike`
   const id = headingId(card)
+  // The suggestion rests on the faces that clearly resemble the person: it is offered only while
+  // at least half the faces still being named do (the rule the server used on the whole group).
+  const carried = selected.filter((face) => face.clear).length
+  const holds = card.suggested !== null && 2 * carried >= selected.length
+  const suggested =
+    card.suggested !== null && (selected.length === 0 || holds) ? card.suggested : null
+  const loading = card.faces.filter((face) => stateOf(face) === 'loading').length
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-3 rounded-md border p-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <h2 id={id} tabIndex={-1} className="font-medium outline-none">
           {title}
         </h2>
-        {card.suggested ? (
+        {suggested ? (
           <span className="text-sm text-muted-foreground">
-            {`Suggested: ${personLabel(card.suggested.identity_id, card.suggested.person)}`}
+            {`Suggested: ${personLabel(suggested.identity_id, suggested.person)}`}
           </span>
         ) : null}
         <label className="ml-auto flex items-center gap-2 text-sm">
@@ -218,22 +275,33 @@ function GroupCard({
             <Tile
               face={face}
               position={index + 1}
-              ticked={!unticked.has(face.representation_id)}
+              state={stateOf(face)}
+              ticked={ticked(face)}
               canTakeOut={!alone}
-              scored={card.suggested !== null}
+              scored={suggested !== null}
               onTick={() => onTick(face.representation_id)}
-              onUnseen={() => onUnseen(face.representation_id)}
+              onShown={() => onShown(face.representation_id)}
+              onFail={() => onFail(face.representation_id)}
               onTakeOut={() => onTakeOut(face.representation_id)}
             />
           </li>
         ))}
       </ul>
+      {loading > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {plural(loading, 'face is', 'faces are')} still loading and not included yet.
+        </p>
+      ) : null}
       {picked ? (
         <p className="text-sm text-muted-foreground">
           Picked: it is named with the other picked groups, above.
         </p>
       ) : (
-        <NameFaces faceIds={selected} suggested={card.suggested} />
+        <NameFaces
+          faceIds={selected.map((face) => face.representation_id)}
+          suggested={holds ? card.suggested : null}
+          onNamed={onNamed}
+        />
       )}
     </div>
   )
@@ -242,41 +310,39 @@ function GroupCard({
 function Tile({
   face,
   position,
+  state,
   ticked,
   canTakeOut,
   scored,
   onTick,
-  onUnseen,
+  onShown,
+  onFail,
   onTakeOut,
 }: {
   face: FaceToName
   position: number
+  state: FaceState
   ticked: boolean
   canTakeOut: boolean
   scored: boolean // the score is to the person suggested for this card, if it has one
   onTick: () => void
-  onUnseen: () => void
+  onShown: () => void
+  onFail: () => void
   onTakeOut: () => void
 }) {
-  const [unseen, setUnseen] = useState(false)
   return (
     <div className="flex w-28 flex-col items-start gap-1">
       <OnScreen size={TILE}>
-        <Crop
-          face={face}
-          onUnseen={() => {
-            setUnseen(true)
-            onUnseen()
-          }}
-        />
+        <Crop face={face} onShown={onShown} onFail={onFail} />
       </OnScreen>
-      {unseen ? (
+      {state === 'failed' ? (
         <span role="alert" className="text-xs text-destructive">
-          Its picture could not be loaded, so it is not ticked.
+          Its picture could not be loaded, so it is not ticked. Tick it to name it anyway.
         </span>
       ) : null}
+      {state === 'loading' ? <span className="text-xs text-muted-foreground">Loading…</span> : null}
       <label className="flex items-center gap-1 text-sm">
-        <input type="checkbox" checked={ticked} onChange={onTick} />
+        <input type="checkbox" checked={ticked} disabled={state === 'loading'} onChange={onTick} />
         Face {position}
       </label>
       {scored && face.similarity !== null ? (
@@ -293,11 +359,19 @@ function Tile({
   )
 }
 
-/** The face's crop. A face whose picture cannot be shown is not named unseen: it starts unticked. */
-function Crop({ face, onUnseen }: { face: FaceToName; onUnseen: () => void }) {
+/** The face's crop. Only a face whose crop has been drawn is named. */
+function Crop({
+  face,
+  onShown,
+  onFail,
+}: {
+  face: FaceToName
+  onShown: () => void
+  onFail: () => void
+}) {
   const { isError } = useSourceImage(face.source_id)
   useEffect(() => {
-    if (isError) onUnseen()
+    if (isError) onFail()
     // oxlint-disable-next-line react/exhaustive-deps -- once, when the picture fails
   }, [isError])
   return (
@@ -306,7 +380,8 @@ function Crop({ face, onUnseen }: { face: FaceToName; onUnseen: () => void }) {
       box={face.bounding_box}
       size={TILE}
       label="A face to name"
-      onFail={onUnseen}
+      onShown={onShown}
+      onFail={onFail}
     />
   )
 }

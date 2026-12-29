@@ -16,6 +16,7 @@ export function FaceCrop({
   size = 96,
   label,
   onFail,
+  onShown,
 }: {
   sourceId: string
   box: BoundingBox
@@ -23,9 +24,13 @@ export function FaceCrop({
   label: string
   /** Called when the picture cannot be shown (so a caller can avoid acting on a face it never saw). */
   onFail?: () => void
+  /** Called once the picture has loaded, so the crop is on screen. */
+  onShown?: () => void
 }) {
   const { url } = useSourceImage(sourceId)
-  return <CroppedImage url={url} box={box} size={size} label={label} onFail={onFail} />
+  return (
+    <CroppedImage url={url} box={box} size={size} label={label} onFail={onFail} onShown={onShown} />
+  )
 }
 
 /**
@@ -75,12 +80,14 @@ export function CroppedImage({
   size = 96,
   label,
   onFail,
+  onShown,
 }: {
   url: string | undefined
   box: BoundingBox
   size?: number
   label: string
   onFail?: () => void
+  onShown?: () => void
 }) {
   const [measured, setMeasured] = useState<{ url: string; width: number; height: number } | null>(
     null,
@@ -122,6 +129,7 @@ export function CroppedImage({
                 width: image.naturalWidth,
                 height: image.naturalHeight,
               })
+              onShown?.()
             }
           }}
         />

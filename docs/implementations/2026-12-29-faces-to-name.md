@@ -90,14 +90,35 @@ above 10 s). 4,000 faces that are all near copies of one another, each from its 
 pictures (100 per picture, which one person's faces never do), took 29 s because every pair is
 tried; real libraries, where a person has one face per picture, sit far below it.
 
+## What the screen does with a face
+
+- **Only a face whose crop has been drawn is named.** A face still loading (or in a card that never
+  came near the screen) is not ticked and not counted; the button counts exactly the faces that
+  will be sent, and the card says how many are still loading. A face whose picture failed says so
+  and is named only if ticked on purpose.
+- **A card is new when the faces it shows change on a reload** (a face the server added, or one an
+  overlap between pages stopped hiding): its pick, typed name and chosen person are dropped, so a
+  name is never given to faces that were swapped under it. Taking a face out keeps them.
+- **The suggestion must still hold.** The response marks which faces clearly resemble the suggested
+  person (`clear`). The screen applies the half rule again to the faces still being named, so after
+  "Not this person" or unticking, "These are Ada" and the "Suggested" line go if the faces left do
+  not carry her.
+- **After a save** a status line says "Named 2 faces as Cara." and takes focus (the pressed button
+  went with its card). It stays at the top of the view.
+
 ## Known limits
 
 - Each page request groups all the faces again (about 0.3 s for 2,000). The screen reads every page
   at one moment and hides a face it has already shown, but a library that changes between two page
   reads can skip a group until "Reload the faces".
-- A card is new when the server's group changes on a reload: its pick and any typed name are
-  dropped, so a name is never given to faces that were swapped under it.
-- A face whose picture cannot be loaded starts unticked.
+- The suggestion uses only the two cut-offs of automatic matching (best candidate at least 0.45,
+  ahead of the next by 0.10). Its other checks are not repeated, and a neighbour that is itself
+  unplaced does not count as a rival, though it is often the same person's other picture.
+- A picture recycled in another window stays on this screen until a reload; the server already
+  refuses to name it. The same for a suggested identity linked to another person meanwhile.
+- With thousands of near-identical faces grouping tries every pair (29 s for a contrived 4,000),
+  and the full originals of the pictures scrolled past stay in memory until small previews exist
+  (a later task).
 - When a database write fails, the diagnostic log (not the reply) can hold the bound values,
   including a typed name. That is how every write already logs; it was not changed here.
 

@@ -1399,6 +1399,8 @@ export interface components {
         /** FaceToName */
         FaceToName: {
             bounding_box: components["schemas"]["BoundingBox"];
+            /** Clear */
+            clear: boolean;
             /** Representation Id */
             representation_id: string;
             /** Similarity */

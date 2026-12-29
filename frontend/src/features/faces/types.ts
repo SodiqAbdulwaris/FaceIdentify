@@ -7,7 +7,8 @@ export interface Card {
   id: string
   suggested: Suggested | null
   faces: FaceToName[]
-  /** The faces the server put in this group: a card whose faces changed on a refresh is a new card. */
+  /** The faces this card shows before any is taken out: when they change on a reload (a face the
+   * server added, or one an overlap between pages stopped hiding) it is a new card. */
   origin: string
 }
 
