@@ -12,13 +12,25 @@ about. **Faces to name** (main navigation) lists the unplaced faces of every vis
   stored vectors and writes nothing (a test compares every table before and after). No provisional
   identity exists. The screen says "suggestion", calls a score a "similarity score" and says it is
   not a probability.
-- **The rule** (`backend/app/recognition/lookalike_groups.py`): faces are first set apart by the
-  person the app already suggested (the best of the hints the picture's own page shows, so no new
-  recognition policy). Inside a set, two groups join only if every pair of faces is at least 0.55
-  alike (no chains) and no two faces come from one picture. Pairs are tried most alike first, ties
-  by id, so the same faces give the same groups. Vectors of different models are never compared.
-  It works from at most 4,000 faces at a time (a matrix of every pair); the screen says when more
-  exist. Groups are read 20 at a time; a face crop loads its picture only when near the screen.
+- **The rule** (`backend/app/recognition/lookalike_groups.py`): likeness alone decides the groups.
+  Two groups join only if every pair of faces is at least 0.55 alike (no chains) and no two faces
+  come from one picture. Pairs are tried most alike first, ties by id, so the same faces give the
+  same groups in the same order. Vectors of different models are never compared. It works from at
+  most 4,000 faces at a time (a matrix of every pair); the screen says when more exist. Groups are
+  read 20 at a time; a face crop loads its picture only when near the screen.
+- **Who a group is suggested to** (`group_suggestion`, worked out after grouping). What recognition
+  stored for a face never decides the groups: an abstention keeps every candidate it considered
+  with no minimum score (`accept_run.py`, decision `CONSIDERED`), so one stranger's faces each carry
+  a different faint suggestion, and grouping by it split ten faces of one person (pairwise 0.78 or
+  more) into five groups of two. Instead a face *clearly resembles* someone by the test automatic
+  matching already uses, the owner-approved operating point in `backend/api/real.py`
+  (`APPROVED_MATCHING`): its best candidate reaches the match threshold (0.45) and leads the next
+  person by the margin (0.10). A group is offered the one person that every clear face names, if at
+  least half the group's faces are clear; faces that resemble nobody clearly are neither for nor
+  against. A clear disagreement (some faces Ada, some Ben) offers nobody rather than hide it, and a
+  group with no good suggestion shows none (the library picker and "a new person" remain). The
+  "half" is a judgement, not a measurement. A face shows its own score for the suggested person
+  only if it has one stored.
 - **Taking a face out:** "Not this person" takes one face out of its group. The rest stay selected
   and the face stays on the screen by itself, without a score or a suggestion. This is screen
   state: nothing is saved, and a reload regroups it. Faces can also be unticked, and several groups
@@ -38,10 +50,17 @@ about. **Faces to name** (main navigation) lists the unplaced faces of every vis
 
 `uv run python -m evaluation.measure_lookalike_groups --datasets <evaluation/datasets>` reads the
 stored vectors of the public sets in place (LFW, CelebA, the two Commons sets) and prints totals
-only. It treats every vector as a face from its own picture with no suggestion, the hardest case.
+only. It treats every vector as a face from its own picture.
 Faces: LFW 1,150, CelebA 1,735, Commons (celebrities) 686, Commons (public domain) 228; all four
 together 3,799 faces of 386 people (a name two sets share is one person). Mixed groups held two or
 more people; "split" is a person whose faces fell in two or more groups.
+
+Each face was then also given a noisy stored suggestion and grouped again as the screen does
+(weak, different candidates; or a clear random person per face). Grouping takes no suggestion, so
+the totals are identical in every set at every limit (checked line by line against the run without).
+No group was offered a person by weak suggestions (0 of 1,167 groups at 0.55). With clear random ones
+561 were: the 558 lone faces (each is offered its own random suggestion) and 3 groups where random
+picks happened to agree.
 
 | Limit | Groups | Mixed groups | Faces wrongly named | People split | Faces left alone |
 |---|---|---|---|---|---|
