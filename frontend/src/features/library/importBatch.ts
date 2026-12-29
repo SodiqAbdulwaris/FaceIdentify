@@ -78,7 +78,14 @@ async function run(
   }
 }
 
-export const importBatch = (
+export async function importBatch(
   paths: string[],
   deps: { endpoints: Endpoints; queryClient: QueryClient },
-) => whileWorking(() => run(paths, deps))
+): Promise<void> {
+  try {
+    await whileWorking(() => run(paths, deps))
+  } finally {
+    // Once more, now that the work no longer counts as under way: this reading may be the idle one.
+    void deps.queryClient.invalidateQueries({ queryKey: keys.sources })
+  }
+}
