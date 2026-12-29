@@ -40,7 +40,7 @@ function LibraryStep() {
     queryKey: ['library-set-by-environment'],
     queryFn: librarySetByEnvironment,
   })
-  const { saved, waiting, failed, choose, keepAnyway } = useLibraryPick()
+  const { saved, waiting, failed, busy, opener, choose, keepAnyway } = useLibraryPick()
 
   return (
     <section aria-labelledby="library-heading" className="flex flex-col gap-3">
@@ -62,7 +62,7 @@ function LibraryStep() {
       <OneDriveWarning />
       {inShell() && !fixed.data ? (
         <div>
-          <Button variant="outline" onClick={() => void choose()}>
+          <Button ref={opener} variant="outline" disabled={busy} onClick={() => void choose()}>
             Choose another folder…
           </Button>
         </div>
@@ -70,6 +70,7 @@ function LibraryStep() {
       {waiting !== null ? (
         <PickedInOneDrive
           folder={waiting}
+          busy={busy}
           onPickAnother={() => void choose()}
           onUseAnyway={() => void keepAnyway()}
         />

@@ -25,7 +25,7 @@ function Notice({ title, detail }: { title: string; detail?: string }) {
 }
 
 function LibraryProfileFailure() {
-  const { saved, waiting, failed, choose, keepAnyway } = useLibraryPick()
+  const { saved, waiting, failed, busy, opener, choose, keepAnyway } = useLibraryPick()
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-3 p-8 text-center">
@@ -35,11 +35,14 @@ function LibraryProfileFailure() {
         installation. Choosing a folder does not move your existing library.
       </p>
       {inShell() ? (
-        <Button onClick={() => void choose()}>Choose another library folder</Button>
+        <Button ref={opener} disabled={busy} onClick={() => void choose()}>
+          Choose another library folder
+        </Button>
       ) : null}
       {waiting !== null ? (
         <PickedInOneDrive
           folder={waiting}
+          busy={busy}
           onPickAnother={() => void choose()}
           onUseAnyway={() => void keepAnyway()}
         />

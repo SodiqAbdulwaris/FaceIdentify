@@ -201,6 +201,67 @@ describe('first-run setup', () => {
     expect(chooseLibrary).toHaveBeenCalledOnce()
   })
 
+  it('takes "Use it anyway" once, with the buttons unavailable while it saves', async () => {
+    const user = userEvent.setup()
+    let finish: (folder: string) => void = () => {}
+    chooseLibrary.mockResolvedValueOnce(inside)
+    keepPickedLibrary.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+    setup()
+    await user.click(await screen.findByRole('button', { name: 'Choose another folder…' }))
+    const warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+    const anyway = within(warning).getByRole('button', { name: 'Use it anyway' })
+
+    await user.click(anyway)
+    await user.click(anyway)
+
+    expect(anyway).toBeDisabled()
+    expect(within(warning).getByRole('button', { name: 'Pick a different folder' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Choose another folder…' })).toBeDisabled()
+    finish(inside.library_root)
+
+    expect(await screen.findByText(/used after you restart/)).toBeInTheDocument()
+    expect(keepPickedLibrary).toHaveBeenCalledOnce()
+    expect(screen.queryByText(/could not be used/)).toBeNull()
+  })
+
+  it('puts the keyboard back on the button that opens the picker when the warning closes', async () => {
+    const user = userEvent.setup()
+    chooseLibrary
+      .mockResolvedValueOnce(inside)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(inside)
+    keepPickedLibrary.mockResolvedValueOnce(inside.library_root)
+    setup()
+    const opener = await screen.findByRole('button', { name: 'Choose another folder…' })
+    await user.click(opener)
+    let warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+
+    await user.click(within(warning).getByRole('button', { name: 'Pick a different folder' })) // cancelled
+    await waitFor(() => expect(opener).toHaveFocus())
+
+    await user.click(opener)
+    warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+    await user.click(within(warning).getByRole('button', { name: 'Use it anyway' }))
+    expect(await screen.findByText(/used after you restart/)).toBeInTheDocument()
+    await waitFor(() => expect(opener).toHaveFocus())
+  })
+
+  it('says only the picked folder is unsaved when an earlier one was saved', async () => {
+    const user = userEvent.setup()
+    chooseLibrary.mockResolvedValueOnce(outside).mockResolvedValueOnce(inside)
+    setup()
+    const opener = await screen.findByRole('button', { name: 'Choose another folder…' })
+    await user.click(opener)
+    await screen.findByText(/used after you restart/)
+
+    await user.click(opener)
+
+    const warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+    expect(warning).toHaveTextContent(`${inside.library_root} is in a OneDrive folder`)
+    expect(warning).toHaveTextContent('This folder is not saved yet')
+    expect(warning).not.toHaveTextContent('Nothing has been saved')
+  })
+
   it('offers no other folder while the environment names it, as the choice would not be used', async () => {
     librarySetByEnvironment.mockResolvedValue(true)
     setup()

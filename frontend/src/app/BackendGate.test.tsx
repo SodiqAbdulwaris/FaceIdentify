@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackendStatus, LibraryChoice } from '@/native/backend'
@@ -182,15 +182,15 @@ describe('BackendGate', () => {
     keepPicked.mockResolvedValueOnce('C:\\OneDrive\\library')
 
     renderGate()
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Choose another library folder' }),
-    )
+    const opener = await screen.findByRole('button', { name: 'Choose another library folder' })
+    await userEvent.click(opener)
     const warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(keepPicked).not.toHaveBeenCalled()
 
     await userEvent.click(within(warning).getByRole('button', { name: 'Use it anyway' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Restart FaceIdentify')
+    await waitFor(() => expect(opener).toHaveFocus())
   })
 
   it('keeps the existing library choice on cancellation and reports dialog errors', async () => {
