@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { keys } from '@/api/keys'
 import { useBackend } from '@/app/useBackend'
@@ -10,15 +10,19 @@ import { FfmpegRetry } from '../FfmpegRetry'
 import { OneDriveWarning } from '../OneDriveWarning'
 import { SourceCard } from './SourceCard'
 import { importBatch } from './importBatch'
-import { batchSummary, errorMessage, importSummary, type ImportOutcome } from './messages'
+import { batchSummary, errorMessage, importSummary } from './messages'
 
 export function LibraryPage() {
   const { endpoints } = useBackend()
   const queryClient = useQueryClient()
   // A screen that sent us here (a deleted image's page) may have something to tell.
   const arrived = (useLocation().state as { notice?: string | null } | null)?.notice ?? null
-  const [notice, setNotice] = useState<string | null>(arrived)
-  const [ffmpegUnavailable, setFfmpegUnavailable] = useState(false)
+  // An import that ended while another screen was open is told about when this one opens.
+  const ended = useUi.getState().importResult
+  const [notice, setNotice] = useState<string | null>(
+    arrived ?? (ended === null ? null : importSummary(ended)),
+  )
+  const [ffmpegUnavailable, setFfmpegUnavailable] = useState(ended?.mediaToolsMissing === true)
   const [view, setView] = useState<'library' | 'bin'>('library')
   const bin = view === 'bin'
 
@@ -31,20 +35,22 @@ export function LibraryPage() {
 
   const importRun = useUi((ui) => ui.importRun)
   const importImages = useMutation({
-    mutationFn: async (): Promise<ImportOutcome | null> => {
+    mutationFn: async () => {
       const paths = await chooseImages()
-      if (paths.length === 0) return null // the user cancelled the dialog
-      return importBatch(paths, {
-        endpoints,
-        queryClient,
-        onFfmpegMissing: () => setFfmpegUnavailable(true),
-      })
-    },
-    onSuccess: (outcome) => {
-      if (outcome !== null) setNotice(importSummary(outcome))
+      if (paths.length > 0) await importBatch(paths, { endpoints, queryClient }) // (none: cancelled)
     },
     onError: (error) => setNotice(errorMessage(error)),
   })
+  useEffect(() => {
+    useUi.setState({ importResult: null }) // (shown by the initial state above, if there was one)
+    return useUi.subscribe((ui, before) => {
+      const result = ui.importResult
+      if (result === null || result === before.importResult) return
+      useUi.setState({ importResult: null })
+      setNotice(importSummary(result))
+      if (result.mediaToolsMissing) setFfmpegUnavailable(true)
+    })
+  }, [])
 
   const batch = useQuery({
     queryKey: keys.batch,

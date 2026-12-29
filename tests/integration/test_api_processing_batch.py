@@ -4,6 +4,7 @@ As in the job tests, the scheduler is not woken, so a requested run stays queued
 test needs; the restart test runs the real scheduler.
 """
 
+import asyncio
 import uuid
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,8 @@ from typing import Any
 import pytest
 from sqlalchemy import select, update
 
+from backend.api.routes import processing as processing_routes
+from backend.app.processing.cancel import CancelError, CancelProcessingUseCase
 from backend.app.processing.models import ProcessingRun
 from backend.app.sources.models import Artifact, Source
 from tests.fixtures.api import Api, error, imported, processing_app
@@ -118,6 +121,56 @@ async def test_stop_cancels_what_is_queued_and_leaves_the_rest_alone(processing_
         "pictures": 4, "done": 1, "active": 1, "failed": 0, "waiting": 2
     }  # fmt: skip
     assert again.json() == response.json()  # a repeat changes nothing
+
+
+async def test_stop_never_asks_a_run_that_has_just_started_to_stop(processing_api: Api) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    run = await process(api, (await pictures(api, 1))[0])
+    set_states(api, run["id"], "RUNNING", "RUNNING")  # claimed after Stop looked at the queue
+    assert api.backend.library is not None
+
+    with pytest.raises(CancelError):
+        CancelProcessingUseCase(
+            api.backend.library.unit_of_work, clock=api.backend.settings.clock
+        ).cancel(uuid.UUID(run["id"]), queued_only=True)
+
+    assert (await api.client.get(f"{RUNS}/{run['id']}")).json()["state"] == "RUNNING"
+
+
+async def test_process_all_goes_on_past_a_picture_deleted_meanwhile(
+    processing_api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    shelf = await pictures(api, 2)
+    listed = processing_routes._pictures
+
+    def with_a_ghost(session: Any) -> Any:
+        return [(uuid.uuid4(), None, False), *listed(session)]  # deleted since it was read
+
+    monkeypatch.setattr(processing_routes, "_pictures", with_a_ghost)
+
+    response = await api.client.post(f"{BATCH}/start")
+
+    assert response.status_code == 202
+    assert sorted(run_states(api)) == sorted(source["id"] for source in shelf)
+
+
+async def test_two_process_all_requests_at_once_queue_each_picture_once(
+    processing_api: Api,
+) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    shelf = await pictures(api, 6)
+
+    first, second = await asyncio.gather(
+        api.client.post(f"{BATCH}/start"), api.client.post(f"{BATCH}/start")
+    )
+
+    assert first.status_code == second.status_code == 202
+    assert sorted(run_states(api)) == sorted(source["id"] for source in shelf)
+    assert all(states == ["PENDING"] for states in run_states(api).values())
 
 
 async def test_process_all_queues_the_leftovers_once(processing_api: Api) -> None:

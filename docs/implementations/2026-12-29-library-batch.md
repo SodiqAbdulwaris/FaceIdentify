@@ -20,5 +20,12 @@
   960 and 1280 px (cards 216 and 195 px wide) in every state, including the bin and a missing file:
   before, Recycle ran up to 30 px past the card at 960; after, no button crosses an edge.
 
-**Limits:** a run asked for just as Stop is pressed may still be queued; Stop runs again when the
-import ends to catch it. A reprocess that fails is queued again by every Process all.
+- **Taking turns:** Stop and Process all share one lock, so a Stop that comes while Process all is
+  queueing waits and then cancels what it queued, and two Process all requests never queue a picture
+  twice. Stop only cancels a run that is still queued (`queued_only`), so a run claimed a moment
+  earlier is never asked to stop.
+
+**Limits:** a picture requested just as Stop is pressed is queued after it; Stop runs again when the
+import ends to catch it, and the scheduler may already have started that one. A picture whose file
+was deleted outside the app counts until the app next checks it (it is checked when processed, as
+elsewhere). A reprocess that fails is queued again by every Process all.

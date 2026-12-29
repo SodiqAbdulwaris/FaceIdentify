@@ -2,6 +2,7 @@
 
 import { create } from 'zustand'
 import type { EventsStatus } from '@/api/events'
+import type { ImportOutcome } from '@/features/library/messages'
 
 /** An import under way. It is here, not in the screen, because it goes on when the screen is left. */
 export interface ImportRun {
@@ -12,6 +13,8 @@ export interface ImportRun {
 }
 
 interface UiState {
+  /** What the latest import ended with, until a Library screen has shown it. */
+  importResult: ImportOutcome | null
   eventsStatus: EventsStatus
   setEventsStatus: (status: EventsStatus) => void
   importRun: ImportRun | null
@@ -21,4 +24,5 @@ export const useUi = create<UiState>((set) => ({
   eventsStatus: 'connecting',
   setEventsStatus: (eventsStatus) => set({ eventsStatus }),
   importRun: null,
+  importResult: null,
 }))
