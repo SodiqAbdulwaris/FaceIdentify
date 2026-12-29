@@ -25,21 +25,38 @@
   960 and 1280 px (cards 216 and 195 px wide) in every state, including the bin and a missing file:
   before, Recycle ran up to 30 px past the card at 960; after, no button crosses an edge.
 
-- **Taking turns:** Stop and Process all share one lock, so a Stop that comes while Process all is
-  queueing waits and then cancels what it queued, and two Process all requests never queue a picture
-  twice. Stop only cancels a run that is still queued (`queued_only`), so a run claimed a moment
-  earlier is never asked to stop.
+- **Taking turns, and Stop at once:** Stop and Process all share one lock, so two Process all
+  requests never queue a picture twice. A Stop that comes while Process all is queueing does not
+  wait for it to finish: Stop counts, Process all looks before each picture and ends there, so the
+  pictures not yet reached are never queued; then Stop cancels what is queued, all in one
+  transaction (`CancelProcessingUseCase.cancel_queued`: 150 pictures took 0.82 s one commit at a
+  time and 0.13 s in one). A run that has started is never asked to stop (the check is made in the
+  same transaction), and videos are left alone.
+- **Stopped re-checks:** a picture that has a result and whose newest run was stopped (a re-check) is
+  counted as done and Process all does not run it again. A failed re-check still counts as failed.
+- **Focus:** Stop and Process all come and go; when one that has keyboard focus goes, focus moves to
+  the page heading instead of being lost.
 
 - **Not mistaken for idle:** an import and Process all queue one picture at a time, so the queue can
   look empty between two of them. A reading taken while either is under way (or across the start of
   one) never moves `idleSince`. The reading that ends a batch still shows "80 of 80 done"; the next
   reading starts afresh and shows only the failures.
 
-**Limits:** a batch that began while no Library screen saw the queue empty (a restart, or work
-started from another screen after a batch ended while the Library was closed) has no total or a
-total that includes the earlier batch. An import begun before the Library's first reading arrives
-shows "N left". A run asked for by another client in the few milliseconds between its timestamp and
-its commit can be missing from the batch total. A picture requested just as Stop is pressed is queued after it; Stop runs again when the
-import ends to catch it, and the scheduler may already have started that one. A picture whose file
-was deleted outside the app counts until the app next checks it (it is checked when processed, as
-elsewhere). A reprocess that fails is queued again by every Process all.
+**Known limits:**
+- A picture whose request was already on its way when Stop was pressed may still be processed.
+- A picture retried from its own page while Process all is running may be processed twice.
+- Setting the computer's clock back during a batch can make the batch counts wrong (they compare
+  times).
+- The counts are read again after each event (about 0.3 s with 10,000 pictures).
+- The last "80 of 80 done" line stays until the next reading.
+- A batch that began while no Library screen saw the queue empty (a restart, or work started from
+  another screen after a batch ended while the Library was closed) has no total, or a total that
+  includes the earlier batch.
+- An import begun before the Library's first reading arrives shows "N left".
+- A run asked for by another client in the few milliseconds between its timestamp and its commit can
+  be missing from the batch total.
+- A picture requested just as Stop is pressed is queued after it; Stop runs again when the import
+  ends to catch it, and the scheduler may already have started that one.
+- A picture whose file was deleted outside the app counts until the app next checks it (it is
+  checked when processed, as elsewhere).
+- A reprocess that fails is queued again by every Process all.
