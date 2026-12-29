@@ -150,8 +150,11 @@ export function LibraryPage() {
               <Button
                 ref={keepFocus}
                 variant="outline"
-                disabled={stop.isPending}
+                // (not `disabled`: a browser takes focus off a button that becomes disabled)
+                aria-disabled={stop.isPending}
+                className={stop.isPending ? 'opacity-50' : undefined}
                 onClick={() => {
+                  if (stop.isPending) return
                   useUi.setState((ui) => ({
                     importRun: ui.importRun && { ...ui.importRun, stopping: true },
                   }))
@@ -165,8 +168,11 @@ export function LibraryPage() {
               <Button
                 ref={keepFocus}
                 variant="outline"
-                disabled={startAll.isPending}
-                onClick={() => startAll.mutate()}
+                aria-disabled={startAll.isPending}
+                className={startAll.isPending ? 'opacity-50' : undefined}
+                onClick={() => {
+                  if (!startAll.isPending) startAll.mutate()
+                }}
               >
                 Process all ({leftovers})
               </Button>
