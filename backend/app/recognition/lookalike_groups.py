@@ -27,6 +27,7 @@ from numpy.typing import NDArray
 # Chosen from the measurement in evaluation/measure_lookalike_groups.py (see the implementation
 # entry of 2026-12-29): strict on purpose, since a split costs a click and a mixed group a mistake.
 LIMIT = 0.55
+ROUNDING = 1e-9  # a lead of 0.60 - 0.50 is 0.0999...98 in floating point and must count as 0.10
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ def group_suggestion(
         for face in hints
         if face
         and face[0].similarity >= match_threshold
-        and (len(face) == 1 or face[0].similarity - face[1].similarity >= margin)
+        and (len(face) == 1 or face[0].similarity - face[1].similarity >= margin - ROUNDING)
     ]
     people = set(clear)
     if len(people) != 1 or 2 * len(clear) < len(hints):

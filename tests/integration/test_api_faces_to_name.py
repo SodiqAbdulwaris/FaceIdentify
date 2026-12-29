@@ -316,6 +316,36 @@ async def test_a_clear_disagreement_inside_a_group_suggests_nobody(
     assert {f["similarity"] for f in body["groups"][0]["faces"]} == {None}
 
 
+async def test_one_clear_dissent_in_a_large_group_suggests_nobody(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    ada, ben = s.person("Ada"), s.person("Ben")
+    for n in range(7):
+        s.add(vector(n), suggested=ada, score=0.7)
+    s.add(vector(7), suggested=ben, score=0.7)
+
+    assert suggested_for(await read(api)) == [None]
+
+
+async def test_a_face_shows_its_score_for_the_person_even_when_it_is_a_distant_candidate(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    ada = s.person("Ada")
+    for n in range(4):
+        s.add(vector(n), suggested=ada, score=0.7)
+    others = tuple(
+        (s.person(), 0.40 - 0.01 * k) for k in range(4)
+    )  # four it resembled more, weakly
+    s.add(vector(4), suggested=others[0][0], score=others[0][1], also=(*others[1:], (ada, 0.3)))
+
+    body = await read(api)
+
+    assert suggested_for(body) == [str(ada)]  # 4 of the 5 faces are clear; nobody dissents
+    assert sorted(f["similarity"] for f in body["groups"][0]["faces"]) == [0.3, 0.7, 0.7, 0.7, 0.7]
+
+
 async def test_a_suggestion_needs_the_score_and_the_lead_automatic_matching_needs(
     api: Api, new_id: SeededUUIDs
 ) -> None:

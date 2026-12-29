@@ -22,12 +22,13 @@ about. **Faces to name** (main navigation) lists the unplaced faces of every vis
   stored for a face never decides the groups: an abstention keeps every candidate it considered
   with no minimum score (`accept_run.py`, decision `CONSIDERED`), so one stranger's faces each carry
   a different faint suggestion, and grouping by it split ten faces of one person (pairwise 0.78 or
-  more) into five groups of two. Instead a face *clearly resembles* someone by the test automatic
-  matching already uses, the owner-approved operating point in `backend/api/real.py`
+  more) into five groups of two. Instead a face *clearly resembles* someone by the two cut-offs automatic
+  matching uses, the owner-approved operating point in `backend/api/real.py`
   (`APPROVED_MATCHING`): its best candidate reaches the match threshold (0.45) and leads the next
   person by the margin (0.10). A group is offered the one person that every clear face names, if at
   least half the group's faces are clear; faces that resemble nobody clearly are neither for nor
-  against. A clear disagreement (some faces Ada, some Ben) offers nobody rather than hide it, and a
+  against. (Only those two cut-offs: automatic matching's other checks, such as detection quality,
+  are not repeated.) Any clear disagreement (some faces Ada, even one Ben) offers nobody rather than hide it, and a
   group with no good suggestion shows none (the library picker and "a new person" remain). The
   "half" is a judgement, not a measurement. A face shows its own score for the suggested person
   only if it has one stored.
