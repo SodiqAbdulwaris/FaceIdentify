@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from backend.app.jobs.models import Job, JobState
@@ -66,6 +67,65 @@ class CancelProcessingUseCase:
         self, run_id: uuid.UUID, *, job_id: uuid.UUID | None = None, queued_only: bool = False
     ) -> CancelResult:
         return self._uow.write(lambda session: self._cancel(session, run_id, job_id, queued_only))
+
+    def cancel_queued(self, run_ids: list[uuid.UUID]) -> list[uuid.UUID]:
+        """Cancel those of the runs that are still queued (run `PENDING`, job `QUEUED`), all with
+        a few statements in one transaction: a thousand runs take well under a second, not one
+        commit each. What it writes for one run is what `cancel` writes (job and run `CANCELLED`
+        together); a run that has started, or is over, is left as it is. Returns the ids
+        cancelled."""
+
+        def work(session: Session) -> list[uuid.UUID]:
+            cancelled: list[uuid.UUID] = []
+            now = self._clock()
+            for start in range(0, len(run_ids), 500):  # (SQLite limits the values in one query)
+                chunk = run_ids[start : start + 500]
+                # the write lock first, as `cancel` does: nothing can claim these between the
+                # reads below and the updates
+                session.execute(
+                    update(ProcessingRun)
+                    .where(ProcessingRun.id.in_(chunk))
+                    .values(revision=ProcessingRun.revision)
+                    .execution_options(synchronize_session=False)
+                )
+                queued = session.execute(
+                    select(ProcessingRun.id, Job.id)
+                    .join(Job, Job.processing_run_id == ProcessingRun.id)
+                    .where(
+                        ProcessingRun.id.in_(chunk),
+                        ProcessingRun.state == ProcessingRunState.PENDING,
+                        Job.state == JobState.QUEUED,
+                    )
+                ).all()
+                if not queued:
+                    continue
+                session.execute(
+                    update(Job)
+                    .where(Job.id.in_([job_id for _run, job_id in queued]))
+                    .values(
+                        state=JobState.CANCELLED,
+                        updated_at=now,
+                        ended_at=now,
+                        lease_owner=None,
+                        lease_expires_at=None,
+                        heartbeat_at=None,
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+                session.execute(
+                    update(ProcessingRun)
+                    .where(ProcessingRun.id.in_([run for run, _job in queued]))
+                    .values(
+                        state=ProcessingRunState.CANCELLED,
+                        updated_at=now,
+                        revision=ProcessingRun.revision + 1,
+                    )
+                    .execution_options(synchronize_session=False)
+                )
+                cancelled.extend(run for run, _job in queued)
+            return cancelled
+
+        return self._uow.write(work)
 
     def _cancel(
         self,

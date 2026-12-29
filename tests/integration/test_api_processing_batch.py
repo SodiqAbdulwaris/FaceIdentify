@@ -6,6 +6,7 @@ test needs; the restart test runs the real scheduler.
 
 import asyncio
 import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from sqlalchemy import select, update
 from backend.api.routes import processing as processing_routes
 from backend.app.processing.cancel import CancelProcessingUseCase
 from backend.app.processing.models import ProcessingRun
+from backend.app.processing.runner import ProcessingRunner
 from backend.app.sources.models import Artifact, Source
 from tests.fixtures.api import Api, error, imported, processing_app
 from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
@@ -128,6 +130,10 @@ async def test_stop_cancels_what_is_queued_and_leaves_the_rest_alone(processing_
     assert response.status_code == again.status_code == 202
     states = {run["id"]: run["state"] for run in (await api.client.get(RUNS)).json()["items"]}
     assert states[first["id"]] == states[second["id"]] == "CANCELLED"
+    cancelled_jobs = (await api.client.get("/api/v1/jobs", params={"state": "CANCELLED"})).json()
+    assert sorted(job["processing_run_id"] for job in cancelled_jobs["items"]) == sorted(
+        [first["id"], second["id"]]
+    )  # the jobs went with their runs
     assert states[in_hand["id"]] == "RUNNING"  # the picture in hand is left to end by itself
     assert states[finished_one["id"]] == "COMPLETED"  # finished results stay
     assert states[queued_video["id"]] == "PENDING"  # a video was a deliberate click
@@ -143,14 +149,14 @@ async def test_stop_never_asks_a_run_that_has_just_started_to_stop(
     api = processing_api
     hold_the_queue(api)
     first, second = [await process(api, source) for source in await pictures(api, 2)]
-    cancel = CancelProcessingUseCase.cancel
+    cancel = CancelProcessingUseCase.cancel_queued
 
-    def claimed_first(self: CancelProcessingUseCase, run_id: uuid.UUID, **kwargs: Any) -> Any:
-        if str(run_id) == first["id"]:  # the scheduler claimed it after Stop looked at the queue
-            set_states(api, first["id"], "RUNNING", "RUNNING")
-        return cancel(self, run_id, **kwargs)
+    def claimed_first(self: CancelProcessingUseCase, run_ids: list[uuid.UUID]) -> Any:
+        # the scheduler claimed the first run after Stop looked at the queue
+        set_states(api, first["id"], "RUNNING", "RUNNING")
+        return cancel(self, run_ids)
 
-    monkeypatch.setattr(CancelProcessingUseCase, "cancel", claimed_first)
+    monkeypatch.setattr(CancelProcessingUseCase, "cancel_queued", claimed_first)
 
     response = await api.client.post(f"{BATCH}/stop")
 
@@ -179,7 +185,7 @@ async def test_process_all_goes_on_past_a_picture_deleted_meanwhile(
     assert sorted(run_states(api)) == sorted(source["id"] for source in shelf)
 
 
-async def test_a_stop_that_comes_while_process_all_is_queueing_waits_and_cancels_all_of_it(
+async def test_a_stop_that_comes_while_process_all_is_queueing_ends_it_at_once(
     processing_api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     api = processing_api
@@ -205,7 +211,69 @@ async def test_a_stop_that_comes_while_process_all_is_queueing_waits_and_cancels
     await asyncio.gather(starting, stopping)
 
     assert waited
-    assert [states for states in run_states(api).values()] == [["CANCELLED"]] * 3
+    # the picture being queued when Stop came is cancelled; the ones not yet reached never queued
+    assert [states for states in run_states(api).values()] == [["CANCELLED"]]
+    again = await api.client.post(f"{BATCH}/start")  # a later Process all works as usual
+    assert again.status_code == 202
+    assert sorted(len(states) for states in run_states(api).values()) == [1, 1, 2]
+
+
+async def test_after_stop_returns_at_most_the_picture_in_hand_goes_on(
+    processing_api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = processing_api  # the real scheduler is awake
+    claim = ProcessingRunner.run_once
+
+    def slowly(self: ProcessingRunner) -> Any:
+        time.sleep(0.3)  # each picture takes a while to be picked up
+        return claim(self)
+
+    monkeypatch.setattr(ProcessingRunner, "run_once", slowly)
+    await pictures(api, 8)
+    await api.client.post(f"{BATCH}/start")
+
+    response = await api.client.post(f"{BATCH}/stop")
+
+    def going() -> list[str]:
+        return [s for states in run_states(api).values() for s in states if s != "CANCELLED"]
+
+    assert response.status_code == 202
+    assert len(going()) <= 1
+    await asyncio.sleep(1.5)  # the scheduler keeps looking: nothing more is started
+    assert len(going()) <= 1
+    assert "PENDING" not in going()
+
+
+async def test_a_stopped_re_check_leaves_a_finished_picture_done_and_not_a_leftover(
+    processing_api: Api,
+) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    finished_one, failed_recheck = await pictures(api, 2)
+    for source in (finished_one, failed_recheck):
+        run = await process(api, source)
+        set_states(api, run["id"], "COMPLETED", "COMPLETED")
+        assert api.backend.library is not None
+        with api.backend.library.session_factory() as session:  # it has an accepted result
+            session.execute(
+                update(Source)
+                .where(Source.id == uuid.UUID(source["id"]))
+                .values(current_processing_run_id=uuid.UUID(run["id"]))
+            )
+            session.commit()
+    stopped = await process(api, finished_one, again=True)  # a re-check, then stopped
+    await api.client.post(f"{RUNS}/{stopped['id']}/cancel")
+    failed = await process(api, failed_recheck, again=True)
+    set_states(api, failed["id"], "FAILED", "FAILED")
+
+    before = await counts(api)
+    started = await api.client.post(f"{BATCH}/start")
+
+    assert before == {"pictures": 2, "done": 1, "active": 0, "failed": 1, "waiting": 0}
+    assert started.status_code == 202
+    states = run_states(api)
+    assert states[finished_one["id"]] == ["COMPLETED", "CANCELLED"]  # not run again
+    assert states[failed_recheck["id"]] == ["COMPLETED", "FAILED", "PENDING"]  # a failure may be
 
 
 async def test_two_process_all_requests_at_once_queue_each_picture_once(

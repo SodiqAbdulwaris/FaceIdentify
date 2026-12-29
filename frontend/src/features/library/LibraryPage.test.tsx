@@ -1092,17 +1092,37 @@ describe('a batch of pictures', () => {
     expect(processed(calls)).toEqual([`${SOURCES}/s1/process`]) // none after the click
   })
 
+  it('leaves focus where it is while Stop stays', async () => {
+    let reading = 0
+    const { queryClient } = renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      // (each reading differs a little, so the screen really does draw again)
+      { path: BATCH, respond: () => counts({ active: 3, failed: 2 + reading++ }) },
+    ])
+    const stop = await screen.findByRole('button', { name: 'Stop' })
+    stop.focus()
+
+    await queryClient.invalidateQueries({ queryKey: ['sources'] }) // the screen draws again
+
+    expect(screen.getByRole('button', { name: 'Stop' })).toHaveFocus()
+  })
+
   it('stops queued pictures when nothing is being imported', async () => {
     const user = userEvent.setup()
+    let stopped = false
     const { calls } = renderApp('/library', [
       { path: SOURCES, respond: page([source()]) },
       media,
-      { path: BATCH, respond: counts({ active: 3 }) },
+      { path: BATCH, respond: () => counts({ active: stopped ? 0 : 3 }) },
       {
         method: 'POST',
         path: `${BATCH}/stop`,
         status: 202,
-        respond: counts({ active: 0 }),
+        respond: () => {
+          stopped = true
+          return counts({ active: 0 })
+        },
       },
     ])
 
@@ -1112,6 +1132,8 @@ describe('a batch of pictures', () => {
       'Stopped. Pictures already finished are kept.',
     )
     expect(calls.filter((c) => c.path === `${BATCH}/stop`)).toHaveLength(1)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull())
+    expect(screen.getByRole('heading', { name: 'Library' })).toHaveFocus()
   })
 
   it('offers Process all for the leftovers and queues them with one request', async () => {
@@ -1139,6 +1161,8 @@ describe('a batch of pictures', () => {
 
     await waitFor(() => expect(screen.queryByRole('button', { name: /Process all/ })).toBeNull())
     expect(calls.filter((c) => c.path === `${BATCH}/start`)).toHaveLength(1)
+    // the button the keyboard was on is gone: focus goes to the page heading, not to nowhere
+    expect(screen.getByRole('heading', { name: 'Library' })).toHaveFocus()
   })
 
   it('offers no Process all when nothing is left over, and no Stop when nothing is queued', async () => {

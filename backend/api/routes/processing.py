@@ -503,6 +503,10 @@ _FAILED = (
 # Stop and Process all each look at the queue and then change it, so they take turns: a Stop that
 # comes while Process all is queueing waits, then cancels what it queued.
 _batch_turn = threading.Lock()
+# Stop does not wait for its turn to end a Process all that is part way through: it counts here,
+# and Process all looks before each picture.
+_stops = 0
+_stops_lock = threading.Lock()
 
 
 class BatchProgress(BaseModel):
@@ -562,9 +566,24 @@ def _pictures(session: Session) -> list[tuple[uuid.UUID, str | None, bool, datet
     return [(id_, state, has_result, at) for id_, state, has_result, at in rows]
 
 
+def _settled(state: str | None, has_result: bool) -> str | None:
+    """A picture with a result whose newest run was stopped (a re-check) is still done."""
+    return (
+        ProcessingRunState.COMPLETED
+        if state == ProcessingRunState.CANCELLED and has_result
+        else state
+    )
+
+
+def _is_leftover(state: str | None, has_result: bool) -> bool:
+    """Never processed, stopped, or failed: what Process all queues."""
+    settled = _settled(state, has_result)
+    return settled is None or settled == ProcessingRunState.CANCELLED or settled in _FAILED
+
+
 def _counts(session: Session, as_of: datetime, since: datetime | None) -> BatchCounts:
     pictures = _pictures(session)
-    states = [state for _id, state, _result, _at in pictures]
+    states = [_settled(state, result) for _id, state, result, _at in pictures]
     batch = (
         None
         if since is None
@@ -620,14 +639,13 @@ def stop_batch(library: Library, backend: Annotated[Backend, Depends(get_backend
             )
         )
 
+    global _stops
+    with _stops_lock:
+        _stops += 1  # (a Process all part way through ends at its next picture)
     cancel = CancelProcessingUseCase(library.unit_of_work, clock=backend.settings.clock)
     with _batch_turn:
-        for run_id in library.unit_of_work.read(queued):
-            try:
-                cancelled = cancel.cancel(run_id, queued_only=True)
-            except CancelError:  # it has started or ended meanwhile: it is the picture in hand
-                continue
-            backend.announce_run(cancelled.run_id)
+        for run_id in cancel.cancel_queued(library.unit_of_work.read(queued)):
+            backend.announce_run(run_id)
     return _read_counts(library, backend)
 
 
@@ -636,12 +654,15 @@ def start_batch(library: Library, backend: Annotated[Backend, Depends(get_backen
     """Process all: queue the pictures never processed, stopped or failed. One already queued or
     running is left alone, so a repeat queues nothing twice."""
     with _batch_turn:  # (read inside: a second request sees what the first queued)
+        begun = _stops
         leftovers = [
             (id_, has_result)
             for id_, state, has_result, _at in library.unit_of_work.read(_pictures)
-            if state is None or state == ProcessingRunState.CANCELLED or state in _FAILED
+            if _is_leftover(state, has_result)
         ]
         for source_id, has_result in leftovers:
+            if _stops != begun:  # Stop was pressed: the pictures not yet reached are not queued
+                break
             try:
                 _schedule(library, backend, source_id, reprocess=has_result)
             except ApiError as refused:

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { keys } from '@/api/keys'
 import { useBackend } from '@/app/useBackend'
@@ -34,6 +34,16 @@ export function LibraryPage() {
   })
 
   const importRun = useUi((ui) => ui.importRun)
+  // Stop and Process all come and go by themselves; a keyboard user who is on one when it goes
+  // would be left on nothing, so focus moves to the page heading.
+  const heading = useRef<HTMLHeadingElement>(null)
+  const keepFocus = useCallback((button: HTMLButtonElement | null) => {
+    if (button === null) return
+    return () => {
+      if (document.activeElement === button) heading.current?.focus()
+    }
+  }, []) // (the same function every time: it must run when the button goes, not at every draw)
+
   const importImages = useMutation({
     mutationFn: async () => {
       const paths = await chooseImages()
@@ -113,7 +123,9 @@ export function LibraryPage() {
   return (
     <section className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        <h1 className="text-xl font-semibold">{bin ? 'Recycle bin' : 'Library'}</h1>
+        <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">
+          {bin ? 'Recycle bin' : 'Library'}
+        </h1>
         <div role="group" aria-label="Library view" className="flex gap-1">
           <Button
             size="sm"
@@ -136,6 +148,7 @@ export function LibraryPage() {
           <div className="ml-auto flex gap-2">
             {importRun !== null || (counts?.active ?? 0) > 0 ? (
               <Button
+                ref={keepFocus}
                 variant="outline"
                 disabled={stop.isPending}
                 onClick={() => {
@@ -150,6 +163,7 @@ export function LibraryPage() {
             ) : null}
             {leftovers > 0 && !importing ? (
               <Button
+                ref={keepFocus}
                 variant="outline"
                 disabled={startAll.isPending}
                 onClick={() => startAll.mutate()}
