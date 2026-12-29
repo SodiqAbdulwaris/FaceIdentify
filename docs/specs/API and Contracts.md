@@ -394,7 +394,7 @@ POST /api/v1/processing-runs/{run_id}/retry
 ```
 
 ```http
-GET  /api/v1/processing/batch
+GET  /api/v1/processing/batch?since=<time>
 POST /api/v1/processing/batch/stop
 POST /api/v1/processing/batch/start
 ```
@@ -402,7 +402,10 @@ POST /api/v1/processing/batch/start
 The batch routes work on every visible picture whose original is there (not a video, a camera, a
 recycled, deleted or missing source), however many pages the library list has. `GET` counts them by
 their newest run: `done`, `active` (queued or being processed), `failed`, `waiting` (never
-processed, or stopped). `stop` cancels the picture runs still queued; one already started ends by
+processed, or stopped). `as_of` is the server's time of the reading. With `since`, `batch` also
+counts the pictures whose newest run was requested after that time (`total`, `done`, `failed`,
+`active`; a stopped or recycled picture is not in it): a screen that last saw nothing queued keeps
+that `as_of` and asks with it, so the batch is what was added since, however much the library held. `stop` cancels the picture runs still queued; one already started ends by
 itself. `start` ("Process all") queues the pictures that are waiting or failed. A repeat of either
 changes nothing more, and a picture with a run in flight is never queued twice (`SOURCE_BUSY`).
 

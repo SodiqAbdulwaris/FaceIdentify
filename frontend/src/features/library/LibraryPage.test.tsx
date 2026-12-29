@@ -16,6 +16,7 @@ const SOURCES = '/api/v1/sources'
 const media = { path: /\/api\/v1\/sources\/[^/]+\/media/, respond: 'bytes' }
 
 beforeEach(() => {
+  useUi.setState({ importRun: null, importResult: null, idleSince: null })
   chooseImages.mockReset()
   libraryInOneDrive.mockReset().mockResolvedValue(false)
 })
@@ -687,12 +688,14 @@ describe('importing', () => {
 
 describe('a batch of pictures', () => {
   const BATCH = '/api/v1/processing/batch'
-  const counts = (over: Record<string, number> = {}) => ({
+  const counts = (over: Record<string, unknown> = {}) => ({
     pictures: 80,
     done: 12,
     active: 60,
     failed: 2,
     waiting: 6,
+    as_of: '2026-01-01T00:00:00Z',
+    batch: null,
     ...over,
   })
 
@@ -739,34 +742,128 @@ describe('a batch of pictures', () => {
   const processed = (calls: { method: string; path: string }[]) =>
     calls.filter((c) => c.method === 'POST' && c.path.endsWith('/process')).map((c) => c.path)
 
-  it('shows how far the whole library has got, failures apart, however many pages it has', async () => {
-    renderApp('/library', [
-      { path: SOURCES, respond: page([source()], 'more') }, // the list has another page
-      media,
-      { path: BATCH, respond: counts() },
-    ])
+  /** A library that already holds 1,000 finished pictures and 2 failed ones, with nothing running. */
+  const idle = (over: Record<string, unknown> = {}) =>
+    counts({ pictures: 1002, done: 1000, active: 0, failed: 2, waiting: 0, as_of: 'T0', ...over })
 
-    expect(await screen.findByLabelText('Batch progress')).toHaveTextContent(
-      '12 of 80 pictures done · 2 failed · 6 not started',
-    )
-  })
-
-  it('is still right after leaving the screen and coming back', async () => {
-    const user = userEvent.setup()
+  it('shows no batch when nothing is running, only the failures and Process all', async () => {
     renderApp('/library', [
       { path: SOURCES, respond: page([source()]) },
       media,
-      { path: BATCH, respond: counts() },
+      { path: BATCH, respond: idle() },
+    ])
+
+    expect(await screen.findByRole('button', { name: 'Process all (2)' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Batch progress')).toHaveTextContent(/^2 failed$/)
+    expect(screen.queryByText(/ of /)).toBeNull() // no stale "1000 of 1002 done"
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+  })
+
+  it('counts this batch, not the library, from where the queue was last empty', async () => {
+    const user = userEvent.setup()
+    chooseImages.mockResolvedValue(['C:\\a.png'])
+    let busy: Record<string, unknown> | null = null
+    const { calls, queryClient } = renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      {
+        path: BATCH,
+        respond: (call) =>
+          busy === null
+            ? idle()
+            : counts({
+                ...busy,
+                pictures: 1080,
+                done: 1012,
+                active: 68,
+                as_of: 'T1',
+                batch: call.query.get('since') === 'T0' ? busy.batch : null,
+              }),
+      },
+      { method: 'POST', path: `${SOURCES}/import`, respond: () => new Reply(201, source()) },
+      {
+        method: 'POST',
+        path: /\/process$/,
+        status: 202,
+        respond: () => {
+          busy = { batch: { total: 80, done: 12, failed: 0, active: 68 } }
+          return run()
+        },
+      },
+    ])
+    await screen.findByRole('button', { name: 'Process all (2)' })
+
+    await user.click(screen.getByRole('button', { name: 'Import images' }))
+
+    expect(await screen.findByLabelText('Batch progress')).toHaveTextContent(/^12 of 80 done$/)
+    expect(
+      calls
+        .filter((c) => c.path === BATCH)
+        .at(-1)!
+        .query.get('since'),
+    ).toBe('T0')
+
+    // more pictures join it: the total grows
+    busy = { batch: { total: 90, done: 12, failed: 1, active: 77 } }
+    await queryClient.invalidateQueries({ queryKey: ['sources'] })
+    expect(await screen.findByLabelText('Batch progress')).toHaveTextContent(
+      /^12 of 90 done · 1 failed$/,
+    )
+
+    // and it ends: no batch line is left behind
+    busy = null
+    await queryClient.invalidateQueries({ queryKey: ['sources'] })
+    await waitFor(() =>
+      expect(screen.getByLabelText('Batch progress')).toHaveTextContent(/^2 failed$/),
+    )
+  })
+
+  it('is still the same batch after leaving the screen and coming back', async () => {
+    const user = userEvent.setup()
+    let busy = false
+    const { calls } = renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      {
+        path: BATCH,
+        respond: (call) =>
+          busy
+            ? counts({
+                as_of: 'T1',
+                batch:
+                  call.query.get('since') === 'T0'
+                    ? { total: 80, done: 12, failed: 0, active: 68 }
+                    : null,
+              })
+            : idle(),
+      },
       { path: '/api/v1/identities', respond: page([]) },
       { path: '/api/v1/people', respond: page([]) },
     ])
-    await screen.findByLabelText('Batch progress')
-
+    await screen.findByRole('button', { name: 'Process all (2)' })
+    busy = true // (work began while this screen was open; its start was seen)
     await user.click(screen.getByRole('link', { name: 'People' }))
     await screen.findByRole('heading', { name: 'People' })
     await user.click(screen.getByRole('link', { name: 'Library' }))
 
-    expect(await screen.findByLabelText('Batch progress')).toHaveTextContent('12 of 80 pictures')
+    expect(await screen.findByLabelText('Batch progress')).toHaveTextContent(/^12 of 80 done$/)
+    expect(
+      calls
+        .filter((c) => c.path === BATCH)
+        .at(-1)!
+        .query.get('since'),
+    ).toBe('T0')
+  })
+
+  it('says how many are left, and invents no total, when the start of the batch is unknown', async () => {
+    const { calls } = renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      { path: BATCH, respond: counts({ active: 68 }) }, // opened while busy: never seen idle
+    ])
+
+    expect(await screen.findByLabelText('Batch progress')).toHaveTextContent(/^68 left$/)
+    expect(calls.filter((c) => c.path === BATCH).every((c) => !c.query.has('since'))).toBe(true)
   })
 
   it('starts each picture as it arrives, and never a video', async () => {
@@ -978,7 +1075,7 @@ describe('a batch of pictures', () => {
       },
     ])
 
-    await screen.findByLabelText('Batch progress')
+    await screen.findByText('beach.png')
 
     expect(screen.queryByRole('button', { name: /Process all/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()

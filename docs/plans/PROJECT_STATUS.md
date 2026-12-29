@@ -2,7 +2,7 @@
 
 For contributor setup, review and integration, see the [engineering workflow](../guides/AGENT_HANDOFF.md).
 
-**Library batch:** Pictures start processing as each is imported, videos wait for a click, the Library shows how far every picture has got with Stop and Process all, and card buttons no longer run past the card. Synthetic and workflow tests passed; installed-app use remains open. [Details](../implementations/2026-12-29-library-batch.md).
+**Library batch:** Pictures start processing as each is imported, videos wait for a click, the Library shows how far the current batch has got, with Stop and Process all, and card buttons no longer run past the card. Synthetic and workflow tests passed; installed-app use remains open. [Details](../implementations/2026-12-29-library-batch.md).
 
 **Runtime visibility:** Setup reports the last successful stages' provider, reported device and fallback, with refresh; manual CPU/GPU selection and installed-app verification remain open. [Details](../implementations/2026-12-13-runtime-device-visibility.md).
 

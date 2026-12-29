@@ -58,7 +58,9 @@ export const endpoints = (api: ApiClient) => ({
   sourceRuns: (id: string, cursor?: string) =>
     api.get<Page<ProcessingRun>>(`${V1}/sources/${id}/processing-runs`, { cursor, limit: 50 }),
   processSource: (id: string) => api.post<ProcessingRun>(`${V1}/sources/${id}/process`),
-  batchCounts: () => api.get<BatchCounts>(`${V1}/processing/batch`),
+  /** With `since`, also this batch: the pictures queued after that time. */
+  batchCounts: (since?: string | null) =>
+    api.get<BatchCounts>(`${V1}/processing/batch`, { since: since ?? undefined }),
   startBatch: () => api.post<BatchCounts>(`${V1}/processing/batch/start`),
   stopBatch: () => api.post<BatchCounts>(`${V1}/processing/batch/stop`),
   reprocessSource: (id: string) => api.post<ProcessingRun>(`${V1}/sources/${id}/reprocess`),
