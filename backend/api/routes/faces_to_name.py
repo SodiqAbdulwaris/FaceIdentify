@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from backend.api.dependencies import Library, get_backend
 from backend.api.errors import ApiError
+from backend.api.real import APPROVED_MATCHING
 from backend.api.routes.corrections import Likely, likely_people
 from backend.api.routes.memory import BoundingBox, PersonReference, identity_not_found
 from backend.api.routes.people import Name
@@ -33,7 +34,12 @@ from backend.app.memory.models import (
     RepresentationState,
 )
 from backend.app.people.use_cases import name_identity
-from backend.app.recognition.lookalike_groups import Face, lookalike_groups
+from backend.app.recognition.lookalike_groups import (
+    Face,
+    Hint,
+    group_suggestion,
+    lookalike_groups,
+)
 from backend.app.sources.models import Source, SourceKind, SourceState
 
 router = APIRouter(tags=["faces-to-name"])
@@ -42,6 +48,8 @@ router = APIRouter(tags=["faces-to-name"])
 MAX_FACES = 4000
 NAME_AT_ONCE = 500
 HINT_CHUNK = 500
+# "Clearly resembles" is what automatic matching already needs: the owner-approved operating point.
+MATCHING = APPROVED_MATCHING["buffalo-l-verified-match-v1"]
 
 
 class Suggested(BaseModel):
@@ -109,38 +117,59 @@ def faces_to_name(
             likely |= likely_people(session, [r.id for r, _ in rows[start : start + HINT_CHUNK]])
         boxes = {r.id: o for r, o in rows}
         faces = []
+        space_of = {}
         for r, o in rows:
             assert r.vector is not None  # (only an erased representation has none)
-            best = likely.get(r.id)
+            space_of[r.id] = r.representation_space_id
             faces.append(
                 Face(
                     id=r.id,
                     source_id=o.source_id,
                     vector=decode_vector(r.vector, r.vector_dimension),
-                    suggested=uuid.UUID(best[0].identity_id) if best else None,
                 )
             )
-        groups = []
-        for space in sorted({r.representation_space_id for r, _ in rows}):  # (vectors of
-            # different models cannot be compared)
-            same = {r.id for r, _ in rows if r.representation_space_id == space}
-            groups += lookalike_groups([f for f in faces if f.id in same])
-        groups.sort(key=lambda g: (-len(g.faces), g.faces[0].id.int))
-        return FacesToName(
-            total_faces=total or 0,
-            grouped_faces=len(rows),
-            total_groups=len(groups),
-            groups=[
+        groups: list[list[Face]] = []
+        for space in sorted(set(space_of.values())):  # (vectors of different models cannot be
+            # compared)
+            groups += lookalike_groups([f for f in faces if space_of[f.id] == space])
+        groups.sort(key=lambda g: (-len(g), g[0].id.int))
+
+        def suggestion(group: list[Face]) -> Suggested | None:
+            who = group_suggestion(
+                [
+                    [Hint(uuid.UUID(h.identity_id), h.similarity) for h in likely.get(f.id, [])]
+                    for f in group
+                ],
+                match_threshold=MATCHING["match_threshold"],
+                margin=MATCHING["margin"],
+            )
+            if who is None:
+                return None
+            person = next(
+                h.person for f in group for h in likely.get(f.id, []) if h.identity_id == str(who)
+            )
+            return Suggested(identity_id=str(who), person=person)
+
+        def score(face: Face, suggested: Suggested | None) -> float | None:
+            """The face's own score for the suggested person, when it has one."""
+            if suggested is None:
+                return None
+            return next(
+                (
+                    h.similarity
+                    for h in likely.get(face.id, [])
+                    if h.identity_id == suggested.identity_id
+                ),
+                None,
+            )
+
+        page: list[Lookalikes] = []
+        for group in groups[offset : offset + limit]:
+            suggested = suggestion(group)
+            page.append(
                 Lookalikes(
-                    id=str(g.faces[0].id),
-                    suggested=(
-                        Suggested(
-                            identity_id=str(g.suggested),
-                            person=likely[g.faces[0].id][0].person,
-                        )
-                        if g.suggested
-                        else None
-                    ),
+                    id=str(group[0].id),
+                    suggested=suggested,
                     faces=[
                         FaceToName(
                             representation_id=str(f.id),
@@ -151,13 +180,17 @@ def faces_to_name(
                                 width=boxes[f.id].bbox_width,
                                 height=boxes[f.id].bbox_height,
                             ),
-                            similarity=likely[f.id][0].similarity if g.suggested else None,
+                            similarity=score(f, suggested),
                         )
-                        for f in g.faces
+                        for f in group
                     ],
                 )
-                for g in groups[offset : offset + limit]
-            ],
+            )
+        return FacesToName(
+            total_faces=total or 0,
+            grouped_faces=len(rows),
+            total_groups=len(groups),
+            groups=page,
         )
 
     return library.unit_of_work.read(read)

@@ -6,13 +6,19 @@ the model; it is not the probability that they are the same person, so the rule 
 strict. A group that mixes two people mislabels every face someone names from it without looking,
 while a person split over two groups only costs a second click.
 
-The rule: faces are first set apart by the person the app already suggested for them (none counts
-as one set); inside a set, two faces join only if every face in both groups is at least `LIMIT`
-alike (no chains) and no two faces come from one picture. Pairs are tried most alike first, ties
-by id, and the faces are put in id order first, so the same faces always give the same groups.
+Likeness alone decides the groups: two faces join only if every face in both groups is at least
+`LIMIT` alike (no chains) and no two faces come from one picture. Pairs are tried most alike first,
+ties by id, and the faces are put in id order first, so the same faces always give the same groups.
+What recognition suggested for a face never enters: an abstention keeps every candidate it
+considered, however weak, so one stranger's faces each carry a different faint suggestion, and
+grouping by it would split them.
+
+Afterwards a group is offered a person only through `group_suggestion`: the one person at least
+half its faces clearly resemble, and nobody if they disagree.
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -28,26 +34,45 @@ class Face:
     id: uuid.UUID  # the representation
     source_id: uuid.UUID  # the picture it was found in
     vector: NDArray[np.float32]
-    suggested: uuid.UUID | None  # the identity the app already suggested, if any
 
 
 @dataclass(frozen=True)
-class Group:
-    suggested: uuid.UUID | None
-    faces: tuple[Face, ...]
+class Hint:
+    """What a face's abstention kept about one person: how close it looked to them."""
+
+    identity_id: uuid.UUID
+    similarity: float
 
 
-def lookalike_groups(faces: list[Face], limit: float = LIMIT) -> list[Group]:
+def lookalike_groups(faces: list[Face], limit: float = LIMIT) -> list[list[Face]]:
     """The groups, biggest first (ties by the lowest face id). Every face is in exactly one."""
-    sets: dict[uuid.UUID | None, list[Face]] = {}
-    for face in sorted(faces, key=lambda f: f.id.int):
-        sets.setdefault(face.suggested, []).append(face)
-    groups = [
-        Group(suggested, tuple(members))
-        for suggested, together in sets.items()
-        for members in _alike(together, limit)
+    ordered = sorted(faces, key=lambda f: f.id.int)
+    groups = _alike(ordered, limit) if ordered else []
+    return sorted(groups, key=lambda g: (-len(g), g[0].id.int))
+
+
+def group_suggestion(
+    hints: Sequence[Sequence[Hint]], *, match_threshold: float, margin: float
+) -> uuid.UUID | None:
+    """The person to offer a group, or None. `hints` holds each face's hints, best first.
+
+    A face clearly resembles someone by the test automatic matching already uses (the owner-approved
+    policy): its best hint reaches `match_threshold` and leads the next person by `margin`. The
+    group is offered that person if every clear face names the same one and at least half the
+    group's faces do. Faces that resemble nobody clearly are neither for nor against, but too few
+    clear faces offer nothing, and a clear disagreement (Ada for some, Ben for others) offers
+    nobody rather than hide it. The half is a judgement, not a measurement."""
+    clear = [
+        face[0].identity_id
+        for face in hints
+        if face
+        and face[0].similarity >= match_threshold
+        and (len(face) == 1 or face[0].similarity - face[1].similarity >= margin)
     ]
-    return sorted(groups, key=lambda g: (-len(g.faces), g.faces[0].id.int))
+    people = set(clear)
+    if len(people) != 1 or 2 * len(clear) < len(hints):
+        return None
+    return people.pop()
 
 
 def _alike(faces: list[Face], limit: float) -> list[list[Face]]:
