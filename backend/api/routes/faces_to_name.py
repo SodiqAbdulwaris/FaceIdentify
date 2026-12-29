@@ -1,0 +1,244 @@
+"""Faces to name: every unplaced face of the visible pictures, in groups of lookalikes, and many of
+them named in one all-or-nothing change.
+
+A group is drawn from stored vectors each time it is asked for and is never saved: reading changes
+nothing, and nobody is named until a person says so (the rule is in `lookalike_groups`). Naming
+goes through `resolve_representation` for each face, so each keeps the history that naming it alone
+leaves, and through `name_identity` for a new person's name. If any face has changed since it was
+shown, nothing at all is saved.
+"""
+
+import uuid
+from typing import Annotated, Self
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from backend.api.dependencies import Library, get_backend
+from backend.api.errors import ApiError
+from backend.api.routes.corrections import Likely, likely_people
+from backend.api.routes.memory import BoundingBox, PersonReference, identity_not_found
+from backend.api.routes.people import Name
+from backend.api.routes.sources import GONE
+from backend.api.startup import Backend
+from backend.app.identities.corrections import resolve_representation
+from backend.app.identities.models import Identity, IdentityState
+from backend.app.identities.use_cases import IdentityManagerError
+from backend.app.memory.index_coordinator import decode_vector
+from backend.app.memory.models import (
+    Observation,
+    ObservationState,
+    Representation,
+    RepresentationState,
+)
+from backend.app.people.use_cases import name_identity
+from backend.app.recognition.lookalike_groups import Face, lookalike_groups
+from backend.app.sources.models import Source, SourceKind, SourceState
+
+router = APIRouter(tags=["faces-to-name"])
+
+# The groups are worked out in memory from a matrix of every pair of faces: this many at a time.
+MAX_FACES = 4000
+NAME_AT_ONCE = 500
+HINT_CHUNK = 500
+
+
+class Suggested(BaseModel):
+    identity_id: str
+    person: PersonReference | None
+
+
+class FaceToName(BaseModel):
+    representation_id: str
+    source_id: str
+    bounding_box: BoundingBox
+    # How close this face looked to the suggested person: a score, not a probability.
+    similarity: float | None
+
+
+class Lookalikes(BaseModel):
+    id: str  # the first face's: a key for the screen, not something saved
+    suggested: Suggested | None
+    faces: list[FaceToName]
+
+
+class FacesToName(BaseModel):
+    total_faces: int  # every unplaced face of the visible pictures
+    grouped_faces: int  # the ones the groups were made from (at most MAX_FACES)
+    total_groups: int
+    groups: list[Lookalikes]  # this page of them
+
+
+@router.get("/faces-to-name")
+def faces_to_name(
+    library: Library,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> FacesToName:
+    def read(session: Session) -> FacesToName:
+        unplaced = (
+            Representation.state == RepresentationState.ACTIVE,
+            Representation.identity_id.is_(None),
+            Observation.state == ObservationState.ACTIVE,
+            Source.state == SourceState.ACTIVE,
+            Source.kind == SourceKind.IMAGE,
+        )
+        rows = (
+            session.execute(
+                select(Representation, Observation)
+                .join(Observation, Observation.id == Representation.observation_id)
+                .join(Source, Source.id == Observation.source_id)
+                .where(*unplaced)
+                .order_by(Representation.id)
+                .limit(MAX_FACES)
+                .execution_options(populate_existing=True)
+            )
+            .tuples()
+            .all()
+        )
+        total = session.scalar(
+            select(func.count())
+            .select_from(Representation)
+            .join(Observation, Observation.id == Representation.observation_id)
+            .join(Source, Source.id == Observation.source_id)
+            .where(*unplaced)
+        )
+        likely: dict[uuid.UUID, list[Likely]] = {}
+        for start in range(0, len(rows), HINT_CHUNK):  # (bound parameters per statement)
+            likely |= likely_people(session, [r.id for r, _ in rows[start : start + HINT_CHUNK]])
+        boxes = {r.id: o for r, o in rows}
+        faces = []
+        for r, o in rows:
+            assert r.vector is not None  # (only an erased representation has none)
+            best = likely.get(r.id)
+            faces.append(
+                Face(
+                    id=r.id,
+                    source_id=o.source_id,
+                    vector=decode_vector(r.vector, r.vector_dimension),
+                    suggested=uuid.UUID(best[0].identity_id) if best else None,
+                )
+            )
+        groups = []
+        for space in sorted({r.representation_space_id for r, _ in rows}):  # (vectors of
+            # different models cannot be compared)
+            same = {r.id for r, _ in rows if r.representation_space_id == space}
+            groups += lookalike_groups([f for f in faces if f.id in same])
+        groups.sort(key=lambda g: (-len(g.faces), g.faces[0].id.int))
+        return FacesToName(
+            total_faces=total or 0,
+            grouped_faces=len(rows),
+            total_groups=len(groups),
+            groups=[
+                Lookalikes(
+                    id=str(g.faces[0].id),
+                    suggested=(
+                        Suggested(
+                            identity_id=str(g.suggested),
+                            person=likely[g.faces[0].id][0].person,
+                        )
+                        if g.suggested
+                        else None
+                    ),
+                    faces=[
+                        FaceToName(
+                            representation_id=str(f.id),
+                            source_id=str(f.source_id),
+                            bounding_box=BoundingBox(
+                                x=boxes[f.id].bbox_x,
+                                y=boxes[f.id].bbox_y,
+                                width=boxes[f.id].bbox_width,
+                                height=boxes[f.id].bbox_height,
+                            ),
+                            similarity=likely[f.id][0].similarity if g.suggested else None,
+                        )
+                        for f in g.faces
+                    ],
+                )
+                for g in groups[offset : offset + limit]
+            ],
+        )
+
+    return library.unit_of_work.read(read)
+
+
+class NameFaces(BaseModel):
+    representation_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=NAME_AT_ONCE)]
+    identity_id: uuid.UUID | None = None  # someone already in the library, or
+    new_person_name: Name | None = None  # one new person, with this name
+
+    @model_validator(mode="after")
+    def _one_target_and_no_face_twice(self) -> Self:
+        if (self.identity_id is None) == (self.new_person_name is None):
+            raise ValueError("give either identity_id or new_person_name")
+        if len(set(self.representation_ids)) != len(self.representation_ids):
+            raise ValueError("a face is named once")
+        return self
+
+
+class Named(BaseModel):
+    identity_id: str
+    occurrence_ids: list[str]
+
+
+@router.post("/faces-to-name/name")
+def name_faces(
+    body: NameFaces,
+    library: Library,
+    backend: Annotated[Backend, Depends(get_backend)],
+) -> Named:
+    settings = backend.settings
+
+    def write(session: Session) -> Named:
+        if body.identity_id is not None:
+            target = session.get(Identity, body.identity_id)
+            if target is None or target.state != IdentityState.ACTIVE:
+                raise identity_not_found(body.identity_id)
+        shown = set(
+            session.scalars(
+                select(Representation.id)
+                .join(Observation, Observation.id == Representation.observation_id)
+                .join(Source, Source.id == Observation.source_id)
+                .where(
+                    Representation.id.in_(body.representation_ids),
+                    Source.state.not_in(GONE),
+                )
+            )
+        )
+        identity_id = body.identity_id
+        occurrences: list[str] = []
+        changed: list[str] = []
+        for face in body.representation_ids:
+            try:
+                if face not in shown:
+                    raise IdentityManagerError("the face is gone")
+                # With no identity yet, the first face makes the new person's and the rest join it.
+                occurrence = resolve_representation(
+                    session, face, identity_id, new_id=settings.new_id, clock=settings.clock
+                )
+            except IdentityManagerError:
+                changed.append(str(face))
+                continue
+            identity_id = occurrence.identity_id
+            occurrences.append(str(occurrence.id))
+        if changed:  # (raising rolls back every face already resolved above)
+            raise ApiError(
+                409,
+                "FACES_CHANGED",
+                f"Nothing was saved: {len(changed)} of these faces changed since you opened "
+                "this screen. Reload and look again.",
+                details={"representation_ids": changed},
+            )
+        assert identity_id is not None
+        if body.new_person_name is not None:
+            name_identity(
+                session, identity_id, body.new_person_name,
+                new_id=settings.new_id, clock=settings.clock,
+            )  # fmt: skip
+        return Named(identity_id=str(identity_id), occurrence_ids=occurrences)
+
+    result = library.unit_of_work.write(write)
+    backend.announce("identity.updated", "identity", result.identity_id)
+    return result

@@ -203,7 +203,9 @@ def _members(details: dict[str, Any]) -> dict[uuid.UUID, float]:
     }
 
 
-def _likely(session: Session, representation_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[Likely]]:
+def likely_people(
+    session: Session, representation_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[Likely]]:
     """For each face, the identities its abstention compared it with, best similarity first.
 
     The abstention is history; the hint is live. A candidate counts only through the faces it was
@@ -286,7 +288,7 @@ def unresolved_faces(source_id: uuid.UUID, library: Library) -> UnresolvedFaces:
             .order_by(Observation.id)
             .execution_options(populate_existing=True)
         ).tuples().all()  # fmt: skip
-        likely = _likely(session, [r.id for r, _ in rows])
+        likely = likely_people(session, [r.id for r, _ in rows])
         return UnresolvedFaces(
             items=[
                 UnresolvedFace(

@@ -1,0 +1,598 @@
+"""The Faces to name screen: the unplaced faces of every visible picture, put in groups of
+lookalikes on screen, and many of them named in one all-or-nothing change (B1 to B6).
+
+Nothing here is saved by reading. A group is only a suggestion; naming goes through
+`resolve_representation`, so each face keeps the history that naming it alone leaves.
+"""
+
+import time
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+from sqlalchemy import func, select
+
+from backend.app.identities.models import (
+    Evidence,
+    EvidenceCandidate,
+    EvidenceRepresentation,
+    Identity,
+)
+from backend.app.memory.models import Observation, Occurrence
+from backend.app.people.models import Person
+from backend.app.processing.models import ExecutionSegment, ProcessingRun
+from backend.infrastructure.db.engine import Base
+from tests.factories.models import ModelFactory, float32_vector
+from tests.fixtures.api import Api, error
+from tests.fixtures.deterministic import SeededUUIDs
+
+URL = "/api/v1/faces-to-name"
+NAME = f"{URL}/name"
+
+ALICE = [1.0, 0.0, 0.0, 0.0]
+BOB = [0.0, 1.0, 0.0, 0.0]
+CARA = [0.0, 0.0, 1.0, 0.0]
+
+
+@dataclass
+class Scene:
+    api: Api
+    new_id: SeededUUIDs
+    space: uuid.UUID | None = None
+    supports: dict[uuid.UUID, uuid.UUID] = field(default_factory=dict)  # identity -> its face
+    next_key: int = 1
+
+    def add(
+        self,
+        vector: list[float],
+        *,
+        source: uuid.UUID | None = None,
+        suggested: uuid.UUID | None = None,
+        score: float = 0.4,
+        observation: str = "ACTIVE",
+        representation: str = "ACTIVE",
+        abstained: bool = True,
+        source_fields: dict[str, Any] | None = None,
+    ) -> uuid.UUID:
+        """One face recognition declined to place; returns its representation id."""
+        assert self.api.backend.library is not None
+        with self.api.backend.library.session_factory() as session:
+            build = ModelFactory(session, self.api.clock, self.new_id)
+            if self.space is None:
+                self.space = build.representation_space().id
+            if source is None:
+                source = build.source(**(source_fields or {})).id
+            run = session.scalar(select(ProcessingRun).where(ProcessingRun.source_id == source))
+            run = run or build.run(source_id=source)
+            # a picture's faces share one run and segment, and number their observations
+            segment = session.scalar(
+                select(ExecutionSegment.id).where(ExecutionSegment.processing_run_id == run.id)
+            )
+            earlier = session.scalar(
+                select(func.count())
+                .select_from(Observation)
+                .where(Observation.processing_run_id == run.id)
+            )
+            seen = build.observation(
+                run,
+                state=observation,
+                sequence_in_run=earlier,
+                **({"execution_segment_id": segment} if segment else {}),
+            )
+            face = build.representation(
+                seen,
+                state=representation,
+                ann_key=self.next_key,
+                identity_id=None,
+                representation_space_id=self.space,
+                vector=float32_vector(vector),
+            )
+            self.next_key += 1
+            if abstained:
+                abstention = build.evidence(kind="RECOGNITION_ABSTAINED", source_id=source)
+                build.add(
+                    EvidenceRepresentation(
+                        evidence_id=abstention.id, representation_id=face.id, role="SUBJECT"
+                    )
+                )
+                if suggested is not None:
+                    support = self.support(build, suggested)
+                    build.add(
+                        EvidenceCandidate(
+                            evidence_id=abstention.id, rank=0, identity_id=suggested,
+                            raw_similarity=score, decision="CANDIDATE",
+                            details_json={"members": [
+                                {"representation_id": str(support), "similarity": score}
+                            ]},
+                        )
+                    )  # fmt: skip
+            session.commit()
+            return face.id
+
+    def support(self, build: ModelFactory, identity: uuid.UUID) -> uuid.UUID:
+        """A face of `identity` that a candidate can have been compared with."""
+        if identity not in self.supports:
+            run = build.run()
+            seen = build.observation(run, state="SUPERSEDED")
+            self.supports[identity] = build.representation(
+                seen,
+                state="ACTIVE",
+                ann_key=self.next_key,
+                identity_id=identity,
+                representation_space_id=self.space,
+            ).id
+            self.next_key += 1
+        return self.supports[identity]
+
+    def person(self, name: str = "Alice") -> uuid.UUID:
+        """A named identity in the library; returns the identity id."""
+        assert self.api.backend.library is not None
+        with self.api.backend.library.session_factory() as session:
+            build = ModelFactory(session, self.api.clock, self.new_id)
+            identity = build.identity()
+            build.association(identity_id=identity.id, person_id=build.person(display_name=name).id)
+            session.commit()
+            return identity.id
+
+    def source(self, **fields: Any) -> uuid.UUID:
+        assert self.api.backend.library is not None
+        with self.api.backend.library.session_factory() as session:
+            source = ModelFactory(session, self.api.clock, self.new_id).source(**fields).id
+            session.commit()
+            return source
+
+
+def scene(api: Api, new_id: SeededUUIDs) -> Scene:
+    return Scene(api, new_id)
+
+
+def dump(api: Api) -> dict[str, list[str]]:
+    """Every row of every table, to compare a library before and after."""
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        return {
+            table.name: sorted(repr(row) for row in session.execute(select(table)).all())
+            for table in Base.metadata.sorted_tables
+        }
+
+
+async def read(api: Api, **query: int) -> dict[str, Any]:
+    response = await api.client.get(URL, params=query)
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def shown(body: dict[str, Any]) -> list[list[str]]:
+    return [[f["representation_id"] for f in g["faces"]] for g in body["groups"]]
+
+
+# --- B1: which faces are listed ---------------------------------------------------------------
+
+
+async def test_the_unplaced_faces_of_visible_pictures_are_listed(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    on_screen = [s.add(ALICE), s.add(BOB)]
+    s.add(CARA, source_fields={"state": "RECYCLED"})
+    s.add(CARA, source_fields={"state": "DELETED"})
+    s.add(CARA, source_fields={"state": "DELETING"})
+    s.add(CARA, source_fields={"kind": "VIDEO"})  # a picture is what a crop can be cut from
+    s.add(CARA, observation="SUPERSEDED")
+    s.add(CARA, representation="SUPERSEDED")
+
+    body = await read(api)
+
+    listed = [f for g in body["groups"] for f in g["faces"]]
+    assert sorted(f["representation_id"] for f in listed) == sorted(map(str, on_screen))
+    assert body["total_faces"] == 2
+    face = listed[0]
+    assert set(face) >= {"representation_id", "source_id", "bounding_box", "similarity"}
+
+
+async def test_a_face_that_is_placed_is_not_listed(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    alice = s.add(ALICE, suggested=s.person())
+    first = (await read(api))["groups"][0]["faces"][0]["representation_id"]
+    assert first == str(alice)
+
+    placed = await api.client.post(
+        NAME, json={"representation_ids": [str(alice)], "new_person_name": "Alice"}
+    )
+
+    assert placed.status_code == 200, placed.text
+    assert (await read(api))["groups"] == []
+
+
+async def test_nothing_to_name_is_an_empty_screen(api: Api) -> None:
+    assert await read(api) == {
+        "total_faces": 0,
+        "grouped_faces": 0,
+        "total_groups": 0,
+        "groups": [],
+    }
+
+
+# --- B2: the groups ---------------------------------------------------------------------------
+
+
+async def test_lookalikes_are_grouped_and_a_stranger_stands_alone(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    a1, a2, a3 = s.add(ALICE), s.add([0.99, 0.05, 0.0, 0.0]), s.add([0.98, 0.0, 0.1, 0.0])
+    b = s.add(BOB)
+
+    body = await read(api)
+
+    assert [set(g) for g in shown(body)] == [{str(a1), str(a2), str(a3)}, {str(b)}]
+    assert body["total_groups"] == 2
+
+
+async def test_two_faces_of_one_picture_are_never_in_one_group(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    picture = s.source()
+    s.add(ALICE, source=picture)
+    s.add(ALICE, source=picture)
+    s.add(ALICE)
+
+    for group in (await read(api))["groups"]:
+        sources = [f["source_id"] for f in group["faces"]]
+        assert len(set(sources)) == len(sources)
+
+
+async def test_faces_are_grouped_by_the_person_suggested_first(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    alice, bob = s.person("Alice"), s.person("Bob")
+    for who in (alice, alice, bob, None):
+        s.add(ALICE, suggested=who, score=0.41)
+
+    body = await read(api)
+
+    by_person = {
+        (g["suggested"] or {}).get("identity_id"): [f["similarity"] for f in g["faces"]]
+        for g in body["groups"]
+    }
+    assert by_person == {str(alice): [0.41, 0.41], str(bob): [0.41], None: [None]}
+    suggested = next(g["suggested"] for g in body["groups"] if g["suggested"])
+    assert suggested["person"]["display_name"] in {"Alice", "Bob"}
+
+
+async def test_the_same_faces_give_the_same_groups_in_the_same_order(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    for vector in (ALICE, BOB, CARA, ALICE, BOB, ALICE):
+        s.add(vector)
+
+    first = await read(api)
+
+    assert await read(api) == first
+    assert [len(g) for g in shown(first)] == [3, 2, 1]  # the biggest first
+
+
+async def test_the_groups_are_read_a_page_at_a_time(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    for vector in (ALICE, ALICE, ALICE, BOB, BOB, CARA):
+        s.add(vector)
+
+    everything = shown(await read(api))
+    first = await read(api, limit=2)
+    second = await read(api, limit=2, offset=2)
+
+    assert shown(first) + shown(second) == everything
+    assert (first["total_groups"], first["total_faces"]) == (3, 6)
+    assert shown(await read(api, offset=3)) == []
+
+
+# --- B3: reading saves nothing ---------------------------------------------------------------
+
+
+async def test_reading_the_screen_changes_nothing_in_the_library(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    alice = s.person()
+    for vector in (ALICE, ALICE, BOB):
+        s.add(vector, suggested=alice)
+    before = dump(api)
+
+    await read(api)
+    await read(api, limit=1, offset=1)
+
+    assert dump(api) == before
+
+
+# --- B5: naming ------------------------------------------------------------------------------
+
+
+def named(api: Api) -> dict[str, list[Any]]:
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        return {
+            "occurrences": list(session.scalars(select(Occurrence.identity_id))),
+            "identities": list(session.scalars(select(Identity.id))),
+            "people": list(session.scalars(select(Person.display_name))),
+            "corrections": [
+                e.payload_json["action"]
+                for e in session.scalars(select(Evidence).where(Evidence.kind == "USER_CORRECTION"))
+            ],
+        }
+
+
+async def test_faces_can_be_given_to_the_person_suggested(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    alice = s.person()
+    faces = [s.add(ALICE, suggested=alice), s.add(ALICE, suggested=alice)]
+
+    response = await api.client.post(
+        NAME, json={"representation_ids": list(map(str, faces)), "identity_id": str(alice)}
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["identity_id"] == str(alice)
+    assert len(response.json()["occurrence_ids"]) == 2
+    assert named(api)["occurrences"] == [alice, alice]
+    assert (await read(api))["groups"] == []
+
+
+async def test_faces_can_be_given_to_anyone_in_the_library(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    bob = s.person("Bob")
+    face = s.add(ALICE, suggested=s.person("Alice"))
+
+    response = await api.client.post(
+        NAME, json={"representation_ids": [str(face)], "identity_id": str(bob)}
+    )
+
+    assert response.status_code == 200, response.text
+    assert named(api)["occurrences"] == [bob]
+
+
+async def test_faces_can_be_given_to_one_new_person_with_a_name(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    faces = [s.add(ALICE), s.add(ALICE), s.add(ALICE)]
+    before = named(api)
+
+    response = await api.client.post(
+        NAME, json={"representation_ids": list(map(str, faces)), "new_person_name": "  Cara  "}
+    )
+
+    assert response.status_code == 200, response.text
+    after = named(api)
+    assert len(after["identities"]) == len(before["identities"]) + 1  # one, not three
+    assert after["people"] == ["Cara"]
+    assert len(set(after["occurrences"])) == 1
+    assert str(after["occurrences"][0]) == response.json()["identity_id"]
+    assert sorted(after["corrections"]) == ["RESOLVE", "RESOLVE", "RESOLVE_NEW"]
+    assert (await read(api))["groups"] == []
+
+
+async def test_if_one_face_changed_meanwhile_nothing_is_saved(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    faces = [s.add(ALICE), s.add(ALICE), s.add(ALICE)]
+    taken = await api.client.post(
+        f"/api/v1/representations/{faces[1]}/resolve", json={"identity_id": None}
+    )
+    assert taken.status_code == 200  # someone named this one on the picture's own page
+    library_person = str(s.person())
+    before = dump(api)
+
+    for target in ({"new_person_name": "Cara"}, {"identity_id": library_person}):
+        response = await api.client.post(
+            NAME, json={"representation_ids": list(map(str, faces)), **target}
+        )
+
+        body = error(response, 409, "FACES_CHANGED")
+        assert body["details"]["representation_ids"] == [str(faces[1])]
+        assert "Nothing was saved" in body["message"]
+        assert dump(api) == before  # not a face, an identity or a person
+
+
+async def test_a_face_that_does_not_exist_cancels_the_whole_naming(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    faces = [s.add(ALICE), s.add(ALICE)]
+    before = dump(api)
+
+    response = await api.client.post(
+        NAME,
+        json={
+            "representation_ids": [str(faces[0]), str(uuid.uuid4())],
+            "new_person_name": "Cara",
+        },
+    )
+
+    error(response, 409, "FACES_CHANGED")
+    assert dump(api) == before
+
+
+async def test_a_face_of_a_deleted_picture_cannot_be_named(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    face = s.add(ALICE, source_fields={"state": "DELETED"})
+    before = dump(api)
+
+    response = await api.client.post(
+        NAME, json={"representation_ids": [str(face)], "new_person_name": "Cara"}
+    )
+
+    error(response, 409, "FACES_CHANGED")
+    assert dump(api) == before
+
+
+async def test_a_request_that_does_not_say_what_to_do_is_refused(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    face = str(s.add(ALICE))
+    who = str(s.person())
+    before = dump(api)
+    for body in (
+        {"representation_ids": [], "new_person_name": "Cara"},
+        {"representation_ids": [face]},
+        {"representation_ids": [face], "identity_id": who, "new_person_name": "Cara"},
+        {"representation_ids": [face], "new_person_name": "   "},
+        {"representation_ids": [face, face], "new_person_name": "Cara"},
+    ):
+        assert (await api.client.post(NAME, json=body)).status_code == 422, body
+    assert dump(api) == before
+
+
+async def test_a_person_who_is_not_in_the_library_is_refused(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    face = str(s.add(ALICE))
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        pending = ModelFactory(session, api.clock, new_id).identity(state="PENDING").id
+        session.commit()
+    before = dump(api)
+
+    for who in (uuid.uuid4(), pending):
+        response = await api.client.post(
+            NAME, json={"representation_ids": [face], "identity_id": str(who)}
+        )
+        error(response, 404, "IDENTITY_NOT_FOUND")
+    assert dump(api) == before
+
+
+async def test_naming_is_announced(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    faces = [s.add(ALICE), s.add(ALICE)]
+    subscription = api.backend.events.subscribe()
+    try:
+        await api.client.post(
+            NAME, json={"representation_ids": list(map(str, faces)), "new_person_name": "Cara"}
+        )
+        announced = subscription.queue.qsize()
+    finally:
+        api.backend.events.unsubscribe(subscription)
+
+    assert announced >= 1
+
+
+# --- B6: the same history as naming one face --------------------------------------------------
+
+
+def history(api: Api, representation_ids: list[uuid.UUID]) -> list[dict[str, Any]]:
+    """What each face now cites: its correction and the abstention it resolved."""
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        rows = []
+        for face in representation_ids:
+            [evidence] = session.scalars(
+                select(Evidence)
+                .join(EvidenceRepresentation, EvidenceRepresentation.evidence_id == Evidence.id)
+                .where(
+                    Evidence.kind == "USER_CORRECTION",
+                    EvidenceRepresentation.representation_id == face,
+                )
+            )
+            abstention = session.get(
+                Evidence, uuid.UUID(evidence.payload_json["resolves_evidence_id"])
+            )
+            assert abstention is not None
+            rows.append(
+                {
+                    "keys": sorted(evidence.payload_json),
+                    "action": evidence.payload_json["action"],
+                    "resolves": abstention.kind,
+                    "source": evidence.source_id == abstention.source_id,
+                    "subject": evidence.subject_identity_id is not None,
+                    "occurrence": session.scalar(
+                        select(Occurrence.id).where(
+                            Occurrence.id == uuid.UUID(evidence.payload_json["occurrence_id"])
+                        )
+                    )
+                    is not None,
+                }
+            )
+        return rows
+
+
+async def test_each_face_keeps_the_history_that_naming_it_alone_leaves(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    alice = s.person()
+    together = [s.add(ALICE, suggested=alice), s.add(ALICE, suggested=alice)]
+    alone = s.add(ALICE, suggested=alice)
+
+    batch = await api.client.post(
+        NAME, json={"representation_ids": list(map(str, together)), "identity_id": str(alice)}
+    )
+    single = await api.client.post(
+        f"/api/v1/representations/{alone}/resolve", json={"identity_id": str(alice)}
+    )
+
+    assert batch.status_code == 200
+    assert single.status_code == 200
+    one = history(api, [alone])[0]
+    assert history(api, together) == [one, one]
+
+
+async def test_a_named_face_can_be_corrected_afterwards(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    bob = s.person("Bob")
+    faces = [s.add(ALICE), s.add(ALICE)]
+    made = await api.client.post(
+        NAME, json={"representation_ids": list(map(str, faces)), "new_person_name": "Cara"}
+    )
+    identity = made.json()["identity_id"]
+    [first, _] = made.json()["occurrence_ids"]
+
+    moved = await api.client.post(
+        f"/api/v1/occurrences/{first}/reassign",
+        json={"expected_identity_id": identity, "identity_id": str(bob)},
+    )
+
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["identity_id"] == str(bob)
+    assert named(api)["corrections"].count("REASSIGN") == 1
+
+
+# --- B8: 2,000 unplaced faces ------------------------------------------------------------------
+
+
+async def test_two_thousand_unplaced_faces_are_still_read_in_a_few_seconds(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    assert api.backend.library is not None
+    rng = np.random.default_rng(5)
+    people = rng.normal(size=(150, 512)).astype(np.float32)
+    with api.backend.library.session_factory() as session:
+        build = ModelFactory(session, api.clock, new_id)
+        space = build.representation_space(dimension=512).id
+        for n in range(2000):
+            vector = people[n % 150] + rng.normal(scale=0.02, size=512).astype(np.float32)
+            run = build.run()
+            seen = build.observation(run, state="ACTIVE")
+            build.representation(
+                seen,
+                state="ACTIVE",
+                ann_key=n + 1,
+                identity_id=None,
+                representation_space_id=space,
+                vector=vector.tobytes(),
+                vector_dimension=512,
+            )
+        session.commit()
+
+    started = time.perf_counter()
+    body = await read(api)
+    seconds = time.perf_counter() - started
+
+    print(f"B8: {body['total_faces']} faces -> {body['total_groups']} groups in {seconds:.2f} s")
+    assert (body["total_faces"], body["grouped_faces"]) == (2000, 2000)
+    assert len(body["groups"]) == 20  # a page, not everything
+    assert seconds < 10
