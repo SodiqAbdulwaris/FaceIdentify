@@ -14,7 +14,10 @@ export const NAME_AT_ONCE = 500
 const plural = (n: number) => `${n} ${n === 1 ? 'face' : 'faces'}`
 
 /** Who the faces go to, and what to call them in the confirmation. */
-type Who = ({ identity_id: string } | { new_person_name: string }) & { label: string }
+type Who = ({ identity_id: string } | { new_person_name: string }) & {
+  label: string
+  ids: string[]
+}
 
 /**
  * Gives the faces to a person in one all-or-nothing change: the person suggested, anyone in the
@@ -39,10 +42,11 @@ export function NameFaces({
   const { choices, query: others } = usePeopleChoices(how === 'library')
 
   const naming = useMutation({
-    mutationFn: ({ label: _shownToThePerson, ...who }: Who) =>
-      endpoints.nameFaces({ representation_ids: faceIds, ...who }),
-    onSuccess: (_named, { label }) => {
-      onNamed(`Named ${plural(faceIds.length)} as ${label}.`)
+    // (what was sent is what the confirmation counts, whatever the screen shows by then)
+    mutationFn: ({ ids, label: _shownToThePerson, ...who }: Who) =>
+      endpoints.nameFaces({ representation_ids: ids, ...who }),
+    onSuccess: (_named, { ids, label }) => {
+      onNamed(`Named ${plural(ids.length)} as ${label}.`)
       return Promise.all(
         [keys.facesToName, keys.identities, keys.people, ['identity'], ['source'], ['search']].map(
           (queryKey) => queryClient.invalidateQueries({ queryKey }),
@@ -73,6 +77,7 @@ export function NameFaces({
             disabled={busy}
             onClick={() =>
               naming.mutate({
+                ids: faceIds,
                 identity_id: suggested.identity_id,
                 label: personLabel(suggested.identity_id, suggested.person),
               })
@@ -111,6 +116,7 @@ export function NameFaces({
             disabled={busy || !target}
             onClick={() =>
               naming.mutate({
+                ids: faceIds,
                 identity_id: target,
                 label: personLabel(target, choices.find((c) => c.id === target)?.person),
               })
@@ -136,7 +142,7 @@ export function NameFaces({
           onSubmit={(event) => {
             event.preventDefault()
             if (name.trim() && !busy) {
-              naming.mutate({ new_person_name: name.trim(), label: name.trim() })
+              naming.mutate({ ids: faceIds, new_person_name: name.trim(), label: name.trim() })
             }
           }}
         >

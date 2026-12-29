@@ -7,10 +7,7 @@ export interface Card {
   id: string
   suggested: Suggested | null
   faces: FaceToName[]
-  /** The faces this card shows before any is taken out: when they change on a reload (a face the
-   * server added, or one an overlap between pages stopped hiding) it is a new card. */
-  origin: string
+  /** Names this card and what a person has done in it (typed name, pick). It changes when a face
+   * the card did not show appears in it, and not when a face is taken out. */
+  key: string
 }
-
-/** What a pick and a React key stand for: this card, with these faces. */
-export const cardKey = (card: Card) => `${card.id}@${card.origin}`
