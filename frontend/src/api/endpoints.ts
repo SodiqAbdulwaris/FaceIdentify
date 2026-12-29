@@ -5,12 +5,15 @@ import type {
   BatchCounts,
   DeletionPending,
   DownloadProgress,
+  FacesToName,
   ForgetPending,
   IdentitySummary,
   ImportRequest,
   OccurrenceSummary,
   ModelsState,
   ModeState,
+  NameFacesRequest,
+  NamedFaces,
   Page,
   FaceSearchResponse,
   CameraSession,
@@ -95,6 +98,10 @@ export const endpoints = (api: ApiClient) => ({
     api.post<OccurrenceSummary>(`${V1}/representations/${representationId}/resolve`, {
       identity_id: identityId,
     }),
+  facesToName: (offset: number, limit: number) =>
+    api.get<FacesToName>(`${V1}/faces-to-name`, { offset, limit }),
+  nameFaces: (request: NameFacesRequest) =>
+    api.post<NamedFaces>(`${V1}/faces-to-name/name`, request),
   mergeIdentities: (loser: IdentitySummary, survivor: IdentitySummary) =>
     api.post<IdentitySummary>(`${V1}/identities/merge`, {
       identities: [

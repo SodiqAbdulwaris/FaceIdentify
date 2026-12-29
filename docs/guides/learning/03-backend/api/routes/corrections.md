@@ -16,7 +16,7 @@ The API spec gives no route for corrections, so these routes are the agent's des
 | `GET /api/v1/occurrences/{id}` | reads one face (an `OccurrenceSummary`) |
 | `POST /api/v1/occurrences/{id}/confirm` | `confirm_occurrence` |
 | `POST /api/v1/occurrences/{id}/reassign` | `reassign_occurrence` |
-| `GET /api/v1/sources/{id}/unresolved-faces` | a query over active representations with no identity; `_likely` adds hints from the abstention Evidence |
+| `GET /api/v1/sources/{id}/unresolved-faces` | a query over active representations with no identity; `likely_people` adds hints from the abstention Evidence |
 | `POST /api/v1/representations/{id}/resolve` | `resolve_representation` |
 
 Tests: `tests/integration/test_api_corrections.py`, `test_corrections.py`, `test_api_memory.py`.

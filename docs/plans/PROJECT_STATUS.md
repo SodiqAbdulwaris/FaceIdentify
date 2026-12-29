@@ -4,6 +4,8 @@ For contributor setup, review and integration, see the [engineering workflow](..
 
 **Library batch:** Pictures start processing as each is imported, videos wait for a click, the Library shows how far the current batch has got, with Stop and Process all, and card buttons no longer run past the card. Synthetic and workflow tests passed; installed-app use remains open. [Details](../implementations/2026-12-29-library-batch.md).
 
+**Faces to name:** One screen groups the unplaced faces of visible pictures into lookalike suggestions (saved nowhere) and names several at once in one all-or-nothing change; synthetic tests passed, installed-app use remains open. [Details](../implementations/2026-12-29-faces-to-name.md).
+
 **Runtime visibility:** Setup reports the last successful stages' provider, reported device and fallback, with refresh; manual CPU/GPU selection and installed-app verification remain open. [Details](../implementations/2026-12-13-runtime-device-visibility.md).
 
 **Split selection accessibility:** Appearance checkboxes expose their source and loaded-list position to assistive technology. Synthetic keyboard selection passed; screen-reader and installed-app checks remain open. [Details](../implementations/2026-12-15-split-selection-accessible-labels.md).

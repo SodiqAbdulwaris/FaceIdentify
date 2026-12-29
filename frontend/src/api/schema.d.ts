@@ -204,6 +204,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/faces-to-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Faces To Name */
+        get: operations["faces_to_name"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/faces-to-name/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Name Faces */
+        post: operations["name_faces"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/identities": {
         parameters: {
             query?: never;
@@ -1362,6 +1396,27 @@ export interface components {
             faces: components["schemas"]["FaceAnswer"][];
             ranking: components["schemas"]["FaceRanking"];
         };
+        /** FaceToName */
+        FaceToName: {
+            bounding_box: components["schemas"]["BoundingBox"];
+            /** Representation Id */
+            representation_id: string;
+            /** Similarity */
+            similarity: number | null;
+            /** Source Id */
+            source_id: string;
+        };
+        /** FacesToName */
+        FacesToName: {
+            /** Grouped Faces */
+            grouped_faces: number;
+            /** Groups */
+            groups: components["schemas"]["Lookalikes"][];
+            /** Total Faces */
+            total_faces: number;
+            /** Total Groups */
+            total_groups: number;
+        };
         /** FfmpegRetryResult */
         FfmpegRetryResult: {
             /** Available */
@@ -1525,6 +1580,14 @@ export interface components {
             /** Similarity */
             similarity: number;
         };
+        /** Lookalikes */
+        Lookalikes: {
+            /** Faces */
+            faces: components["schemas"]["FaceToName"][];
+            /** Id */
+            id: string;
+            suggested: components["schemas"]["Suggested"] | null;
+        };
         /**
          * MediaReference
          * @description Media is referenced, never embedded or located by a path (API section 22).
@@ -1598,6 +1661,15 @@ export interface components {
             /** Source Url */
             source_url: string;
         };
+        /** NameFaces */
+        NameFaces: {
+            /** Identity Id */
+            identity_id?: string | null;
+            /** New Person Name */
+            new_person_name?: string | null;
+            /** Representation Ids */
+            representation_ids: string[];
+        };
         /** NamePerson */
         NamePerson: {
             /** Display Name */
@@ -1607,6 +1679,13 @@ export interface components {
              * Format: uuid
              */
             identity_id: string;
+        };
+        /** Named */
+        Named: {
+            /** Identity Id */
+            identity_id: string;
+            /** Occurrence Ids */
+            occurrence_ids: string[];
         };
         /** NetworkRootList */
         NetworkRootList: {
@@ -2056,6 +2135,12 @@ export interface components {
             /** Occurrence Ids */
             occurrence_ids: string[];
         };
+        /** Suggested */
+        Suggested: {
+            /** Identity Id */
+            identity_id: string;
+            person: components["schemas"]["PersonReference"] | null;
+        };
         /** UnresolvedFace */
         UnresolvedFace: {
             bounding_box: components["schemas"]["BoundingBox"];
@@ -2456,6 +2541,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionStatus"];
+                };
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    faces_to_name: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacesToName"];
+                };
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    name_faces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NameFaces"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Named"];
                 };
             };
             /** @description The one error shape. */

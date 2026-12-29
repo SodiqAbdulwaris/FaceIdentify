@@ -522,6 +522,71 @@
         "title": "FaceSearchResponse",
         "type": "object"
       },
+      "FaceToName": {
+        "properties": {
+          "bounding_box": {
+            "$ref": "#/components/schemas/BoundingBox"
+          },
+          "representation_id": {
+            "title": "Representation Id",
+            "type": "string"
+          },
+          "similarity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Similarity"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "representation_id",
+          "source_id",
+          "bounding_box",
+          "similarity"
+        ],
+        "title": "FaceToName",
+        "type": "object"
+      },
+      "FacesToName": {
+        "properties": {
+          "grouped_faces": {
+            "title": "Grouped Faces",
+            "type": "integer"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/Lookalikes"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "total_faces": {
+            "title": "Total Faces",
+            "type": "integer"
+          },
+          "total_groups": {
+            "title": "Total Groups",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_faces",
+          "grouped_faces",
+          "total_groups",
+          "groups"
+        ],
+        "title": "FacesToName",
+        "type": "object"
+      },
       "FfmpegRetryResult": {
         "properties": {
           "available": {
@@ -1010,6 +1075,38 @@
         "title": "Likely",
         "type": "object"
       },
+      "Lookalikes": {
+        "properties": {
+          "faces": {
+            "items": {
+              "$ref": "#/components/schemas/FaceToName"
+            },
+            "title": "Faces",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Suggested"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "suggested",
+          "faces"
+        ],
+        "title": "Lookalikes",
+        "type": "object"
+      },
       "MediaReference": {
         "description": "Media is referenced, never embedded or located by a path (API section 22).",
         "properties": {
@@ -1190,6 +1287,50 @@
         "title": "ModelsState",
         "type": "object"
       },
+      "NameFaces": {
+        "properties": {
+          "identity_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Id"
+          },
+          "new_person_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Person Name"
+          },
+          "representation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Representation Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "representation_ids"
+        ],
+        "title": "NameFaces",
+        "type": "object"
+      },
       "NamePerson": {
         "properties": {
           "display_name": {
@@ -1209,6 +1350,27 @@
           "identity_id"
         ],
         "title": "NamePerson",
+        "type": "object"
+      },
+      "Named": {
+        "properties": {
+          "identity_id": {
+            "title": "Identity Id",
+            "type": "string"
+          },
+          "occurrence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Occurrence Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "identity_id",
+          "occurrence_ids"
+        ],
+        "title": "Named",
         "type": "object"
       },
       "NetworkRootList": {
@@ -2613,6 +2775,30 @@
         "title": "Split",
         "type": "object"
       },
+      "Suggested": {
+        "properties": {
+          "identity_id": {
+            "title": "Identity Id",
+            "type": "string"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "identity_id",
+          "person"
+        ],
+        "title": "Suggested",
+        "type": "object"
+      },
       "UnresolvedFace": {
         "properties": {
           "bounding_box": {
@@ -3214,6 +3400,103 @@
         "summary": "Stop",
         "tags": [
           "cameras"
+        ]
+      }
+    },
+    "/api/v1/faces-to-name": {
+      "get": {
+        "operationId": "faces_to_name",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacesToName"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Faces To Name",
+        "tags": [
+          "faces-to-name"
+        ]
+      }
+    },
+    "/api/v1/faces-to-name/name": {
+      "post": {
+        "operationId": "name_faces",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameFaces"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Named"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Name Faces",
+        "tags": [
+          "faces-to-name"
         ]
       }
     },

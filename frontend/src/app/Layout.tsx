@@ -27,6 +27,9 @@ export function Layout() {
           <NavLink to="/library" className={link}>
             Library
           </NavLink>
+          <NavLink to="/faces-to-name" className={link}>
+            Faces to name
+          </NavLink>
           <NavLink to="/identities" className={link}>
             People
           </NavLink>

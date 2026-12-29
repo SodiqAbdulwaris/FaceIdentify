@@ -1,6 +1,7 @@
 import { Navigate, createHashRouter, type RouteObject } from 'react-router'
 import { CameraHistoryPage } from '@/features/cameras/CameraHistoryPage'
 import { CamerasPage } from '@/features/cameras/CamerasPage'
+import { FacesToNamePage } from '@/features/faces/FacesToNamePage'
 import { IdentitiesPage } from '@/features/identities/IdentitiesPage'
 import { IdentityPage } from '@/features/identities/IdentityPage'
 import { ProcessingPage } from '@/features/processing/ProcessingPage'
@@ -22,6 +23,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <Navigate to="/library" replace /> },
       { path: 'library', element: <LibraryPage /> },
       { path: 'library/source/:sourceId', element: <SourcePage /> },
+      { path: 'faces-to-name', element: <FacesToNamePage /> },
       { path: 'identities', element: <IdentitiesPage /> },
       { path: 'identities/:identityId', element: <IdentityPage /> },
       { path: 'search', element: <SearchPage /> },
