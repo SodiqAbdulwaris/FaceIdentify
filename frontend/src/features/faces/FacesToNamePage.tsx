@@ -70,14 +70,29 @@ export function FacesToNamePage() {
   const pages = found.data?.pages ?? []
   // Pages are read at different moments, so a face can come twice (or a group move): shown once.
   const seen = new Set<string>()
+  const cardIds = new Set<string>()
   const drawn: Omit<Card, 'key'>[] = pages
     .flatMap((page) => page.groups)
     .flatMap((group) => {
       const fresh = group.faces.filter((face) => !seen.has(face.representation_id))
       fresh.forEach((face) => seen.add(face.representation_id))
       const inside = fresh.filter((face) => !apart.has(face.representation_id))
+      // (two pages read at different moments can both hold a group of this id)
+      const uniqueId = (id: string, face: string) => {
+        const unique = cardIds.has(id) ? `${id}:${face}` : id
+        cardIds.add(unique)
+        return unique
+      }
       return [
-        ...(inside.length > 0 ? [{ id: group.id, suggested: group.suggested, faces: inside }] : []),
+        ...(inside.length > 0
+          ? [
+              {
+                id: uniqueId(group.id, inside[0].representation_id),
+                suggested: group.suggested,
+                faces: inside,
+              },
+            ]
+          : []),
         ...fresh
           .filter((face) => apart.has(face.representation_id))
           .map((face) => ({

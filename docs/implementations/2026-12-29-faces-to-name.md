@@ -99,7 +99,8 @@ tried; real libraries, where a person has one face per picture, sit far below it
 - **A card is new when a face it did not show appears in it** (one the server added, or one an
   overlap between pages stopped hiding): its pick, typed name and chosen person are dropped, so a
   name is never given to faces that came in under it. Losing faces keeps them (one taken out, or
-  named elsewhere), and a dropped pick cannot come back. What is sent, and counted in the
+  named elsewhere: a reload that only removes faces keeps what was typed), and a dropped pick
+  cannot come back. What is sent, and counted in the
   confirmation, is what was on the button when it was pressed.
 - **The suggestion must still hold.** The response marks which faces clearly resemble the suggested
   person (`clear`). The screen applies the half rule again to the faces still being named, so after
@@ -117,8 +118,11 @@ tried; real libraries, where a person has one face per picture, sit far below it
   ahead of the next by 0.10). Its other checks are not repeated, and a neighbour that is itself
   unplaced does not count as a rival, though it is often the same person's other picture.
 - A picture recycled in another window stays on this screen until a reload; the server already
-  refuses to name it. A suggested identity that is linked to another person meanwhile is still
-  named under its old label until a reload: the server checks only that the identity is active.
+  refuses to name it. A suggested identity that is linked to another person meanwhile still
+  receives the faces, and the confirmation uses the label the screen had: the server checks only
+  that the identity is active.
+- Whether a crop was drawn or failed is remembered per face for the life of the screen; a picture
+  replaced under it would need a reload (an imported original never changes).
 - With thousands of near-identical faces grouping tries every pair (29 s for a contrived 4,000),
   and the full originals of the pictures scrolled past stay in memory until small previews exist
   (a later task).

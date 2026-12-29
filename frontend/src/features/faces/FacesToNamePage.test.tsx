@@ -689,6 +689,28 @@ describe('faces to name', () => {
     expect(body(calls)).toEqual({ representation_ids: ['r4'], new_person_name: 'Cara' })
   })
 
+  it('copes with the same group id on two pages that disagree about its faces', async () => {
+    const user = userEvent.setup()
+    open(
+      [],
+      [
+        {
+          path: FACES,
+          respond: (call) =>
+            call.query.get('offset') === '0'
+              ? listing([group('a', [face(1), face(2)])], { total_groups: 21 })
+              : listing([group('a', [face(1), face(3)])], { total_groups: 21 }),
+        },
+      ],
+    )
+    await groupOnScreen({ name: '2 faces that look alike' })
+
+    await user.click(screen.getByRole('button', { name: 'Show more groups' }))
+
+    expect(await screen.findByRole('group', { name: 'A face on its own' })).toBeInTheDocument()
+    expect(screen.getAllByRole('checkbox', { name: /^Face \d$/ })).toHaveLength(3) // r1 once
+  })
+
   it('does not bring back a pick that a reload discarded', async () => {
     const user = userEvent.setup()
     let faces = [face(1), face(2)]
