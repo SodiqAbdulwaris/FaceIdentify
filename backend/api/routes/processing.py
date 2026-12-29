@@ -534,6 +534,25 @@ class BatchCounts(BaseModel):
     batch: BatchProgress | None
 
 
+# A visible picture: not a video or camera, not recycled or deleted, its original there.
+_PICTURE = (
+    Source.kind == SourceKind.IMAGE,
+    Source.state == SourceState.ACTIVE,
+    Artifact.state == ArtifactState.AVAILABLE,
+)
+
+
+def _queued_picture_runs() -> Select[tuple[uuid.UUID]]:
+    """The runs of pictures still queued: asked of the database as a join, not with the id of
+    every picture (SQLite refuses a query with tens of thousands of values)."""
+    return (
+        select(ProcessingRun.id)
+        .join(Source, Source.id == ProcessingRun.source_id)
+        .join(Artifact, Artifact.id == Source.original_artifact_id)
+        .where(*_PICTURE, ProcessingRun.state == ProcessingRunState.PENDING)
+    )
+
+
 def _pictures(session: Session) -> list[tuple[uuid.UUID, str | None, bool, datetime | None]]:
     """Each picture's id, its newest run's state (None: never processed), whether it has a result
     and when that run was requested, oldest first. A recycled, deleted or missing picture, a video
@@ -556,11 +575,7 @@ def _pictures(session: Session) -> list[tuple[uuid.UUID, str | None, bool, datet
             newest(ProcessingRun.requested_at),
         )
         .join(Artifact, Artifact.id == Source.original_artifact_id)
-        .where(
-            Source.kind == SourceKind.IMAGE,
-            Source.state == SourceState.ACTIVE,
-            Artifact.state == ArtifactState.AVAILABLE,
-        )
+        .where(*_PICTURE)
         .order_by(Source.created_at, Source.id)
     )
     return [(id_, state, has_result, at) for id_, state, has_result, at in rows]
@@ -628,23 +643,18 @@ def stop_batch(library: Library, backend: Annotated[Backend, Depends(get_backend
     """Cancel every picture run still queued. A run already started is left to end by itself, so
     nothing is cut off half way and finished results stay. A repeat is harmless."""
 
-    def queued(session: Session) -> list[uuid.UUID]:
-        pictures = [id_ for id_, *_rest in _pictures(session)]
-        return list(
-            session.scalars(
-                select(ProcessingRun.id).where(
-                    ProcessingRun.source_id.in_(pictures),
-                    ProcessingRun.state == ProcessingRunState.PENDING,
-                )
-            )
-        )
-
     global _stops
     with _stops_lock:
         _stops += 1  # (a Process all part way through ends at its next picture)
     cancel = CancelProcessingUseCase(library.unit_of_work, clock=backend.settings.clock)
     with _batch_turn:
-        for run_id in cancel.cancel_queued(library.unit_of_work.read(queued)):
+        for run_id in cancel.cancel_queued(
+            list(
+                library.unit_of_work.read(
+                    lambda session: session.scalars(_queued_picture_runs()).all()
+                )
+            )
+        ):
             backend.announce_run(run_id)
     return _read_counts(library, backend)
 
@@ -653,8 +663,9 @@ def stop_batch(library: Library, backend: Annotated[Backend, Depends(get_backend
 def start_batch(library: Library, backend: Annotated[Backend, Depends(get_backend)]) -> BatchCounts:
     """Process all: queue the pictures never processed, stopped or failed. One already queued or
     running is left alone, so a repeat queues nothing twice."""
+    # (counted as the request arrives: a Stop that comes after it, even while it waits, ends it)
+    begun = _stops
     with _batch_turn:  # (read inside: a second request sees what the first queued)
-        begun = _stops
         leftovers = [
             (id_, has_result)
             for id_, state, has_result, _at in library.unit_of_work.read(_pictures)

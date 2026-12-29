@@ -234,19 +234,57 @@ async def test_after_stop_returns_at_most_the_picture_in_hand_goes_on(
         return claim(self)
 
     monkeypatch.setattr(ProcessingRunner, "run_once", slowly)
-    await pictures(api, 8)
-    await api.client.post(f"{BATCH}/start")
+    await pictures(api, 30)  # Process all takes a good while to queue these
 
+    starting = asyncio.create_task(api.client.post(f"{BATCH}/start"))
+    await asyncio.sleep(0.15)  # part way through
     response = await api.client.post(f"{BATCH}/stop")
+    await starting
 
     def going() -> list[str]:
         return [s for states in run_states(api).values() for s in states if s != "CANCELLED"]
 
     assert response.status_code == 202
     assert len(going()) <= 1
+    assert len(run_states(api)) < 30  # the pictures not yet reached were never queued
     await asyncio.sleep(1.5)  # the scheduler keeps looking: nothing more is started
     assert len(going()) <= 1
     assert "PENDING" not in going()
+
+
+def test_stop_asks_the_database_about_runs_not_about_every_picture() -> None:
+    statement = processing_routes._queued_picture_runs()
+
+    assert len(statement.compile().params) < 10  # (SQLite refuses a query with too many values)
+
+
+async def test_a_process_all_waiting_its_turn_is_ended_by_a_stop_that_came_after_it(
+    processing_api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    await pictures(api, 3)
+    entered, release = threading.Event(), threading.Event()
+    schedule = processing_routes._schedule
+
+    def slowly(*args: Any, **kwargs: Any) -> Any:
+        queued = schedule(*args, **kwargs)
+        entered.set()
+        release.wait(30)
+        return queued
+
+    monkeypatch.setattr(processing_routes, "_schedule", slowly)
+    first = asyncio.create_task(api.client.post(f"{BATCH}/start"))
+    await anyio.to_thread.run_sync(entered.wait, 30)
+    second = asyncio.create_task(api.client.post(f"{BATCH}/start"))  # waits for its turn
+    await asyncio.sleep(0.2)
+    stopping = asyncio.create_task(api.client.post(f"{BATCH}/stop"))
+    await asyncio.sleep(0.2)
+    release.set()
+    await asyncio.gather(first, second, stopping)
+
+    assert all(states == ["CANCELLED"] for states in run_states(api).values())
+    assert len(run_states(api)) == 1  # nothing beyond the picture being queued when Stop came
 
 
 async def test_a_stopped_re_check_leaves_a_finished_picture_done_and_not_a_leftover(
