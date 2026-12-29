@@ -576,11 +576,10 @@ def stop_batch(library: Library, backend: Annotated[Backend, Depends(get_backend
     with _batch_turn:
         for run_id in library.unit_of_work.read(queued):
             try:
-                result = cancel.cancel(run_id, queued_only=True)
+                cancelled = cancel.cancel(run_id, queued_only=True)
             except CancelError:  # it has started or ended meanwhile: it is the picture in hand
                 continue
-            if result.outcome != CancelOutcome.ALREADY:
-                backend.announce_run(result.run_id)
+            backend.announce_run(cancelled.run_id)
     return library.unit_of_work.read(_counts)
 
 

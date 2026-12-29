@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import select, update
 
 from backend.api.routes import processing as processing_routes
-from backend.app.processing.cancel import CancelError, CancelProcessingUseCase
+from backend.app.processing.cancel import CancelProcessingUseCase
 from backend.app.processing.models import ProcessingRun
 from backend.app.sources.models import Artifact, Source
 from tests.fixtures.api import Api, error, imported, processing_app
@@ -123,19 +123,27 @@ async def test_stop_cancels_what_is_queued_and_leaves_the_rest_alone(processing_
     assert again.json() == response.json()  # a repeat changes nothing
 
 
-async def test_stop_never_asks_a_run_that_has_just_started_to_stop(processing_api: Api) -> None:
+async def test_stop_never_asks_a_run_that_has_just_started_to_stop(
+    processing_api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
     api = processing_api
     hold_the_queue(api)
-    run = await process(api, (await pictures(api, 1))[0])
-    set_states(api, run["id"], "RUNNING", "RUNNING")  # claimed after Stop looked at the queue
-    assert api.backend.library is not None
+    first, second = [await process(api, source) for source in await pictures(api, 2)]
+    cancel = CancelProcessingUseCase.cancel
 
-    with pytest.raises(CancelError):
-        CancelProcessingUseCase(
-            api.backend.library.unit_of_work, clock=api.backend.settings.clock
-        ).cancel(uuid.UUID(run["id"]), queued_only=True)
+    def claimed_first(self: CancelProcessingUseCase, run_id: uuid.UUID, **kwargs: Any) -> Any:
+        if str(run_id) == first["id"]:  # the scheduler claimed it after Stop looked at the queue
+            set_states(api, first["id"], "RUNNING", "RUNNING")
+        return cancel(self, run_id, **kwargs)
 
-    assert (await api.client.get(f"{RUNS}/{run['id']}")).json()["state"] == "RUNNING"
+    monkeypatch.setattr(CancelProcessingUseCase, "cancel", claimed_first)
+
+    response = await api.client.post(f"{BATCH}/stop")
+
+    assert response.status_code == 202
+    states = {run["id"]: run["state"] for run in (await api.client.get(RUNS)).json()["items"]}
+    assert states[first["id"]] == "RUNNING"  # left to end by itself
+    assert states[second["id"]] == "CANCELLED"
 
 
 async def test_process_all_goes_on_past_a_picture_deleted_meanwhile(

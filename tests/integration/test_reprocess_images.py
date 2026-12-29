@@ -22,6 +22,7 @@ from backend.app.identities.use_cases import resolve_ann_candidates
 from backend.app.jobs.models import Job
 from backend.app.memory.models import IndexOperation, Observation, Occurrence, Representation
 from backend.app.people.use_cases import name_identity
+from backend.app.processing import process_source
 from backend.app.processing.accept_run import AcceptanceError, AcceptProcessingRunUseCase
 from backend.app.processing.cancel import CancelProcessingUseCase
 from backend.app.processing.models import ProcessingRun
@@ -491,8 +492,17 @@ def test_a_repeated_activation_changes_nothing(pipeline: Pipeline) -> None:
     assert len(active_occurrences(lib, source_id)) == 1
 
 
-def test_a_second_first_run_is_never_accepted_over_a_result(pipeline: Pipeline) -> None:
+def allow_two_runs_in_flight(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Scheduling now refuses a second run of a source while one is in flight; these tests are
+    about what acceptance and retry still refuse if one ever got through."""
+    monkeypatch.setattr(process_source, "require_no_run_in_flight", lambda _session, _id: None)
+
+
+def test_a_second_first_run_is_never_accepted_over_a_result(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
     lib = pipeline
+    allow_two_runs_in_flight(monkeypatch)
     lib.perception.vector = A
     source_id = lib.import_image()
     first, second = lib.execute(source_id), lib.execute(source_id)  # both before any result
@@ -667,9 +677,10 @@ def retry(lib: Pipeline, run_id: uuid.UUID) -> Any:
 
 
 def test_a_failed_first_run_is_not_retried_once_the_source_has_a_result(
-    pipeline: Pipeline,
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     lib = pipeline
+    allow_two_runs_in_flight(monkeypatch)
     lib.perception.vector = A
     source_id = lib.import_image()
     lib.enqueue(source_id)
