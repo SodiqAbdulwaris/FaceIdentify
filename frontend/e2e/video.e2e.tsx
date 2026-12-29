@@ -87,9 +87,10 @@ describe('the desktop video workflow', () => {
     await user.click(screen.getByRole('button', { name: 'Import images' }))
     expect(await screen.findByText('scene', {}, LONG)).toBeInTheDocument()
 
-    // the picture first: it is the person the video will be recognised against
-    await user.click(await screen.findByRole('button', { name: 'Process still' }, LONG))
+    // the picture starts by itself, and is the person the video will be recognised against; the
+    // video waits for its own click
     await waitFor(() => expect(screen.getAllByText('Done')).toHaveLength(1), LONG)
+    expect(screen.getByRole('button', { name: 'Process scene' })).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'People' }))
     const person = within(
       await screen.findByRole('link', { name: /Person [0-9A-F]{6}/ }, LONG),

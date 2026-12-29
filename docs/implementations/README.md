@@ -1,6 +1,7 @@
 # Implementation log
 
 - [2026-12-29: OneDrive warning when a folder is picked](2026-12-29-onedrive-warning-on-pick.md)
+- [2026-12-29: Library batch: pictures start by themselves](2026-12-29-library-batch.md)
 - [2026-12-24: Cameras follow the user, and a library gets its own folder](2026-12-24-remembered-cameras.md)
 - [2026-12-23: The library stays out of OneDrive](2026-12-23-library-outside-onedrive.md)
 

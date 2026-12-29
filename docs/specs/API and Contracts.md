@@ -210,7 +210,8 @@ POST /api/v1/sources/import
 
 Import creates application knowledge of a source.
 
-Import does not automatically mean process.
+Import does not automatically mean process. The API never starts processing by itself: the Library
+screen asks for each picture as it arrives (a video waits for its own request).
 
 The command supports the application's storage semantics:
 
@@ -391,6 +392,19 @@ POST /api/v1/processing-runs/{run_id}/resume
 POST /api/v1/processing-runs/{run_id}/cancel
 POST /api/v1/processing-runs/{run_id}/retry
 ```
+
+```http
+GET  /api/v1/processing/batch
+POST /api/v1/processing/batch/stop
+POST /api/v1/processing/batch/start
+```
+
+The batch routes work on every visible picture whose original is there (not a video, a camera, a
+recycled, deleted or missing source), however many pages the library list has. `GET` counts them by
+their newest run: `done`, `active` (queued or being processed), `failed`, `waiting` (never
+processed, or stopped). `stop` cancels the picture runs still queued; one already started ends by
+itself. `start` ("Process all") queues the pictures that are waiting or failed. A repeat of either
+changes nothing more, and a picture with a run in flight is never queued twice (`SOURCE_BUSY`).
 
 A ProcessingRun represents logical processing history and provenance.
 

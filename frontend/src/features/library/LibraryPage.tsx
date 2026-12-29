@@ -1,15 +1,16 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { keys } from '@/api/keys'
-import { ApiError } from '@/api/client'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { chooseImages } from '@/native/backend'
+import { useUi } from '@/state/ui'
 import { FfmpegRetry } from '../FfmpegRetry'
 import { OneDriveWarning } from '../OneDriveWarning'
 import { SourceCard } from './SourceCard'
-import { errorMessage, importSummary, type ImportOutcome } from './messages'
+import { importBatch } from './importBatch'
+import { batchSummary, errorMessage, importSummary, type ImportOutcome } from './messages'
 
 export function LibraryPage() {
   const { endpoints } = useBackend()
@@ -28,29 +29,48 @@ export function LibraryPage() {
     getNextPageParam: (page) => page.page.next_cursor ?? undefined,
   })
 
+  const importRun = useUi((ui) => ui.importRun)
   const importImages = useMutation({
     mutationFn: async (): Promise<ImportOutcome | null> => {
       const paths = await chooseImages()
       if (paths.length === 0) return null // the user cancelled the dialog
-      const outcome: ImportOutcome = { imported: 0, failed: [] }
-      for (const path of paths) {
-        try {
-          await endpoints.importSource({ path, storage_mode: 'MANAGED' })
-          outcome.imported += 1
-        } catch (error) {
-          if (error instanceof ApiError && error.code === 'MEDIA_TOOLS_UNAVAILABLE') {
-            setFfmpegUnavailable(true)
-          }
-          outcome.failed.push({ path, message: errorMessage(error) })
-        }
-      }
-      return outcome
+      return importBatch(paths, {
+        endpoints,
+        queryClient,
+        onFfmpegMissing: () => setFfmpegUnavailable(true),
+      })
     },
     onSuccess: (outcome) => {
       if (outcome !== null) setNotice(importSummary(outcome))
-      void queryClient.invalidateQueries({ queryKey: keys.sources })
     },
     onError: (error) => setNotice(errorMessage(error)),
+  })
+
+  const batch = useQuery({
+    queryKey: keys.batch,
+    queryFn: () => endpoints.batchCounts(),
+    enabled: !bin,
+  })
+  const counts = batch.data
+  const leftovers = counts ? counts.failed + counts.waiting : 0
+  const importing = importImages.isPending || importRun !== null
+  const refreshBatch = () => queryClient.invalidateQueries({ queryKey: keys.sources })
+
+  const startAll = useMutation({
+    mutationFn: () => endpoints.startBatch(),
+    onSuccess: () => setNotice(null),
+    onError: (error) => setNotice(errorMessage(error)),
+    onSettled: refreshBatch,
+  })
+  const stop = useMutation({
+    mutationFn: () => endpoints.stopBatch(),
+    onSuccess: () => {
+      if (useUi.getState().importRun === null) {
+        setNotice('Stopped. Pictures already finished are kept.')
+      }
+    },
+    onError: (error) => setNotice(errorMessage(error)),
+    onSettled: refreshBatch,
   })
 
   const items = sources.data?.pages.flatMap((page) => page.items) ?? []
@@ -78,13 +98,38 @@ export function LibraryPage() {
           </Button>
         </div>
         {bin ? null : (
-          <Button
-            className="ml-auto"
-            disabled={importImages.isPending}
-            onClick={() => importImages.mutate()}
-          >
-            {importImages.isPending ? 'Importing…' : 'Import images'}
-          </Button>
+          <div className="ml-auto flex gap-2">
+            {importRun !== null || (counts?.active ?? 0) > 0 ? (
+              <Button
+                variant="outline"
+                disabled={stop.isPending}
+                onClick={() => {
+                  useUi.setState((ui) => ({
+                    importRun: ui.importRun && { ...ui.importRun, stopping: true },
+                  }))
+                  stop.mutate()
+                }}
+              >
+                Stop
+              </Button>
+            ) : null}
+            {leftovers > 0 && !importing ? (
+              <Button
+                variant="outline"
+                disabled={startAll.isPending}
+                onClick={() => startAll.mutate()}
+              >
+                Process all ({leftovers})
+              </Button>
+            ) : null}
+            <Button disabled={importing} onClick={() => importImages.mutate()}>
+              {importRun
+                ? `Importing ${importRun.done} of ${importRun.total}…`
+                : importing
+                  ? 'Importing…'
+                  : 'Import images'}
+            </Button>
+          </div>
         )}
       </div>
 
@@ -93,6 +138,11 @@ export function LibraryPage() {
           Choose another folder in Setup
         </Link>
       </OneDriveWarning>
+      {!bin && counts && counts.pictures > 0 ? (
+        <p aria-label="Batch progress" role="status" className="text-sm text-muted-foreground">
+          {batchSummary(counts)}
+        </p>
+      ) : null}
       {notice ? (
         <p
           role="status"

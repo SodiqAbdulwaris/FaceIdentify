@@ -94,12 +94,8 @@ describe('the desktop image workflow', () => {
     for (const name of ['red', 'also-red', 'blue']) {
       expect(await screen.findByText(name)).toBeInTheDocument()
     }
-    expect(await screen.findAllByText('Not processed')).toHaveLength(3)
 
-    // process each; the backend does the work in the background and the cards say when it is done
-    for (const name of ['red', 'also-red', 'blue']) {
-      await user.click(screen.getByRole('button', { name: `Process ${name}` }))
-    }
+    // no click needed: each picture was started as it arrived, and the library says how far it is
     await waitFor(() => expect(screen.getAllByText('Done')).toHaveLength(3), LONG)
 
     // results made with the development policy are labelled as such, wherever they are shown
@@ -151,7 +147,6 @@ describe('the desktop image workflow', () => {
     shell.pick = [picture('red-again.png', [200, 10, 10])]
     await user.click(screen.getByRole('link', { name: 'Library' }))
     await user.click(await screen.findByRole('button', { name: 'Import images' }))
-    await user.click(await screen.findByRole('button', { name: 'Process red-again' }, LONG))
     await waitFor(() => expect(screen.getAllByText('Done')).toHaveLength(4), LONG)
     await user.click(screen.getByRole('link', { name: 'People' }))
     await waitFor(() => {
@@ -213,9 +208,6 @@ describe('the desktop image workflow', () => {
     expect(await screen.findByText('No images yet', {}, LONG)).toBeInTheDocument()
     shell.pick = pick
     await user.click(screen.getByRole('button', { name: 'Import images' }))
-    for (const name of ['c-red', 'c-also-red', 'c-blue']) {
-      await user.click(await screen.findByRole('button', { name: `Process ${name}` }, LONG))
-    }
     await waitFor(() => expect(screen.getAllByText('Done')).toHaveLength(3), LONG)
     await peopleNow(['1 appearance in 1 image, video or camera', '2 appearances in 2 images, videos and cameras'])
     const twice = screen
