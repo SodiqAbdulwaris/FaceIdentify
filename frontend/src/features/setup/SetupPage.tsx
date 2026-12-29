@@ -40,7 +40,7 @@ function LibraryStep() {
     queryKey: ['library-set-by-environment'],
     queryFn: librarySetByEnvironment,
   })
-  const { saved, waiting, failed, busy, opener, choose, keepAnyway } = useLibraryPick()
+  const { saved, waiting, failed, busy, opener, retry, choose, keepAnyway } = useLibraryPick()
 
   return (
     <section aria-labelledby="library-heading" className="flex flex-col gap-3">
@@ -70,7 +70,9 @@ function LibraryStep() {
       {waiting !== null ? (
         <PickedInOneDrive
           folder={waiting}
+          saved={saved}
           busy={busy}
+          retry={retry}
           onPickAnother={() => void choose()}
           onUseAnyway={() => void keepAnyway()}
         />

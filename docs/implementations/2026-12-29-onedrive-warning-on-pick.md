@@ -28,4 +28,3 @@ setting and the disk as they were.
   async threads.
 - When the warning closes the keyboard returns to the button that opens the picker, and the warning
   says "This folder is not saved yet", which stays true after an earlier folder was saved.
-

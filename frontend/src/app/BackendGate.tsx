@@ -25,7 +25,7 @@ function Notice({ title, detail }: { title: string; detail?: string }) {
 }
 
 function LibraryProfileFailure() {
-  const { saved, waiting, failed, busy, opener, choose, keepAnyway } = useLibraryPick()
+  const { saved, waiting, failed, busy, opener, retry, choose, keepAnyway } = useLibraryPick()
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-3 p-8 text-center">
@@ -42,7 +42,9 @@ function LibraryProfileFailure() {
       {waiting !== null ? (
         <PickedInOneDrive
           folder={waiting}
+          saved={saved}
           busy={busy}
+          retry={retry}
           onPickAnother={() => void choose()}
           onUseAnyway={() => void keepAnyway()}
         />
