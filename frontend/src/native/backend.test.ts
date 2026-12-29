@@ -4,6 +4,7 @@ import {
   backendStatus,
   chooseImages,
   chooseLibrary,
+  keepPickedLibrary,
   libraryInOneDrive,
   librarySetByEnvironment,
   chooseModels,
@@ -28,6 +29,7 @@ describe('outside the desktop shell', () => {
     expect(await choosePicture()).toBeNull()
     expect(await chooseModels('folder')).toBeNull()
     expect(await chooseLibrary()).toBeNull()
+    await expect(keepPickedLibrary()).rejects.toThrow(NO_SHELL_MESSAGE)
     expect(await librarySetByEnvironment()).toBe(false)
     expect(await libraryInOneDrive()).toBe(false)
     expect(await libraryRoot()).toBe('')
@@ -84,6 +86,12 @@ describe('inside the desktop shell', () => {
       expect(await chooseImages()).toEqual(['C:\\pictures\\a.png'])
       expect(await chooseModels('zip')).toBe('C:\\downloads\\buffalo_l.zip')
       expect(invoke).toHaveBeenCalledWith('choose_models', { kind: 'zip' })
+      const choice = { library_root: 'C:\\OneDrive\\FaceIdentify', in_onedrive: true }
+      invoke.mockResolvedValueOnce(choice)
+      expect(await chooseLibrary()).toEqual(choice)
+      invoke.mockResolvedValueOnce(choice.library_root)
+      expect(await keepPickedLibrary()).toBe(choice.library_root)
+      expect(invoke).toHaveBeenCalledWith('use_picked_library')
       expect(await libraryRoot()).toBe('C:\\FaceIdentify\\library')
       expect(await libraryInOneDrive()).toBe(true)
       invoke.mockResolvedValueOnce({ set_by_environment: true })

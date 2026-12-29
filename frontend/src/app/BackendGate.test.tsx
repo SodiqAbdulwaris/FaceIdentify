@@ -1,16 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BackendStatus } from '@/native/backend'
+import type { BackendStatus, LibraryChoice } from '@/native/backend'
 import { BackendGate } from './BackendGate'
 
 const status = vi.hoisted(() => ({ current: { state: 'starting' } as unknown }))
-const libraryDialog = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
+const libraryDialog = vi.hoisted(() => vi.fn<() => Promise<LibraryChoice | null>>())
+const keepPicked = vi.hoisted(() => vi.fn<() => Promise<string>>())
 vi.mock('@/native/backend', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/native/backend')>()),
   backendStatus: vi.fn(async () => status.current as BackendStatus),
   chooseLibrary: libraryDialog,
+  keepPickedLibrary: keepPicked,
   inShell: () => true,
 }))
 
@@ -59,6 +61,7 @@ function renderGate() {
 describe('BackendGate', () => {
   beforeEach(() => {
     libraryDialog.mockReset()
+    keepPicked.mockReset()
     vi.stubGlobal('WebSocket', QuietSocket)
   })
   afterEach(() => {
@@ -160,7 +163,7 @@ describe('BackendGate', () => {
   it('offers a different library when development and real profiles do not match', async () => {
     status.current = { state: 'ready', connection }
     readinessIs({ state: 'FAILED', failure: 'LibraryProfileMismatchError' })
-    libraryDialog.mockResolvedValueOnce('C:\\another-library')
+    libraryDialog.mockResolvedValueOnce({ library_root: 'C:\\another-library', in_onedrive: false })
 
     renderGate()
     expect(
@@ -170,6 +173,24 @@ describe('BackendGate', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Restart FaceIdentify')
     expect(screen.getByRole('status')).toHaveTextContent('FACEIDENTIFY_LIBRARY_ROOT')
     expect(libraryDialog).toHaveBeenCalledOnce()
+  })
+
+  it('asks before saving a different library folder that is inside OneDrive', async () => {
+    status.current = { state: 'ready', connection }
+    readinessIs({ state: 'FAILED', failure: 'LibraryProfileMismatchError' })
+    libraryDialog.mockResolvedValueOnce({ library_root: 'C:\\OneDrive\\library', in_onedrive: true })
+    keepPicked.mockResolvedValueOnce('C:\\OneDrive\\library')
+
+    renderGate()
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Choose another library folder' }),
+    )
+    const warning = await screen.findByRole('alert', { name: 'Picked folder in OneDrive' })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(keepPicked).not.toHaveBeenCalled()
+
+    await userEvent.click(within(warning).getByRole('button', { name: 'Use it anyway' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Restart FaceIdentify')
   })
 
   it('keeps the existing library choice on cancellation and reports dialog errors', async () => {

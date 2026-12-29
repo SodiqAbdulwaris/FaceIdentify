@@ -33,6 +33,9 @@ struct Backend {
     /// Nobody chose the folder: it is one of the default places.
     is_default: bool,
     config_dir: PathBuf,
+    /// A picked folder inside OneDrive, kept here (never taken from the web view) until the person
+    /// decides.
+    picked_library: Mutex<Option<PathBuf>>,
 }
 
 #[derive(Serialize)]
@@ -59,10 +62,21 @@ fn library_info(backend: State<'_, Backend>) -> LibraryInfo {
     }
 }
 
-/// Let the user pick the library folder. The choice is saved and takes effect at the next start
-/// (changing the library under a running backend is not supported).
+#[derive(Serialize)]
+struct LibraryChoice {
+    library_root: String,
+    /// OneDrive would upload it, so it is not saved: the web view asks `use_picked_library` once the
+    /// person agrees.
+    in_onedrive: bool,
+}
+
+/// Let the user pick the library folder. A folder outside OneDrive is saved at once and takes effect
+/// at the next start (changing the library under a running backend is not supported). One inside
+/// OneDrive waits, here in the shell, for the answer: nothing is made or saved before it.
 #[tauri::command]
-async fn choose_library(app: AppHandle) -> Result<Option<String>, String> {
+async fn choose_library(app: AppHandle) -> Result<Option<LibraryChoice>, String> {
+    let backend = app.state::<Backend>();
+    *backend.picked_library.lock().expect("picked lock") = None; // (an earlier pick is dropped)
     let picked = tauri::async_runtime::spawn_blocking({
         let app = app.clone();
         move || app.dialog().file().blocking_pick_folder()
@@ -72,11 +86,30 @@ async fn choose_library(app: AppHandle) -> Result<Option<String>, String> {
     let Some(folder) = picked else {
         return Ok(None);
     };
-    let root = config::library_in(&folder.into_path().map_err(|error| error.to_string())?);
-    config::prepare_library(&root).map_err(|error| error.to_string())?;
-    let backend = app.state::<Backend>();
-    config::save_library_root(&backend.config_dir, &root).map_err(|error| error.to_string())?;
-    Ok(Some(root.display().to_string()))
+    let folder = folder.into_path().map_err(|error| error.to_string())?;
+    let pick = config::pick_library(&backend.config_dir, &folder, &config::onedrive_roots())
+        .map_err(|error| error.to_string())?;
+    let library_root = pick.root.display().to_string();
+    if !pick.saved {
+        *backend.picked_library.lock().expect("picked lock") = Some(pick.root);
+    }
+    Ok(Some(LibraryChoice {
+        library_root,
+        in_onedrive: !pick.saved,
+    }))
+}
+
+/// Save the folder `choose_library` held back, after the person chose to use it anyway.
+#[tauri::command]
+fn use_picked_library(backend: State<'_, Backend>) -> Result<String, String> {
+    let root = backend
+        .picked_library
+        .lock()
+        .expect("picked lock")
+        .take()
+        .ok_or("no folder is waiting to be used")?;
+    config::adopt_library(&backend.config_dir, &root).map_err(|error| error.to_string())?;
+    Ok(root.display().to_string())
 }
 
 /// Let the user pick one picture to search with. Like `choose_images`, only the path crosses to the
@@ -221,6 +254,7 @@ pub fn run() {
             backend_status,
             library_info,
             choose_library,
+            use_picked_library,
             choose_images,
             choose_picture,
             choose_models
@@ -256,6 +290,7 @@ pub fn run() {
                 library_root,
                 is_default,
                 config_dir,
+                picked_library: Mutex::new(None),
             });
             start_backend(app.handle());
             Ok(())

@@ -3,10 +3,12 @@
 // the library can be used.
 
 import { useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { keys } from '@/api/keys'
 import { Button } from '@/components/ui/button'
-import { backendStatus, chooseLibrary, inShell } from '@/native/backend'
+import { PickedInOneDrive } from '@/features/OneDriveWarning'
+import { useLibraryPick } from '@/features/useLibraryPick'
+import { backendStatus, inShell } from '@/native/backend'
 import { BackendProvider } from './BackendProvider'
 import { useBackend } from './useBackend'
 import { EventsBridge } from './EventsBridge'
@@ -23,17 +25,7 @@ function Notice({ title, detail }: { title: string; detail?: string }) {
 }
 
 function LibraryProfileFailure() {
-  const [saved, setSaved] = useState(false)
-  const [failed, setFailed] = useState(false)
-
-  async function choose() {
-    setFailed(false)
-    try {
-      setSaved((await chooseLibrary()) !== null)
-    } catch {
-      setFailed(true)
-    }
-  }
+  const { saved, waiting, failed, choose, keepAnyway } = useLibraryPick()
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-3 p-8 text-center">
@@ -45,7 +37,14 @@ function LibraryProfileFailure() {
       {inShell() ? (
         <Button onClick={() => void choose()}>Choose another library folder</Button>
       ) : null}
-      {saved ? (
+      {waiting !== null ? (
+        <PickedInOneDrive
+          folder={waiting}
+          onPickAnother={() => void choose()}
+          onUseAnyway={() => void keepAnyway()}
+        />
+      ) : null}
+      {saved !== null ? (
         <p role="status">
           Folder saved. Restart FaceIdentify to open it. If FACEIDENTIFY_LIBRARY_ROOT is set, change
           or remove that override before restarting.
