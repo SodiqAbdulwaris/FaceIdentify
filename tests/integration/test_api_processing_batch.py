@@ -1,0 +1,197 @@
+"""The library batch: counts over every picture, Stop, and Process all (daily-use plan A3 to A6).
+
+As in the job tests, the scheduler is not woken, so a requested run stays queued for as long as a
+test needs; the restart test runs the real scheduler.
+"""
+
+import uuid
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import select, update
+
+from backend.app.processing.models import ProcessingRun
+from backend.app.sources.models import Artifact, Source
+from tests.fixtures.api import Api, error, imported, processing_app
+from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
+from tests.fixtures.media import make_clip
+from tests.integration.test_api_jobs import set_states
+from tests.integration.test_api_processing_routes import finished, process
+
+BATCH = "/api/v1/processing/batch"
+RUNS = "/api/v1/processing-runs"
+
+
+async def counts(api: Api) -> dict[str, int]:
+    response = await api.client.get(BATCH)
+    assert response.status_code == 200, response.text
+    body: dict[str, int] = response.json()
+    return body
+
+
+def run_states(api: Api) -> dict[str, list[str]]:
+    """Every run's state, per source id, oldest first."""
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        rows = session.execute(
+            select(ProcessingRun.source_id, ProcessingRun.state).order_by(
+                ProcessingRun.created_at, ProcessingRun.id
+            )
+        )
+        found: dict[str, list[str]] = {}
+        for source_id, state in rows:
+            found.setdefault(str(source_id), []).append(state)
+        return found
+
+
+def go_missing(api: Api, source_id: str) -> None:
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        artifact_id = session.scalars(
+            select(Source.original_artifact_id).where(Source.id == uuid.UUID(source_id))
+        ).one()
+        session.execute(update(Artifact).where(Artifact.id == artifact_id).values(state="MISSING"))
+        session.commit()
+
+
+async def pictures(api: Api, how_many: int) -> list[dict[str, Any]]:
+    return [
+        await imported(api, path=str(api.image(f"p{number:02d}.png"))) for number in range(how_many)
+    ]
+
+
+def hold_the_queue(api: Api) -> None:
+    """Nothing is woken: a requested run stays queued."""
+    api.backend.wake_scheduler = lambda: None  # type: ignore[method-assign]
+
+
+async def test_counts_cover_every_picture_not_one_page_and_leave_out_the_rest(
+    processing_api: Api,
+) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    shelf = await pictures(api, 55)  # more than one 50-item page
+    done = await process(api, shelf[0])
+    set_states(api, done["id"], "COMPLETED", "COMPLETED")
+    await process(api, shelf[1])  # queued
+    running = await process(api, shelf[2])
+    set_states(api, running["id"], "RUNNING", "RUNNING")
+    failed = await process(api, shelf[3])
+    set_states(api, failed["id"], "FAILED", "FAILED")
+    stopped = await process(api, shelf[4])
+    await api.client.post(f"{RUNS}/{stopped['id']}/cancel")
+    await api.client.delete(f"/api/v1/sources/{shelf[5]['id']}")  # in the recycle bin
+    go_missing(api, shelf[6]["id"])
+    video = await imported(api, path=str(make_clip(api.folder / "clip.mp4", seconds=1)))
+    await process(api, video)
+
+    assert await counts(api) == {
+        "pictures": 53,  # 55, less one recycled and one missing; a video is not a picture
+        "done": 1,
+        "active": 2,  # one queued, one running
+        "failed": 1,
+        "waiting": 49,  # 48 never processed and one stopped
+    }
+
+
+async def test_stop_cancels_what_is_queued_and_leaves_the_rest_alone(processing_api: Api) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    shelf = await pictures(api, 4)
+    first, second, in_hand, finished_one = [await process(api, source) for source in shelf]
+    set_states(api, in_hand["id"], "RUNNING", "RUNNING")
+    set_states(api, finished_one["id"], "COMPLETED", "COMPLETED")
+    video = await imported(api, path=str(make_clip(api.folder / "clip.mp4", seconds=1)))
+    queued_video = await process(api, video)
+
+    response = await api.client.post(f"{BATCH}/stop")
+    again = await api.client.post(f"{BATCH}/stop")
+
+    assert response.status_code == again.status_code == 202
+    states = {run["id"]: run["state"] for run in (await api.client.get(RUNS)).json()["items"]}
+    assert states[first["id"]] == states[second["id"]] == "CANCELLED"
+    assert states[in_hand["id"]] == "RUNNING"  # the picture in hand is left to end by itself
+    assert states[finished_one["id"]] == "COMPLETED"  # finished results stay
+    assert states[queued_video["id"]] == "PENDING"  # a video was a deliberate click
+    assert response.json() == {
+        "pictures": 4, "done": 1, "active": 1, "failed": 0, "waiting": 2
+    }  # fmt: skip
+    assert again.json() == response.json()  # a repeat changes nothing
+
+
+async def test_process_all_queues_the_leftovers_once(processing_api: Api) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    shelf = await pictures(api, 6)
+    never, stopped, failed, done, busy = shelf[:5]
+    run = await process(api, stopped)
+    await api.client.post(f"{RUNS}/{run['id']}/cancel")
+    run = await process(api, failed)
+    set_states(api, run["id"], "FAILED", "FAILED")
+    run = await process(api, done)
+    set_states(api, run["id"], "COMPLETED", "COMPLETED")
+    await process(api, busy)  # already queued
+    video = await imported(api, path=str(make_clip(api.folder / "clip.mp4", seconds=1)))
+
+    first = await api.client.post(f"{BATCH}/start")
+    second = await api.client.post(f"{BATCH}/start")  # repeated: nothing more is queued
+
+    assert first.status_code == second.status_code == 202
+    states = run_states(api)
+    assert states[never["id"]] == ["PENDING"]
+    assert states[stopped["id"]] == ["CANCELLED", "PENDING"]
+    assert states[failed["id"]] == ["FAILED", "PENDING"]
+    assert states[done["id"]] == ["COMPLETED"]
+    assert states[busy["id"]] == ["PENDING"]
+    assert states[shelf[5]["id"]] == ["PENDING"]  # never processed too
+    assert video["id"] not in states  # a video waits for its own click
+    assert second.json() == first.json() == {
+        "pictures": 6, "done": 1, "active": 5, "failed": 0, "waiting": 0
+    }  # fmt: skip
+
+
+async def test_process_all_says_so_when_processing_is_not_available(api: Api) -> None:
+    await imported(api, path=str(api.image()))
+
+    error(await api.client.post(f"{BATCH}/start"), 503, "PROCESSING_UNAVAILABLE")
+
+    assert await counts(api) == {"pictures": 1, "done": 0, "active": 0, "failed": 0, "waiting": 1}
+
+
+async def test_two_requests_for_one_picture_queue_it_once(processing_api: Api) -> None:
+    api = processing_api
+    hold_the_queue(api)
+    source = (await pictures(api, 1))[0]
+    await process(api, source)
+
+    refused = await api.client.post(f"/api/v1/sources/{source['id']}/process")
+
+    error(refused, 409, "SOURCE_BUSY")
+    assert run_states(api)[source["id"]] == ["PENDING"]
+
+
+async def test_after_a_restart_the_queue_goes_on_and_process_all_adds_only_what_is_left(
+    tmp_path: Path, clock: FrozenClock, new_id: SeededUUIDs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with processing_app(tmp_path, clock, new_id, monkeypatch) as first:
+        hold_the_queue(first)
+        queued_one, left_over = await pictures(first, 2)
+        await process(first, queued_one)  # asked for, and the application closed before it began
+        catalog = first.catalog
+    assert catalog is not None
+
+    async with processing_app(
+        tmp_path, clock, new_id, monkeypatch, catalog=catalog, folder="after-restart"
+    ) as second:
+        assert (await counts(second))["pictures"] == 2  # the library is as it was
+        started = await second.client.post(f"{BATCH}/start")
+        assert started.status_code == 202
+        runs = {run["source_id"]: run for run in (await second.client.get(RUNS)).json()["items"]}
+        assert set(runs) == {queued_one["id"], left_over["id"]}
+        for run in runs.values():
+            await finished(second, run["id"])
+        again = await second.client.post(f"{BATCH}/start")
+
+        assert again.json() == {"pictures": 2, "done": 2, "active": 0, "failed": 0, "waiting": 0}
+        assert all(len(states) == 1 for states in run_states(second).values())  # none twice

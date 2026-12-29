@@ -606,6 +606,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/processing/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Batch Counts */
+        get: operations["batch_counts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/processing/batch/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Batch
+         * @description Process all: queue the pictures never processed, stopped or failed. One already queued or
+         *     running is left alone, so a repeat queues nothing twice.
+         */
+        post: operations["start_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/processing/batch/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Batch
+         * @description Cancel every picture run still queued. A run already started is left to end by itself, so
+         *     nothing is cut off half way and finished results stay. A repeat is harmless.
+         */
+        post: operations["stop_batch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/representations/{representation_id}/resolve": {
         parameters: {
             query?: never;
@@ -1108,6 +1167,23 @@ export interface components {
         ApproveNetworkRoot: {
             /** Path */
             path: string;
+        };
+        /**
+         * BatchCounts
+         * @description Every visible picture whose original is there, by its newest run: `done`, `active` (queued
+         *     or being processed), `failed`, and `waiting` (never processed, or stopped).
+         */
+        BatchCounts: {
+            /** Active */
+            active: number;
+            /** Done */
+            done: number;
+            /** Failed */
+            failed: number;
+            /** Pictures */
+            pictures: number;
+            /** Waiting */
+            waiting: number;
         };
         /** BoundingBox */
         BoundingBox: {
@@ -3189,6 +3265,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProcessingRunDetail"];
+                };
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    batch_counts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCounts"];
+                };
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    start_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCounts"];
+                };
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    stop_batch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchCounts"];
                 };
             };
             /** @description The one error shape. */

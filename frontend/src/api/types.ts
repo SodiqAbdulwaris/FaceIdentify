@@ -5,6 +5,7 @@ import type { components } from './schema'
 type Schemas = components['schemas']
 
 export type SourceSummary = Schemas['SourceSummary']
+export type BatchCounts = Schemas['BatchCounts']
 export type SourceDetail = Schemas['SourceDetail']
 export type DeletionPending = Schemas['DeletionPending']
 export type ForgetPending = Schemas['ForgetPending']

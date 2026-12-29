@@ -15,6 +15,40 @@
         "title": "ApproveNetworkRoot",
         "type": "object"
       },
+      "BatchCounts": {
+        "description": "Every visible picture whose original is there, by its newest run: `done`, `active` (queued\nor being processed), `failed`, and `waiting` (never processed, or stopped).",
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "pictures": {
+            "title": "Pictures",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pictures",
+          "done",
+          "active",
+          "failed",
+          "waiting"
+        ],
+        "title": "BatchCounts",
+        "type": "object"
+      },
       "BoundingBox": {
         "properties": {
           "height": {
@@ -4447,6 +4481,101 @@
           }
         },
         "summary": "Retry Run",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
+    "/api/v1/processing/batch": {
+      "get": {
+        "operationId": "batch_counts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Batch Counts",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
+    "/api/v1/processing/batch/start": {
+      "post": {
+        "description": "Process all: queue the pictures never processed, stopped or failed. One already queued or\nrunning is left alone, so a repeat queues nothing twice.",
+        "operationId": "start_batch",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Start Batch",
+        "tags": [
+          "processing"
+        ]
+      }
+    },
+    "/api/v1/processing/batch/stop": {
+      "post": {
+        "description": "Cancel every picture run still queued. A run already started is left to end by itself, so\nnothing is cut off half way and finished results stay. A repeat is harmless.",
+        "operationId": "stop_batch",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchCounts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Stop Batch",
         "tags": [
           "processing"
         ]
