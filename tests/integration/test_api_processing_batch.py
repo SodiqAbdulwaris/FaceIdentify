@@ -255,7 +255,9 @@ async def test_after_stop_returns_at_most_the_picture_in_hand_goes_on(
 def test_stop_asks_the_database_about_runs_not_about_every_picture() -> None:
     statement = processing_routes._queued_picture_runs()
 
-    assert len(statement.compile().params) < 10  # (SQLite refuses a query with too many values)
+    sql = str(statement)
+    assert " IN " not in sql  # (no list of every picture: SQLite refuses too many values)
+    assert "JOIN" in sql
 
 
 async def test_a_process_all_waiting_its_turn_is_ended_by_a_stop_that_came_after_it(
