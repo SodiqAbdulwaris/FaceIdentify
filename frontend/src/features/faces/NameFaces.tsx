@@ -1,0 +1,150 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { keys } from '@/api/keys'
+import type { Suggested } from './types'
+import { useBackend } from '@/app/useBackend'
+import { Button } from '@/components/ui/button'
+import { personLabel } from '../identities/label'
+import { errorMessage } from '../library/messages'
+import { usePeopleChoices } from '../source/usePeopleChoices'
+
+/** The most faces the backend names in one change. */
+export const NAME_AT_ONCE = 500
+
+const plural = (n: number) => `${n} ${n === 1 ? 'face' : 'faces'}`
+
+/**
+ * Gives the faces to a person in one all-or-nothing change: the person suggested, anyone in the
+ * library, or one new person with a name. If a face changed meanwhile, nothing is saved and this
+ * says so.
+ */
+export function NameFaces({
+  faceIds,
+  suggested,
+}: {
+  faceIds: string[]
+  suggested?: Suggested | null
+}) {
+  const { endpoints } = useBackend()
+  const queryClient = useQueryClient()
+  const [how, setHow] = useState<'library' | 'new' | null>(null)
+  const [target, setTarget] = useState('')
+  const [name, setName] = useState('')
+  const { choices, query: others } = usePeopleChoices(how === 'library')
+
+  const naming = useMutation({
+    mutationFn: (who: { identity_id: string } | { new_person_name: string }) =>
+      endpoints.nameFaces({ representation_ids: faceIds, ...who }),
+    onSuccess: () =>
+      Promise.all(
+        [keys.facesToName, keys.identities, keys.people, ['identity'], ['source'], ['search']].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
+  })
+
+  const count = plural(faceIds.length)
+  if (faceIds.length === 0) {
+    return <p className="text-sm text-muted-foreground">Tick at least one face to name it.</p>
+  }
+  if (faceIds.length > NAME_AT_ONCE) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {count} are selected. At most {NAME_AT_ONCE} faces can be named at a time: take some out.
+      </p>
+    )
+  }
+  const busy = naming.isPending
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {suggested ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => naming.mutate({ identity_id: suggested.identity_id })}
+          >
+            These are {personLabel(suggested.identity_id, suggested.person)}
+          </Button>
+        ) : null}
+        <Button size="sm" variant="outline" onClick={() => setHow('library')}>
+          Someone else in the library…
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setHow('new')}>
+          A new person…
+        </Button>
+      </div>
+      {how === 'library' && choices.length > 0 ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex flex-col gap-1 text-sm">
+            Choose a person
+            <select
+              value={target}
+              onChange={(event) => setTarget(event.target.value)}
+              className="rounded-md border bg-background px-2 py-1"
+            >
+              <option value="">Choose a person…</option>
+              {choices.map((identity) => (
+                <option key={identity.id} value={identity.id}>
+                  {personLabel(identity.id, identity.person)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || !target}
+            onClick={() => naming.mutate({ identity_id: target })}
+          >
+            Give {count} to this person
+          </Button>
+          {others.hasNextPage ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={others.isFetchingNextPage}
+              onClick={() => void others.fetchNextPage()}
+            >
+              {others.isFetchingNextPage ? 'Loading…' : 'Show more people'}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {how === 'new' ? (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (name.trim() && !busy) naming.mutate({ new_person_name: name.trim() })
+          }}
+        >
+          <label className="flex flex-col gap-1 text-sm">
+            Name of the new person
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              className="rounded-md border bg-background px-2 py-1"
+            />
+          </label>
+          <Button size="sm" variant="outline" type="submit" disabled={busy || !name.trim()}>
+            Name {count}
+          </Button>
+        </form>
+      ) : null}
+      {naming.isError ? (
+        <div role="alert" className="flex flex-col items-start gap-1 text-sm text-destructive">
+          <p>{errorMessage(naming.error)}</p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void queryClient.invalidateQueries({ queryKey: keys.facesToName })}
+          >
+            Reload the faces
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
