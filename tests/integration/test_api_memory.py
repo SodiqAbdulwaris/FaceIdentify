@@ -22,7 +22,9 @@ from backend.app.memory.models import (
 )
 from backend.app.runtime.perception_client import Detected
 from backend.ml.contracts.messages import Detection
+from tests.factories.models import ModelFactory
 from tests.fixtures.api import Api, error, imported
+from tests.fixtures.deterministic import SeededUUIDs
 from tests.fixtures.pipeline import unit
 from tests.integration.test_api_processing_routes import finished, process
 
@@ -94,6 +96,33 @@ async def test_a_processed_image_shows_its_face_and_the_identity_made_for_it(
     assert (await api.client.get(f"{IDENTITIES}/{identity['id']}")).json() == identity
     of_identity = (await api.client.get(f"{IDENTITIES}/{identity['id']}/occurrences")).json()
     assert of_identity["items"] == occurrences["items"]
+
+
+async def test_a_video_face_placed_without_its_time_still_shows_it(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    """Placing a video face by hand used to save it as an image's: no time (before 2026-12-31)."""
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        build = ModelFactory(session, api.clock, new_id)
+        run = build.run(source_id=build.source(kind="VIDEO").id)
+        face = build.observation(run, state="ACTIVE", frame_index=38, timestamp_ms=1520)
+        build.occurrence(face, state="ACTIVE")
+        session.commit()
+        source, observation = str(run.source_id), str(face.id)
+
+    body = (await api.client.get(f"/api/v1/sources/{source}/occurrences")).json()
+
+    [occurrence] = body["items"]
+    assert (occurrence["source_type"], occurrence["start_ms"], occurrence["end_ms"]) == (
+        "VIDEO", 1520, 1520,
+    )  # fmt: skip
+    assert occurrence["representative_observation"]["face_crop"] == {
+        "id": observation,
+        "kind": "FACE_CROP",
+        "url": f"/api/v1/sources/{source}/faces/{observation}/crop",
+        "content_type": "image/jpeg",
+    }
 
 
 async def test_a_named_identity_shows_its_person_on_its_occurrences(

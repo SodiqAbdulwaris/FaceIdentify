@@ -317,8 +317,8 @@ def resolve_representation(
         )
     source = session.get(Source, observation.source_id)
     assert source is not None
-    camera = source.kind == SourceKind.CAMERA
-    if camera and observation.timestamp_ms is None:
+    moment = observation.timestamp_ms  # when a camera or video face was seen; an image has none
+    if source.kind == SourceKind.CAMERA and moment is None:
         raise IdentityManagerError("camera observation has no sighting time")
     now = clock()
     target = (
@@ -342,12 +342,12 @@ def resolve_representation(
         identity_id=target.id,
         processing_run_id=representation.processing_run_id,
         representative_observation_id=observation.id,
-        kind=OccurrenceKind.TRACK if camera else OccurrenceKind.IMAGE,
+        kind=OccurrenceKind.IMAGE if moment is None else OccurrenceKind.TRACK,
         state=OccurrenceState.ACTIVE,
-        start_frame=observation.frame_index if camera else None,
-        end_frame=observation.frame_index if camera else None,
-        start_timestamp_ms=observation.timestamp_ms if camera else None,
-        end_timestamp_ms=observation.timestamp_ms if camera else None,
+        start_frame=observation.frame_index,
+        end_frame=observation.frame_index,
+        start_timestamp_ms=moment,
+        end_timestamp_ms=moment,
         created_at=now,
         activated_at=now,
     )

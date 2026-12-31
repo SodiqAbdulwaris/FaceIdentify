@@ -418,6 +418,22 @@ def test_camera_resolution_refuses_a_missing_sighting_time(build: ModelFactory) 
     assert list(build.session.scalars(select(Identity.id))) == identities_before
 
 
+def test_a_placed_video_face_keeps_the_moment_it_was_seen(build: ModelFactory) -> None:
+    representation, _ = an_unresolved_face(build)
+    observation = build.session.get_one(Observation, representation.observation_id)
+    build.session.get_one(Source, observation.source_id).kind = "VIDEO"
+    observation.frame_index, observation.timestamp_ms = 38, 1520
+    build.session.flush()
+
+    occurrence = resolve_representation(
+        build.session, representation.id, None, new_id=build.new_id, clock=build.clock
+    )
+
+    assert occurrence.kind == "TRACK"
+    assert (occurrence.start_frame, occurrence.end_frame) == (38, 38)
+    assert (occurrence.start_timestamp_ms, occurrence.end_timestamp_ms) == (1520, 1520)
+
+
 def test_an_unresolved_face_can_be_given_to_an_existing_identity(build: ModelFactory) -> None:
     representation, abstention = an_unresolved_face(build)
     person = build.identity()
