@@ -29,6 +29,8 @@ Tests: `tests/integration/test_api_people.py`, `test_person_use_cases.py`, `test
 - **`POST /people`** body `{"display_name": "Ada Example", "identity_id": "<uuid>"}` (the name is trimmed, 1 to 200
   characters). It checks the identity is `ACTIVE`, then creates the Person, links it, and writes Evidence, atomically.
   `409 IDENTITY_ALREADY_NAMED` if the identity already has a person ("rename that person instead").
+  `409 PERSON_NAME_IN_USE` if an active person has that name (ignoring case): `details.people` says who, and the screen
+  asks. `"allow_same_name": true` means "a different person who shares the name". `PATCH` asks in the same way.
 - **`PATCH /people/{id}`** body `{"display_name": "...", "expected_revision": N}`. A stale `expected_revision` is
   `409 PERSON_REVISION_CONFLICT`. Renaming changes **only** the Person row and writes `PERSON_RENAMED` Evidence (carrying
   revisions, not names); it never touches an Identity.
