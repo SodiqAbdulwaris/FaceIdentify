@@ -62,6 +62,7 @@ class Scene:
         source_fields: dict[str, Any] | None = None,
         at_ms: int | None = None,  # when in a video it was seen
         score_seen: float | None = None,  # how sure the detector was
+        points: list[list[float]] | None = None,  # eyes, nose and mouth corners
     ) -> uuid.UUID:
         """One face recognition declined to place; returns its representation id."""
         assert self.api.backend.library is not None
@@ -87,6 +88,7 @@ class Scene:
                 state=observation,
                 sequence_in_run=earlier,
                 timestamp_ms=at_ms,
+                landmarks_json=None if points is None else {"points": points},
                 quality_json=None if score_seen is None else {"detection_score": score_seen},
                 frame_index=None if at_ms is None else at_ms // 40,
                 **({"execution_segment_id": segment} if segment else {}),
@@ -895,6 +897,64 @@ async def test_a_small_face_is_unclear_when_the_picture_size_is_known(
 
     assert shown(await read(api)) == [[str(large)]]
     assert shown(await read(api, show="unclear")) == [[str(small)]]
+
+
+async def test_a_face_turned_far_away_is_unclear(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    big = {"width": 2000, "height": 2000}
+    eyes, mouth = [[0.4, 0.4], [0.5, 0.4]], [[0.42, 0.5], [0.48, 0.5]]
+    ahead = s.add(ALICE, source_fields=big, points=[*eyes, [0.45, 0.45], *mouth])
+    away = s.add(BOB, source_fields=big, points=[*eyes, [0.52, 0.45], *mouth])
+
+    assert shown(await read(api)) == [[str(ahead)]]
+    assert shown(await read(api, show="unclear")) == [[str(away)]]
+
+
+async def test_a_damaged_face_of_someone_known_is_passed_over(
+    api: Api, new_id: SeededUUIDs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = scene(api, new_id)
+    ada, ben, cara = s.person("Ada"), s.person("Ben"), s.person("Cara")
+    face = s.add(ALICE, suggested=ada, score=0.6, also=((ben, 0.55), (cara, 0.1)))
+    assert suggested_for(await read(api)) == [None]  # Ada and Ben are too close to call
+    assert api.backend.library is not None
+    damaged = (float32_vector([0.0] * 4), float32_vector([float("nan")] * 4))
+    with api.backend.library.session_factory() as session:
+        build = ModelFactory(session, api.clock, new_id)
+        for n, vector in enumerate(damaged):  # two more faces of Ben, and all there is of Cara
+            for who in (ben, cara):
+                seen = build.observation(build.run(), state="ACTIVE")
+                build.representation(
+                    seen,
+                    state="ACTIVE",
+                    ann_key=900 + 10 * n + (who == ben),
+                    identity_id=who,
+                    representation_space_id=s.space,
+                    vector=vector,
+                )
+        session.execute(
+            update(Representation)
+            .where(Representation.identity_id == cara)
+            .values(vector=damaged[0])
+        )
+        session.commit()
+    monkeypatch.setattr(known_people, "AT_A_TIME", 1)
+
+    body = await read(api)
+
+    assert shown(body) == [[str(face)]]
+    assert suggested_for(body) == [None]  # Ben is still there, as close as he was
+
+
+async def test_nobody_is_offered_for_an_ignored_face(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    face = s.add(ALICE, suggested=s.person("Ada"), score=0.7)
+    body = {"representation_ids": [str(face)], "ignored": True}
+    assert (await api.client.post(IGNORE, json=body)).status_code == 204
+
+    [group] = (await read(api, show="ignored"))["groups"]
+
+    assert group["suggested"] is None
 
 
 async def test_ignored_faces_leave_the_screen_and_can_be_put_back(

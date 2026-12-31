@@ -21,6 +21,7 @@ export const keys = {
   identities: ['identities'] as const,
   people: ['people'] as const,
   faceSearch: (id: number) => ['search', 'face', id] as const, // (under `search`: events refresh it)
+  peopleSearch: (q: string) => ['search', 'people', q] as const,
   search: (q: string, recycled: string) => ['search', q, recycled] as const,
   identity: (id: string) => ['identity', id] as const,
   identityOccurrences: (id: string) => ['identity', id, 'occurrences'] as const,

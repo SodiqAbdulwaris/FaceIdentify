@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { keys } from '@/api/keys'
 import { useBackend } from '@/app/useBackend'
@@ -37,10 +37,9 @@ export function WhoIsThis({
   const list = useRef<HTMLUListElement>(null)
   const typed = name.trim()
   const found = useQuery({
-    queryKey: keys.search(typed, 'exclude'),
-    queryFn: () => endpoints.search(typed),
+    queryKey: keys.peopleSearch(typed),
+    queryFn: () => endpoints.searchPeople(typed),
     enabled: open && typed !== '',
-    placeholderData: keepPreviousData, // (the list does not blink between two letters)
   })
   const { choices, query: everyone } = usePeopleChoices(open && typed === '')
   const people: Person[] =
@@ -56,6 +55,9 @@ export function WhoIsThis({
             label: i.label,
           })),
         ]
+  // Nobody can be picked until this name's own answer is in: not the people of the name before it,
+  // and not a new person who may turn out to exist.
+  const looking = typed !== '' && found.isPending
   const failed = typed === '' ? everyone.error : found.error
 
   return (
@@ -82,7 +84,12 @@ export function WhoIsThis({
           className="rounded-md border bg-background px-2 py-1"
         />
       </label>
-      {open && (typed !== '' || people.length > 0) ? (
+      {open && looking ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Looking for “{typed}”…
+        </p>
+      ) : null}
+      {open && !looking && (typed !== '' || people.length > 0) ? (
         <ul ref={list} aria-label={`Give ${giving} to`} className="flex flex-col gap-1">
           <li aria-hidden className="text-sm text-muted-foreground">
             Give {giving} to:

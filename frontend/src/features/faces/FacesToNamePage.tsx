@@ -27,7 +27,7 @@ const toggled = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => {
   return next
 }
 
-type Notice = { text: string; ignored?: string[] } // (faces just ignored can be put back)
+type Notice = { text: string; ignored?: string[]; failed?: boolean } // (ignored: can be put back)
 
 function useFaces(show: ShownFaces) {
   const { endpoints } = useBackend()
@@ -66,7 +66,8 @@ export function FacesToNamePage() {
   const undo = useMutation({
     mutationFn: (ids: string[]) => endpoints.ignoreFaces(ids, false),
     onSuccess: () => setNotice({ text: 'Put back.' }),
-    onError: (error) => setNotice({ text: errorMessage(error) }),
+    // (Undo stays offered: the faces are still ignored)
+    onError: (error, ids) => setNotice({ text: errorMessage(error), ignored: ids, failed: true }),
     onSettled: reload,
   })
 
@@ -92,7 +93,7 @@ export function FacesToNamePage() {
       {notice ? (
         <div
           ref={noticeRef}
-          role="status"
+          role={notice.failed ? 'alert' : 'status'}
           aria-label="Naming result"
           tabIndex={-1}
           className="sticky top-0 z-20 flex items-center gap-3 rounded-md border bg-background p-3 font-medium shadow-sm"
@@ -246,8 +247,8 @@ function FaceGroups({
       ) : null}
       {first && first.total_faces > first.grouped_faces ? (
         <p role="status" className="text-sm text-muted-foreground">
-          Showing groups for {first.grouped_faces} of {first.total_faces} faces. Naming some brings
-          the rest into view.
+          Showing groups for {first.grouped_faces} of {first.total_faces} faces.{' '}
+          {show === 'ignored' ? 'Putting some back' : 'Naming some'} brings the rest into view.
         </p>
       ) : null}
       {together.length > 0 ? (
@@ -447,6 +448,7 @@ function IgnoreFaces({
   const { endpoints } = useBackend()
   const queryClient = useQueryClient()
   const change = useMutation({
+    // (the most one request takes: of a bigger group the rest stay on the card)
     mutationFn: (ids: string[]) => endpoints.ignoreFaces(ids, !ignored),
     onSuccess: (_done, ids) => {
       onDone(ignored ? { text: 'Put back.' } : { text: `Ignored ${plural(ids.length, 'face', 'faces')}.`, ignored: ids })
@@ -458,10 +460,11 @@ function IgnoreFaces({
       <Button
         size="sm"
         variant="outline"
-        disabled={change.isPending || faceIds.length === 0 || faceIds.length > NAME_AT_ONCE}
-        onClick={() => change.mutate(faceIds)}
+        disabled={change.isPending || faceIds.length === 0}
+        onClick={() => change.mutate(faceIds.slice(0, NAME_AT_ONCE))}
       >
-        {ignored ? 'Put back' : 'Ignore'} {plural(faceIds.length, 'face', 'faces')}
+        {ignored ? 'Put back' : 'Ignore'}{' '}
+        {plural(Math.min(faceIds.length, NAME_AT_ONCE), 'face', 'faces')}
       </Button>
       {change.isError ? (
         <p role="alert" className="text-sm text-destructive">

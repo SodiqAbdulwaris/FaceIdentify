@@ -173,16 +173,16 @@ def faces_to_name(
             # compared)
             here = [f for f in faces if space_of[f.id] == space]
             groups += lookalike_groups(here)
-            people[space], alike = likeness_to_people(
-                session, space, np.stack([f.vector for f in here])
-            )
-            scores |= {f.id: row for f, row in zip(here, alike, strict=True)}
+            if show != "ignored":  # (nobody is offered for a face put aside)
+                people[space], alike = likeness_to_people(
+                    session, space, np.stack([f.vector for f in here])
+                )
+                scores |= {f.id: row for f, row in zip(here, alike, strict=True)}
         groups.sort(key=lambda g: (-len(g), g[0].id.int))
         # (two are enough: a clear person is the closest one, ahead of the next by the margin)
-        hints = {
-            f.id: [Hint(*near) for near in closest(people[space_of[f.id]], scores[f.id], 2)]
-            for f in faces
-        }
+        hints: dict[uuid.UUID, list[Hint]] = {f.id: [] for f in faces}
+        for face_id, row in scores.items():
+            hints[face_id] = [Hint(*near) for near in closest(people[space_of[face_id]], row, 2)]
 
         def suggestion(group: list[Face]) -> uuid.UUID | None:
             return group_suggestion(
