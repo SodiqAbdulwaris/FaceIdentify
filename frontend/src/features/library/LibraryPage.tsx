@@ -98,7 +98,7 @@ export function LibraryPage() {
   const counts = batch.data
   const leftovers = counts ? counts.failed + counts.waiting : 0
   const importing = importImages.isPending || importRun !== null
-  const summary = !bin && counts ? batchSummary(counts) : null
+  const summary = !bin && counts ? batchSummary(counts, importRun !== null) : null
   const refreshBatch = () => queryClient.invalidateQueries({ queryKey: keys.sources })
 
   const startAll = useMutation({

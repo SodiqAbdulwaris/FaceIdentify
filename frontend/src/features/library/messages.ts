@@ -67,11 +67,15 @@ export function importSummary({
 /**
  * How far this batch has got, failures apart; when the batch's start is not known (after a restart)
  * only how many are left, never an invented total. With nothing running, only the failures.
+ * While files are still arriving (`importing`) the total is not known yet, so none is given.
  */
-export function batchSummary({ active, failed, batch }: BatchCounts): string | null {
+export function batchSummary(
+  { active, failed, batch }: BatchCounts,
+  importing = false,
+): string | null {
   // (also the reading that ends a batch: "80 of 80 done", until the next reading starts afresh)
   if (batch !== null && batch.total > 0) {
-    const parts = [`${batch.done} of ${batch.total} done`]
+    const parts = [importing ? `${batch.done} done so far` : `${batch.done} of ${batch.total} done`]
     if (batch.failed > 0) parts.push(`${batch.failed} failed`)
     return parts.join(' \u00b7 ')
   }
