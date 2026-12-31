@@ -20,11 +20,12 @@ from backend.api.routes.memory import (
     BoundingBox,
     OccurrenceSummary,
     PersonReference,
+    face_picture,
     identity_not_found,
     occurrence_summaries,
     person_references,
 )
-from backend.api.routes.sources import gone_sources, require_visible_source
+from backend.api.routes.sources import MediaReference, gone_sources, require_visible_source
 from backend.api.startup import Backend
 from backend.app.identities.corrections import (
     confirm_occurrence,
@@ -174,6 +175,7 @@ class UnresolvedFace(BaseModel):
     representation_id: str
     observation_id: str
     bounding_box: BoundingBox
+    face_crop: MediaReference | None  # a video or camera face's own picture
     likely: list[Likely]  # who it resembled most, best first (a hint, not a decision)
     # When the face was seen: a camera's UTC milliseconds, a video's time in it; None in an image.
     seen_at_ms: int | None = None
@@ -297,6 +299,7 @@ def unresolved_faces(source_id: uuid.UUID, library: Library) -> UnresolvedFaces:
                     bounding_box=BoundingBox(
                         x=o.bbox_x, y=o.bbox_y, width=o.bbox_width, height=o.bbox_height
                     ),
+                    face_crop=face_picture(o),
                     likely=likely.get(r.id, []),
                     seen_at_ms=o.timestamp_ms,
                 )

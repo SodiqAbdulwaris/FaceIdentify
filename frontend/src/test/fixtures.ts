@@ -34,6 +34,7 @@ export const occurrence = (over: Record<string, unknown> = {}) => ({
   id: 'o1',
   source_id: 's1',
   source_display_name: 'beach.png',
+  source_type: 'IMAGE',
   identity_id: 'i1',
   kind: 'IMAGE',
   representative_observation: {

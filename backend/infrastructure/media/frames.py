@@ -20,6 +20,7 @@ import subprocess
 import threading
 from collections import deque
 from collections.abc import Generator
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,6 +38,7 @@ from backend.infrastructure.media.video import (
 
 SAMPLE_RATE = 2  # frames per second given to detection (D4); the caller may choose another
 FRAME_TIMEOUT_SECONDS = 120  # the longest wait for one frame's time before the video is given up
+EVERY_FRAME = 1000  # a rate at which each frame has a slot of its own (no video is this fast)
 _PTS_TIME = re.compile(rb"\bn:\s*\d+\s+pts:\s*-?\d+\s+pts_time:(-?[0-9.]+)")
 _DONE = object()
 
@@ -68,6 +70,31 @@ def sampled_frames(
             after_slot=after_slot,
             max_side=max_side,
         )
+
+
+def frame_at(
+    tools: MediaTools,
+    path: Path,
+    *,
+    width: int,
+    height: int,
+    timestamp_ms: int,
+    max_side: int | None = None,
+) -> Frame | None:
+    """The frame `sampled_frames` gave with exactly this time, or None: never a neighbour."""
+    frames = sampled_frames(
+        tools,
+        path,
+        width=width,
+        height=height,
+        rate=EVERY_FRAME,
+        # (recorded times are rounded to the millisecond, so the frame may be just before its own)
+        after_slot=max(-1, timestamp_ms - 2),
+        max_side=max_side,
+    )
+    with closing(frames):  # (ends ffmpeg after the one frame)
+        frame = next(frames, None)
+    return frame if frame is not None and frame.timestamp_ms == timestamp_ms else None
 
 
 def _sampled_frames(

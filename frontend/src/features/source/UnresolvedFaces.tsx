@@ -4,7 +4,7 @@ import { keys } from '@/api/keys'
 import type { UnresolvedFace } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
-import { FaceCrop } from '../FaceCrop'
+import { ObservationFace } from '../FaceCrop'
 import { personLabel } from '../identities/label'
 import { errorMessage } from '../library/messages'
 import { usePeopleChoices } from './usePeopleChoices'
@@ -48,8 +48,7 @@ export function UnresolvedFaces({ sourceId }: { sourceId: string }) {
   )
 }
 
-/** One face to place. `picture` replaces the crop cut from the source's image (a camera face has
- * no image: its kept crop is shown instead). */
+/** One face to place. `picture` replaces the face's own tile. */
 export function Unresolved({
   sourceId,
   face,
@@ -82,7 +81,7 @@ export function Unresolved({
     <div className="flex flex-col gap-2 rounded-md border p-3">
       <div className="flex items-center gap-3">
         {picture ?? (
-          <FaceCrop sourceId={sourceId} box={face.bounding_box} label="A face to place" />
+          <ObservationFace face={{ ...face, source_id: sourceId }} label="A face to place" />
         )}
         <div className="flex flex-col gap-1">
           {face.likely.length > 0 ? (

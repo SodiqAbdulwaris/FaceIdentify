@@ -22,9 +22,9 @@ describe('personLabel', () => {
 })
 
 describe('appearanceLink', () => {
-  it('leads to the image, or to the camera for a face that has its own kept picture', () => {
-    expect(appearanceLink('s1', { face_crop: null })).toBe('/library/source/s1')
-    expect(appearanceLink('s1', null)).toBe('/library/source/s1')
-    expect(appearanceLink('cam1', { face_crop: { url: '/x' } })).toBe('/cameras/cam1')
+  it('leads to the image or the video, or to the camera for a camera face', () => {
+    expect(appearanceLink({ source_id: 's1', source_type: 'IMAGE' })).toBe('/library/source/s1')
+    expect(appearanceLink({ source_id: 'v1', source_type: 'VIDEO' })).toBe('/library/source/v1')
+    expect(appearanceLink({ source_id: 'cam1', source_type: 'CAMERA' })).toBe('/cameras/cam1')
   })
 })

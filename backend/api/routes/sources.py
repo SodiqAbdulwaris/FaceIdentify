@@ -19,6 +19,7 @@ database and file work in a worker thread and the event loop stays free.
   recheck never scans the library and never accepts a file that differs from the recorded one.
 """
 
+import io
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import datetime
@@ -28,6 +29,7 @@ from typing import Annotated, Any, BinaryIO, Literal
 
 from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from PIL import Image
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
@@ -43,7 +45,10 @@ from backend.api.pagination import (
     invalid_cursor,
 )
 from backend.api.startup import Backend, MediaLimits
+from backend.app.cameras.encounters import crop_face
+from backend.app.memory.models import Observation, ObservationState
 from backend.app.processing.models import ProcessingRun
+from backend.app.processing.video_chunks import VideoProcessing
 from backend.app.sources.artifact_storage import ArtifactStateError, ArtifactStorageError
 from backend.app.sources.import_source import (
     ImportedSource,
@@ -78,6 +83,7 @@ from backend.app.sources.recheck import (
 )
 from backend.app.sources.referenced_artifacts import RelinkMismatchError, relink_referenced_artifact
 from backend.app.sources.repository import LibraryCursor, SourceRepository
+from backend.infrastructure.media.frames import frame_at
 from backend.infrastructure.media.image import (
     CorruptImageError,
     ImageTooLargeError,
@@ -90,8 +96,8 @@ from backend.infrastructure.media.video import (
     media_tools,
     probe_video,
 )
-from backend.infrastructure.storage.files import BytesMissingError
 from backend.infrastructure.storage.referenced import ReferencedFileError
+from backend.ml.contracts.messages import Detection
 
 router = APIRouter(prefix="/sources", tags=["sources"])
 
@@ -633,8 +639,8 @@ def source_media(
         if if_none_match is not None and _matches(etag, if_none_match):
             return Response(status_code=304, headers=headers)
     try:
-        stream = _open_original(library, artifact)
-    except (BytesMissingError, OSError):
+        stream = _original_path(library, artifact).open("rb")
+    except OSError:
         raise ApiError(
             404, "SOURCE_FILE_MISSING", "The original file is not available.",
             details={"availability": "MISSING"},
@@ -646,18 +652,84 @@ def source_media(
     )
 
 
+@router.get(
+    "/{source_id}/faces/{observation_id}/crop",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+def video_face(source_id: uuid.UUID, observation_id: uuid.UUID, library: Library) -> Response:
+    """A video's face, cut from the frame it was seen in. It is decoded when asked for and never
+    stored, so forgetting a person or deleting the video leaves no copy behind."""
+
+    def find(session: Session) -> tuple[Source, Artifact, Observation] | None:
+        row = session.execute(
+            select(Source, Artifact, Observation)
+            .join(Artifact, Artifact.id == Source.original_artifact_id)
+            .join(Observation, Observation.source_id == Source.id)
+            .where(
+                Source.id == source_id,
+                Source.kind == SourceKind.VIDEO,
+                Source.state.not_in(GONE),
+                Artifact.state == ArtifactState.AVAILABLE,
+                Observation.id == observation_id,
+                Observation.state == ObservationState.ACTIVE,
+            )
+        ).one_or_none()
+        session.expunge_all()  # plain, detached rows: nothing lazy is read after the session
+        return None if row is None else row._tuple()
+
+    found = library.unit_of_work.read(find)
+    if found is None:
+        raise _no_face_picture()
+    source, artifact, face = found
+    assert source.width is not None  # (a video import records its size)
+    assert source.height is not None
+    assert face.timestamp_ms is not None  # (as a video run does for each face)
+    path = _original_path(library, artifact)
+    if not path.is_file():
+        raise _no_face_picture()
+    try:
+        frame = frame_at(
+            media_tools(library.roots.local_state_root),
+            path,
+            width=source.width,
+            height=source.height,
+            timestamp_ms=face.timestamp_ms,
+            max_side=VideoProcessing().max_side,
+        )
+    except MediaToolsMissingError as error:
+        raise ApiError(
+            503, "MEDIA_TOOLS_UNAVAILABLE", f"Video support is unavailable. {error.advice}"
+        ) from None
+    except CorruptVideoError:
+        raise ApiError(422, "MEDIA_CORRUPT", "The video could not be read.") from None
+    if frame is None:
+        raise _no_face_picture()
+    box = (face.bbox_x, face.bbox_y, face.bbox_x + face.bbox_width, face.bbox_y + face.bbox_height)
+    crop, _ = crop_face(frame.pixels, Detection(0, 0, box, 1.0, None))
+    picture = io.BytesIO()
+    Image.fromarray(crop, "RGB").save(picture, format="JPEG", quality=90)
+    return Response(
+        picture.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"}
+    )
+
+
+def _no_face_picture() -> ApiError:
+    return ApiError(404, "MEDIA_NOT_FOUND", "The face picture could not be found.")
+
+
 def _matches(etag: str, if_none_match: str) -> bool:
     """`If-None-Match` uses weak comparison (RFC 9110 section 13.1.2): `*` and `W/` forms match."""
     offered = [tag.strip().removeprefix("W/") for tag in if_none_match.split(",")]
     return "*" in offered or etag in offered
 
 
-def _open_original(library: Any, artifact: Artifact) -> BinaryIO:
+def _original_path(library: Any, artifact: Artifact) -> Path:
     if artifact.storage_mode == StorageMode.MANAGED:
         assert artifact.storage_key is not None  # a MANAGED artifact always has a key (CHECK)
-        return library.store.open(artifact.storage_key)  # type: ignore[no-any-return]
+        return library.store.roots.path_for(artifact.storage_key)  # type: ignore[no-any-return]
     assert artifact.external_path is not None  # a REFERENCED artifact always has a path (CHECK)
-    return Path(artifact.external_path).open("rb")
+    return Path(artifact.external_path)
 
 
 def _chunks(stream: BinaryIO) -> Iterator[bytes]:

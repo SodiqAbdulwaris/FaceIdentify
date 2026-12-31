@@ -944,6 +944,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sources/{source_id}/faces/{observation_id}/crop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Video Face
+         * @description A video's face, cut from the frame it was seen in. It is decoded when asked for and never
+         *     stored, so forgetting a person or deleting the video leaves no copy behind.
+         */
+        get: operations["video_face"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sources/{source_id}/media": {
         parameters: {
             query?: never;
@@ -1753,6 +1774,8 @@ export interface components {
             source_id: string;
             /** Source Recycled */
             source_recycled: boolean;
+            /** Source Type */
+            source_type: string;
             /** Start Ms */
             start_ms: number | null;
         };
@@ -2163,6 +2186,7 @@ export interface components {
         /** UnresolvedFace */
         UnresolvedFace: {
             bounding_box: components["schemas"]["BoundingBox"];
+            face_crop: components["schemas"]["MediaReference"] | null;
             /** Likely */
             likely: components["schemas"]["Likely"][];
             /** Observation Id */
@@ -4088,6 +4112,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    video_face: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+                observation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
             };
             /** @description The one error shape. */
             default: {

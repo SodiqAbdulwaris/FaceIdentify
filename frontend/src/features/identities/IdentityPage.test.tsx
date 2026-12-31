@@ -49,6 +49,7 @@ describe('a person', () => {
             id: 'o1',
             source_id: 'cam1',
             source_display_name: 'Front door',
+            source_type: 'CAMERA',
             start_ms: 1_600_000_000_000,
             created_at: '2024-01-01T00:00:00Z',
             representative_observation: {
@@ -76,6 +77,45 @@ describe('a person', () => {
       await within(visit).findByRole('img', { name: 'Person I1 in Front door' }),
     ).toBeInTheDocument()
     expect(calls.some((call) => call.path === '/api/v1/sources/cam1/media')).toBe(false)
+  })
+
+  it('shows a video appearance with its own face picture and its time in the video', async () => {
+    const { calls } = renderApp('/identities/i1', [
+      { path: PERSON, respond: identity() },
+      {
+        path: `${PERSON}/occurrences`,
+        respond: page([
+          occurrence({
+            source_id: 'v1',
+            source_display_name: 'Party',
+            source_type: 'VIDEO',
+            kind: 'TRACK',
+            start_ms: 65_000,
+            end_ms: 70_000,
+            representative_observation: {
+              id: 'ob1',
+              source_id: 'v1',
+              bounding_box: { x: 0.2, y: 0.1, width: 0.4, height: 0.5 },
+              face_crop: {
+                id: 'ob1',
+                kind: 'FACE_CROP',
+                url: '/api/v1/sources/v1/faces/ob1/crop',
+                content_type: 'image/jpeg',
+              },
+            },
+          }),
+        ]),
+      },
+      { path: '/api/v1/sources/v1/faces/ob1/crop', respond: 'bytes' },
+      media,
+    ])
+
+    const appearance = await screen.findByRole('link', { name: /Party/ })
+    expect(appearance).toHaveAttribute('href', '/library/source/v1')
+    expect(appearance).toHaveTextContent('at 1:05')
+    expect(appearance).not.toHaveTextContent('Camera')
+    expect(await within(appearance).findByRole('img')).toBeInTheDocument()
+    expect(calls.some((call) => call.path.endsWith('/media'))).toBe(false) // never the whole video
   })
 
   it('says once, and one image, for a single appearance', async () => {

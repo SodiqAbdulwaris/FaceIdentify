@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from backend.infrastructure.media import frames as frames_module
-from backend.infrastructure.media.frames import frame_size, sampled_frames
+from backend.infrastructure.media.frames import frame_at, frame_size, sampled_frames
 from backend.infrastructure.media.video import CorruptVideoError
 from tests.fixtures.media import installed_tools, make_clip, rotate
 
@@ -49,6 +49,32 @@ def test_resuming_after_a_slot_gives_exactly_the_rest(tmp_path: Path) -> None:
     assert [f.timestamp_ms for f in rest] == [f.timestamp_ms for f in whole if f.slot > 3]
     for again, first in zip(rest, whole[4:], strict=True):
         assert np.abs(again.pixels.astype(int) - first.pixels.astype(int)).mean() < 2
+
+
+@pytest.mark.parametrize(("name", "rate"), [("e.mp4", 25), ("f.mkv", 7), ("g.mp4", 60)])
+def test_one_recorded_time_gives_back_the_frame_it_was_seen_in(
+    tmp_path: Path, name: str, rate: int
+) -> None:
+    clip = make_clip(tmp_path / name, seconds=2, rate=rate, encode=("-c:v", "mpeg4", "-q:v", "2"))
+    tools = installed_tools()
+
+    for seen in sampled_frames(tools, clip, width=160, height=120):
+        again = frame_at(tools, clip, width=160, height=120, timestamp_ms=seen.timestamp_ms)
+
+        assert again is not None
+        assert again.timestamp_ms == seen.timestamp_ms
+        assert np.array_equal(again.pixels, seen.pixels)
+
+
+@pytest.mark.parametrize("timestamp_ms", [530, 60_000])  # (between two frames; after the end)
+def test_a_time_no_frame_has_gives_none_rather_than_a_neighbour(
+    tmp_path: Path, timestamp_ms: int
+) -> None:
+    clip = make_clip(tmp_path / "h.mp4", seconds=1)
+
+    found = frame_at(installed_tools(), clip, width=160, height=120, timestamp_ms=timestamp_ms)
+
+    assert found is None
 
 
 def test_a_different_rate_can_be_chosen(tmp_path: Path) -> None:
