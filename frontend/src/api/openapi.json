@@ -1294,6 +1294,11 @@
       },
       "NameFaces": {
         "properties": {
+          "allow_same_name": {
+            "default": false,
+            "title": "Allow Same Name",
+            "type": "boolean"
+          },
           "identity_id": {
             "anyOf": [
               {
@@ -1319,6 +1324,18 @@
             ],
             "title": "New Person Name"
           },
+          "person_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
           "representation_ids": {
             "items": {
               "format": "uuid",
@@ -1338,6 +1355,11 @@
       },
       "NamePerson": {
         "properties": {
+          "allow_same_name": {
+            "default": false,
+            "title": "Allow Same Name",
+            "type": "boolean"
+          },
           "display_name": {
             "maxLength": 200,
             "minLength": 1,
@@ -2169,6 +2191,11 @@
       },
       "RenamePerson": {
         "properties": {
+          "allow_same_name": {
+            "default": false,
+            "title": "Allow Same Name",
+            "type": "boolean"
+          },
           "display_name": {
             "maxLength": 200,
             "minLength": 1,

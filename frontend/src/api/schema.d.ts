@@ -1665,15 +1665,27 @@ export interface components {
         };
         /** NameFaces */
         NameFaces: {
+            /**
+             * Allow Same Name
+             * @default false
+             */
+            allow_same_name: boolean;
             /** Identity Id */
             identity_id?: string | null;
             /** New Person Name */
             new_person_name?: string | null;
+            /** Person Id */
+            person_id?: string | null;
             /** Representation Ids */
             representation_ids: string[];
         };
         /** NamePerson */
         NamePerson: {
+            /**
+             * Allow Same Name
+             * @default false
+             */
+            allow_same_name: boolean;
             /** Display Name */
             display_name: string;
             /**
@@ -1945,6 +1957,11 @@ export interface components {
         };
         /** RenamePerson */
         RenamePerson: {
+            /**
+             * Allow Same Name
+             * @default false
+             */
+            allow_same_name: boolean;
             /** Display Name */
             display_name: string;
             /** Expected Revision */

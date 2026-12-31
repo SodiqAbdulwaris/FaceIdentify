@@ -202,7 +202,7 @@ async def test_a_face_that_is_placed_is_not_listed(api: Api, new_id: SeededUUIDs
     assert first == str(alice)
 
     placed = await api.client.post(
-        NAME, json={"representation_ids": [str(alice)], "new_person_name": "Alice"}
+        NAME, json={"representation_ids": [str(alice)], "new_person_name": "Cara"}
     )
 
     assert placed.status_code == 200, placed.text
@@ -488,6 +488,74 @@ async def test_faces_can_be_given_to_one_new_person_with_a_name(
     assert str(after["occurrences"][0]) == response.json()["identity_id"]
     assert sorted(after["corrections"]) == ["RESOLVE", "RESOLVE", "RESOLVE_NEW"]
     assert (await read(api))["groups"] == []
+
+
+async def test_a_new_person_with_a_name_in_use_is_asked_about_first(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    alice = s.person("Alice")
+    faces = [str(s.add(ALICE)), str(s.add(ALICE))]
+    before = dump(api)
+
+    asked = await api.client.post(
+        NAME, json={"representation_ids": faces, "new_person_name": " ALICE "}
+    )
+
+    [found] = error(asked, 409, "PERSON_NAME_IN_USE")["details"]["people"]
+    assert found["identity_id"] == str(alice)
+    assert dump(api) == before  # nothing was saved: not a face, an identity or a person
+
+    same = await api.client.post(
+        NAME, json={"representation_ids": faces, "identity_id": str(alice)}
+    )
+    assert same.status_code == 200, same.text
+    after = named(api)
+    assert after["people"] == ["Alice"]  # one Alice, with both faces
+    assert after["occurrences"] == [alice, alice]
+
+
+async def test_two_different_people_can_still_share_a_name(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    s.person("Alice")
+    face = s.add(BOB)
+
+    response = await api.client.post(
+        NAME,
+        json={
+            "representation_ids": [str(face)],
+            "new_person_name": "Alice",
+            "allow_same_name": True,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert named(api)["people"] == ["Alice", "Alice"]
+
+
+async def test_someone_known_by_name_only_gets_faces_again(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    s.person("Alice")
+    [alice] = (await api.client.get("/api/v1/people")).json()["items"]
+    forgotten = await api.client.post(f"/api/v1/people/{alice['id']}/forget")
+    assert forgotten.status_code in (202, 204)
+    face = str(s.add(ALICE))
+
+    asked = await api.client.post(
+        NAME, json={"representation_ids": [face], "new_person_name": "Alice"}
+    )
+    assert error(asked, 409, "PERSON_NAME_IN_USE")["details"]["people"] == [
+        {"person_id": alice["id"], "identity_id": None}
+    ]
+    same = await api.client.post(
+        NAME, json={"representation_ids": [face], "person_id": alice["id"]}
+    )
+
+    assert same.status_code == 200, same.text
+    [only] = (await api.client.get("/api/v1/people")).json()["items"]
+    assert (only["id"], only["identity_count"]) == (alice["id"], 1)
+    nobody = {"representation_ids": [face], "person_id": str(uuid.uuid4())}
+    error(await api.client.post(NAME, json=nobody), 404, "PERSON_NOT_FOUND")
 
 
 async def test_if_one_face_changed_meanwhile_nothing_is_saved(

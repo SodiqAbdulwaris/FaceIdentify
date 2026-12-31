@@ -21,7 +21,7 @@ from backend.api.errors import ApiError
 from backend.api.real import APPROVED_MATCHING
 from backend.api.routes.corrections import Likely, likely_people
 from backend.api.routes.memory import BoundingBox, PersonReference, identity_not_found
-from backend.api.routes.people import Name
+from backend.api.routes.people import Name, name_in_use, person_not_found
 from backend.api.startup import Backend
 from backend.app.identities.corrections import resolve_representation
 from backend.app.identities.models import Identity, IdentityState
@@ -33,7 +33,12 @@ from backend.app.memory.models import (
     Representation,
     RepresentationState,
 )
-from backend.app.people.use_cases import name_identity
+from backend.app.people.models import Person, PersonState
+from backend.app.people.use_cases import (
+    NameInUseError,
+    assign_identity_to_person,
+    name_identity,
+)
 from backend.app.recognition.lookalike_groups import (
     Face,
     Hint,
@@ -211,12 +216,15 @@ def faces_to_name(
 class NameFaces(BaseModel):
     representation_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=NAME_AT_ONCE)]
     identity_id: uuid.UUID | None = None  # someone already in the library, or
-    new_person_name: Name | None = None  # one new person, with this name
+    new_person_name: Name | None = None  # one new person, with this name, or
+    person_id: uuid.UUID | None = None  # someone known by name only: their first faces
+    allow_same_name: bool = False  # the new person shares a name with someone else
 
     @model_validator(mode="after")
     def _one_target_and_no_face_twice(self) -> Self:
-        if (self.identity_id is None) == (self.new_person_name is None):
-            raise ValueError("give either identity_id or new_person_name")
+        targets = (self.identity_id, self.new_person_name, self.person_id)
+        if sum(target is not None for target in targets) != 1:
+            raise ValueError("give one of identity_id, new_person_name and person_id")
         if len(set(self.representation_ids)) != len(self.representation_ids):
             raise ValueError("a face is named once")
         return self
@@ -240,6 +248,10 @@ def name_faces(
             target = session.get(Identity, body.identity_id)
             if target is None or target.state != IdentityState.ACTIVE:
                 raise identity_not_found(body.identity_id)
+        if body.person_id is not None:
+            person = session.get(Person, body.person_id)
+            if person is None or person.state != PersonState.ACTIVE:
+                raise person_not_found(body.person_id)
         shown = set(
             session.scalars(
                 select(Representation.id)
@@ -278,8 +290,17 @@ def name_faces(
             )
         assert identity_id is not None
         if body.new_person_name is not None:
-            name_identity(
-                session, identity_id, body.new_person_name,
+            try:
+                name_identity(
+                    session, identity_id, body.new_person_name,
+                    allow_same_name=body.allow_same_name,
+                    new_id=settings.new_id, clock=settings.clock,
+                )  # fmt: skip
+            except NameInUseError as error:  # (rolls back the faces too)
+                raise name_in_use(error) from None
+        elif body.person_id is not None:
+            assign_identity_to_person(
+                session, identity_id, body.person_id,
                 new_id=settings.new_id, clock=settings.clock,
             )  # fmt: skip
         return Named(identity_id=str(identity_id), occurrence_ids=occurrences)
