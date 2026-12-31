@@ -41,7 +41,12 @@ from backend.app.memory.models import (
     RepresentationState,
 )
 from backend.app.memory.repository import RepresentationRepository
-from backend.app.people.models import AssociationState, IdentityPersonAssociation
+from backend.app.people.models import (
+    AssociationState,
+    IdentityPersonAssociation,
+    Person,
+    PersonState,
+)
 from backend.infrastructure.db.optimistic import optimistic_locked_update
 
 
@@ -296,7 +301,7 @@ def _reconcile_person_on_merge(
     *,
     new_id: Callable[[], uuid.UUID],
     clock: Callable[[], datetime],
-) -> None:
+) -> uuid.UUID | None:
     """§114 "reconcile Person relationship": the survivor's own naming always wins.
 
     If only the losing identity had an active Person link, that naming carries over to the
@@ -304,11 +309,12 @@ def _reconcile_person_on_merge(
     create — duplicated in miniature here rather than imported, to avoid a circular import
     between `identities.use_cases` and `people.use_cases`, which itself imports this module).
     Either way, the losing identity's own association can no longer be current once its identity
-    is merged away.
+    is merged away. A losing Person left with no identity is recycled, so that a merge of two
+    people leaves one: returns that Person's id, else None.
     """
     loser_association = _active_association(session, losing_identity_id)
     if loser_association is None:
-        return
+        return None
     now = clock()
     if _active_association(session, surviving_identity_id) is None:
         evidence = Evidence(
@@ -337,6 +343,30 @@ def _reconcile_person_on_merge(
     loser_association.state = AssociationState.SUPERSEDED
     loser_association.ended_at = now
     loser_association.revision += 1
+    session.flush()
+    person_id = loser_association.person_id
+    still_linked = session.scalar(
+        select(IdentityPersonAssociation.id)
+        .where(
+            IdentityPersonAssociation.person_id == person_id,
+            IdentityPersonAssociation.state == AssociationState.ACTIVE,
+        )
+        .limit(1)
+    )
+    if still_linked is not None:
+        return None
+    session.execute(
+        update(Person)
+        .where(Person.id == person_id, Person.state == PersonState.ACTIVE)
+        .values(
+            state=PersonState.RECYCLED,
+            recycled_at=now,
+            updated_at=now,
+            revision=Person.revision + 1,
+        ),
+        execution_options={"synchronize_session": False},
+    )
+    return person_id
 
 
 def touch_identity(
@@ -419,7 +449,7 @@ def merge_identities(
             " only an active identity can be merged away"
         )
 
-    _reconcile_person_on_merge(
+    recycled_person_id = _reconcile_person_on_merge(
         session, losing_identity_id, surviving_identity_id, new_id=new_id, clock=clock
     )
 
@@ -465,6 +495,7 @@ def merge_identities(
             "merged_into_identity_id": str(surviving_identity_id),
             "moved_representation_ids": [str(rep_id) for rep_id in moved_representation_ids],
             "moved_occurrence_ids": [str(occurrence_id) for occurrence_id in moved_occurrence_ids],
+            **({"recycled_person_id": str(recycled_person_id)} if recycled_person_id else {}),
         },
         created_at=now,
     )
