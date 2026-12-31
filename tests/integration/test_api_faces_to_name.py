@@ -32,6 +32,7 @@ from tests.fixtures.deterministic import SeededUUIDs
 
 URL = "/api/v1/faces-to-name"
 NAME = f"{URL}/name"
+IGNORE = f"{URL}/ignore"
 
 ALICE = [1.0, 0.0, 0.0, 0.0]
 BOB = [0.0, 1.0, 0.0, 0.0]
@@ -263,6 +264,7 @@ async def test_nothing_to_name_is_an_empty_screen(api: Api) -> None:
         "total_faces": 0,
         "grouped_faces": 0,
         "unclear_faces": 0,
+        "ignored_faces": 0,
         "total_groups": 0,
         "groups": [],
     }
@@ -869,7 +871,7 @@ async def test_two_thousand_unplaced_faces_are_still_read_in_a_few_seconds(
     assert seconds < 10
 
 
-# --- unclear faces -----------------------------------------------------------------
+# --- unclear and ignored faces -----------------------------------------------------------------
 
 
 async def test_a_group_of_only_unclear_faces_is_listed_apart(api: Api, new_id: SeededUUIDs) -> None:
@@ -895,3 +897,54 @@ async def test_a_small_face_is_unclear_when_the_picture_size_is_known(
 
     assert shown(await read(api)) == [[str(large)]]
     assert shown(await read(api, show="unclear")) == [[str(small)]]
+
+
+async def test_ignored_faces_leave_the_screen_and_can_be_put_back(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    alice, bob = s.add(ALICE), s.add(BOB)
+
+    done = await api.client.post(IGNORE, json={"representation_ids": [str(bob)]})
+
+    assert done.status_code == 204, done.text
+    left, aside = await read(api), await read(api, show="ignored")
+    assert shown(left) == [[str(alice)]]
+    assert (left["total_faces"], left["ignored_faces"]) == (1, 1)
+    assert shown(aside) == [[str(bob)]]
+    assert (aside["total_faces"], aside["unclear_faces"], aside["ignored_faces"]) == (1, 0, 1)
+
+    back = await api.client.post(IGNORE, json={"representation_ids": [str(bob)], "ignored": False})
+
+    assert back.status_code == 204, back.text
+    assert len((await read(api))["groups"]) == 2
+    assert (await read(api, show="ignored"))["groups"] == []
+
+
+async def test_ignoring_a_face_that_changed_meanwhile_saves_nothing(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    alice, bob = s.add(ALICE), s.add(BOB)
+    named = await api.client.post(
+        NAME, json={"representation_ids": [str(bob)], "new_person_name": "Bob"}
+    )
+    assert named.status_code == 200, named.text
+
+    refused = await api.client.post(IGNORE, json={"representation_ids": [str(alice), str(bob)]})
+
+    assert error(refused, 409, "FACES_CHANGED")["details"] == {"representation_ids": [str(bob)]}
+    assert (await read(api))["ignored_faces"] == 0
+
+
+async def test_an_ignored_face_can_still_be_named(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    alice = str(s.add(ALICE))
+    await api.client.post(IGNORE, json={"representation_ids": [alice]})
+
+    named = await api.client.post(
+        NAME, json={"representation_ids": [alice], "new_person_name": "Alice"}
+    )
+
+    assert named.status_code == 200, named.text
+    assert (await read(api, show="ignored"))["ignored_faces"] == 0
