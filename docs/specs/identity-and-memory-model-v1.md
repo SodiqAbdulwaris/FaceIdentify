@@ -61,6 +61,11 @@ Changing a name must not modify visual recognition evidence.
 
 Two people sharing the same name must not be automatically merged.
 
+> **Decision 2026-12-31 (owner report: one person named twice became two people):** naming or renaming
+> to a name an active Person already has is refused (`409 PERSON_NAME_IN_USE`) until the user says
+> whether this is the same person or a different one (`allow_same_name`). A merge that leaves the
+> losing Person with no Identity recycles that Person.
+
 ### 2.4 Unknown identities are first-class
 
 An Identity does not require a name.
