@@ -61,6 +61,12 @@ export function SourcePage() {
         : false,
   })
 
+  const unplaced = useQuery({
+    queryKey: keys.sourceUnresolved(sourceId),
+    queryFn: () => endpoints.unresolvedFaces(sourceId),
+    enabled: source.isSuccess,
+  })
+
   if (source.isError) {
     const notFound = source.error instanceof ApiError && source.error.code === 'SOURCE_NOT_FOUND'
     return (
@@ -193,13 +199,15 @@ export function SourcePage() {
 
           <div>
             <h2 className="mb-1 font-medium">People in this {what}</h2>
-            {occurrences.isPending ? (
+            {occurrences.isPending || unplaced.isPending ? (
               <p className="text-sm text-muted-foreground">Loading…</p>
             ) : people.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                {detail.processing_status === 'COMPLETED'
-                  ? `No faces were found in this ${what}.`
-                  : `Nobody yet. Faces appear here once the ${what} has been processed.`}
+                {unplaced.isError || (unplaced.data?.items.length ?? 0) > 0
+                  ? 'Nobody has been named here yet.'
+                  : detail.processing_status === 'COMPLETED'
+                    ? `No faces were found in this ${what}.`
+                    : `Nobody yet. Faces appear here once the ${what} has been processed.`}
               </p>
             ) : (
               <ul className="flex flex-col gap-1">

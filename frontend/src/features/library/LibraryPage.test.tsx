@@ -957,7 +957,9 @@ describe('a batch of pictures', () => {
     await held.letThrough(2)
     await held.letThrough(3)
 
-    await screen.findByRole('status', { name: 'Library notice' })
+    expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
+      /^Imported 2 images and 1 video\. .*press Process on the video/,
+    )
     expect(processed(calls)).toEqual([`${SOURCES}/s1/process`, `${SOURCES}/s3/process`])
   })
 

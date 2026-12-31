@@ -8,7 +8,9 @@ export function errorMessage(error: unknown): string {
 }
 
 export interface ImportOutcome {
+  /** Every file imported, the videos among them included. */
   imported: number
+  videos: number
   failed: { path: string; message: string }[]
   /** Files left alone because Stop was pressed. */
   skipped: number
@@ -20,14 +22,27 @@ export interface ImportOutcome {
   mediaToolsMissing: boolean
 }
 
+const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
 export function importSummary({
   imported,
+  videos,
   failed,
   skipped,
   processingUnavailable,
   notStarted,
 }: ImportOutcome): string {
-  const parts = [`Imported ${imported} ${imported === 1 ? 'image' : 'images'}.`]
+  const images = imported - videos
+  const what = [
+    images > 0 || videos === 0 ? counted(images, 'image', 'images') : '',
+    videos > 0 ? counted(videos, 'video', 'videos') : '',
+  ].filter(Boolean)
+  const parts = [`Imported ${what.join(' and ')}.`]
+  if (videos > 0) {
+    parts.push(
+      `Videos do not start by themselves: press Process on ${videos === 1 ? 'the video' : 'a video'} to find the faces in it.`,
+    )
+  }
   if (failed.length > 0) {
     const first = failed[0]
     const name = first.path.split(/[\\/]/).pop()
