@@ -16,6 +16,12 @@ import { appearanceLink, personLabel } from './label'
 
 export function IdentityPage() {
   const { identityId = '' } = useParams()
+  // Its own page for each person: a merge goes straight to the other one, and an open form or the
+  // faces ticked here must not come along.
+  return <OnePerson key={identityId} identityId={identityId} />
+}
+
+function OnePerson({ identityId }: { identityId: string }) {
   const { endpoints } = useBackend()
 
   const [chosen, setChosen] = useState<string[]>([])
