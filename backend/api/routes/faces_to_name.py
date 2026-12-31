@@ -1,5 +1,5 @@
-"""Faces to name: every unplaced face of the visible pictures, in groups of lookalikes, and many of
-them named in one all-or-nothing change.
+"""Faces to name: every unplaced face of the visible pictures and videos, in groups of lookalikes,
+and many of them named in one all-or-nothing change.
 
 A group is drawn from stored vectors each time it is asked for and is never saved: reading changes
 nothing, and nobody is named until a person says so (the rule is in `lookalike_groups`). Naming
@@ -20,8 +20,14 @@ from backend.api.dependencies import Library, get_backend
 from backend.api.errors import ApiError
 from backend.api.real import APPROVED_MATCHING
 from backend.api.routes.corrections import Likely, likely_people
-from backend.api.routes.memory import BoundingBox, PersonReference, identity_not_found
+from backend.api.routes.memory import (
+    BoundingBox,
+    PersonReference,
+    face_picture,
+    identity_not_found,
+)
 from backend.api.routes.people import Name, name_in_use, person_not_found
+from backend.api.routes.sources import MediaReference
 from backend.api.startup import Backend
 from backend.app.identities.corrections import resolve_representation
 from backend.app.identities.models import Identity, IdentityState
@@ -53,6 +59,7 @@ router = APIRouter(tags=["faces-to-name"])
 # The groups are worked out in memory from a matrix of every pair of faces: this many at a time.
 MAX_FACES = 4000
 NAME_AT_ONCE = 500
+LISTED = (SourceKind.IMAGE, SourceKind.VIDEO)  # (a camera's faces are placed on its own screen)
 HINT_CHUNK = 500
 # "Clearly resembles" is what automatic matching already needs: the owner-approved operating point.
 MATCHING = APPROVED_MATCHING["buffalo-l-verified-match-v1"]
@@ -67,6 +74,7 @@ class FaceToName(BaseModel):
     representation_id: str
     source_id: str
     bounding_box: BoundingBox
+    face_crop: MediaReference | None  # a video face's own picture
     # How close this face looked to the suggested person: a score, not a probability.
     similarity: float | None
     # Whether this face clearly resembles the group's suggested person: what the suggestion rests
@@ -81,7 +89,7 @@ class Lookalikes(BaseModel):
 
 
 class FacesToName(BaseModel):
-    total_faces: int  # every unplaced face of the visible pictures
+    total_faces: int  # every unplaced face of the visible pictures and videos
     grouped_faces: int  # the ones the groups were made from (at most MAX_FACES)
     total_groups: int
     groups: list[Lookalikes]  # this page of them
@@ -99,7 +107,7 @@ def faces_to_name(
             Representation.identity_id.is_(None),
             Observation.state == ObservationState.ACTIVE,
             Source.state == SourceState.ACTIVE,
-            Source.kind == SourceKind.IMAGE,
+            Source.kind.in_(LISTED),
         )
         rows = (
             session.execute(
@@ -107,7 +115,8 @@ def faces_to_name(
                 .join(Observation, Observation.id == Representation.observation_id)
                 .join(Source, Source.id == Observation.source_id)
                 .where(*unplaced)
-                .order_by(Representation.id)
+                # (pictures first: one long video can hold more faces than MAX_FACES)
+                .order_by(Source.kind == SourceKind.VIDEO, Representation.id)
                 .limit(MAX_FACES)
                 .execution_options(populate_existing=True)
             )
@@ -136,6 +145,7 @@ def faces_to_name(
                     id=r.id,
                     source_id=o.source_id,
                     vector=decode_vector(r.vector, r.vector_dimension),
+                    moment=o.timestamp_ms,
                 )
             )
         groups: list[list[Face]] = []
@@ -190,6 +200,7 @@ def faces_to_name(
                                 width=boxes[f.id].bbox_width,
                                 height=boxes[f.id].bbox_height,
                             ),
+                            face_crop=face_picture(boxes[f.id]),
                             similarity=score(f, suggested),
                             clear=suggested is not None
                             and clear_person(
@@ -260,7 +271,7 @@ def name_faces(
                 .where(
                     Representation.id.in_(body.representation_ids),
                     Source.state == SourceState.ACTIVE,  # (what the screen lists)
-                    Source.kind == SourceKind.IMAGE,
+                    Source.kind.in_(LISTED),
                 )
             )
         )

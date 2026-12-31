@@ -53,6 +53,14 @@ def test_lookalikes_share_a_group_and_a_stranger_stands_alone() -> None:
     assert ids(lookalike_groups(faces)) == [[1, 2, 3], [4]]
 
 
+def test_a_video_groups_one_person_over_time_but_never_two_faces_of_one_frame() -> None:
+    video = uuid.UUID(int=1000)
+    seen = [(1, 0), (2, 500), (3, 500), (4, 1000)]  # (two faces at 500 ms: two people)
+    faces = [Face(uuid.UUID(int=n), video, unit(1), moment=ms) for n, ms in seen]
+
+    assert ids(lookalike_groups(faces)) == [[1, 2, 4], [3]]
+
+
 def test_two_faces_from_one_picture_are_never_in_one_group() -> None:
     same_picture = [face(1, unit(1), source=7), face(2, unit(1), source=7)]
     elsewhere = face(3, unit(1))

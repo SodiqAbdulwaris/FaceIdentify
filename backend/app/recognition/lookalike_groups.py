@@ -7,7 +7,8 @@ strict. A group that mixes two people mislabels every face someone names from it
 while a person split over two groups only costs a second click.
 
 Likeness alone decides the groups: two faces join only if every face in both groups is at least
-`LIMIT` alike (no chains) and no two faces come from one picture. Pairs are tried most alike first,
+`LIMIT` alike (no chains) and no two faces come from one picture, or from one frame of a video
+(one person is in a video many times, but once in a frame). Pairs are tried most alike first,
 ties by id, and the faces are put in id order first, so the same faces always give the same groups.
 What recognition suggested for a face never enters: an abstention keeps every candidate it
 considered, however weak, so one stranger's faces each carry a different faint suggestion, and
@@ -33,8 +34,9 @@ ROUNDING = 1e-9  # a lead of 0.60 - 0.50 is 0.0999...98 in floating point and mu
 @dataclass(frozen=True)
 class Face:
     id: uuid.UUID  # the representation
-    source_id: uuid.UUID  # the picture it was found in
+    source_id: uuid.UUID  # the picture or video it was found in
     vector: NDArray[np.float32]
+    moment: int | None = None  # when in the video
 
 
 @dataclass(frozen=True)
@@ -100,7 +102,7 @@ def _alike(faces: list[Face], limit: float) -> list[list[Face]]:
     order = np.lexsort((second, first, -score[first, second]))  # best first, then by position
 
     members = [[i] for i in range(len(faces))]
-    pictures = [{f.source_id} for f in faces]
+    pictures = [{(f.source_id, f.moment)} for f in faces]
     group_of = list(range(len(faces)))
     for i, j in zip(first[order].tolist(), second[order].tolist(), strict=True):
         a, b = group_of[i], group_of[j]

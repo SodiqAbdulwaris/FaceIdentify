@@ -4,8 +4,7 @@ import { keys } from '@/api/keys'
 import type { FaceToName } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
-import { FaceCrop } from '../FaceCrop'
-import { useSourceImage } from '../useSourceImage'
+import { ObservationFace } from '../FaceCrop'
 import { personLabel } from '../identities/label'
 import { errorMessage } from '../library/messages'
 import { NameFaces } from './NameFaces'
@@ -27,7 +26,7 @@ const toggled = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => {
 }
 
 /**
- * Every unplaced face of the pictures in the library, in groups of lookalikes. A group is only a
+ * Every unplaced face of the pictures and videos in the library, in groups of lookalikes. A group is only a
  * suggestion drawn on this screen: nothing is saved, and nobody is named, until a person names it.
  * Every face of a group starts selected; "Not this person" takes one out, and it stays on the
  * screen by itself. Faces and groups can also be put together by hand and named in one go.
@@ -147,7 +146,9 @@ export function FacesToNamePage() {
       {first && first.total_faces === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
           <p className="font-medium text-foreground">No faces to name</p>
-          <p>Faces the app is unsure about appear here once pictures have been processed.</p>
+          <p>
+            Faces the app is unsure about appear here once pictures and videos have been processed.
+          </p>
         </div>
       ) : null}
       {first && first.total_faces > first.grouped_faces ? (
@@ -370,7 +371,14 @@ function Tile({
   return (
     <div className="flex w-28 flex-col items-start gap-1">
       <OnScreen size={TILE}>
-        <Crop face={face} onShown={onShown} onFail={onFail} />
+        {/* Only a face whose picture has been drawn is named. */}
+        <ObservationFace
+          face={face}
+          size={TILE}
+          label="A face to name"
+          onShown={onShown}
+          onFail={onFail}
+        />
       </OnScreen>
       {state === 'failed' ? (
         <span role="alert" className="text-xs text-destructive">
@@ -396,34 +404,8 @@ function Tile({
   )
 }
 
-/** The face's crop. Only a face whose crop has been drawn is named. */
-function Crop({
-  face,
-  onShown,
-  onFail,
-}: {
-  face: FaceToName
-  onShown: () => void
-  onFail: () => void
-}) {
-  const { isError } = useSourceImage(face.source_id)
-  useEffect(() => {
-    if (isError) onFail()
-    // oxlint-disable-next-line react/exhaustive-deps -- once, when the picture fails
-  }, [isError])
-  return (
-    <FaceCrop
-      sourceId={face.source_id}
-      box={face.bounding_box}
-      size={TILE}
-      label="A face to name"
-      onShown={onShown}
-      onFail={onFail}
-    />
-  )
-}
-
-/** Loads its picture only once it is near the screen: a face crop loads its whole original. */
+/** Loads its picture only once it is near the screen: a face crop loads its whole original,
+ * and a video face is cut from its frame when asked for. */
 function OnScreen({ size, children }: { size: number; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   // Where there is no observer (a test, an old engine) everything counts as on screen.

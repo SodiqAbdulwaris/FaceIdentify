@@ -1422,6 +1422,7 @@ export interface components {
             bounding_box: components["schemas"]["BoundingBox"];
             /** Clear */
             clear: boolean;
+            face_crop: components["schemas"]["MediaReference"] | null;
             /** Representation Id */
             representation_id: string;
             /** Similarity */

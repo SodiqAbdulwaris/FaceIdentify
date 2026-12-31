@@ -15,6 +15,7 @@ const face = (n: number, over: Record<string, unknown> = {}) => ({
   representation_id: `r${n}`,
   source_id: `s${n}`,
   bounding_box: { x: 0.2, y: 0.1, width: 0.3, height: 0.4 },
+  face_crop: null,
   similarity: null,
   ...over,
 })
@@ -192,6 +193,32 @@ describe('faces to name', () => {
     const rest = screen.getByRole('group', { name: '2 faces that look alike' })
     expect(within(rest).getAllByText('similarity score 0.50')).toHaveLength(2)
     expect(within(rest).getByRole('button', { name: 'These are Bob' })).toBeInTheDocument()
+  })
+
+  it('names video faces by their own pictures, without loading the video', async () => {
+    const user = userEvent.setup()
+    const crop = (n: number) => `/api/v1/sources/v1/faces/ob${n}/crop`
+    const seen = (n: number) =>
+      face(n, {
+        source_id: 'v1',
+        face_crop: { id: `ob${n}`, kind: 'FACE_CROP', url: crop(n), content_type: 'image/jpeg' },
+      })
+    const { calls } = open(
+      [group('g1', [seen(1), seen(2)])],
+      [
+        { path: crop(1), respond: 'bytes' },
+        { path: crop(2), respond: failure(404, 'MEDIA_NOT_FOUND', 'Gone.') },
+      ],
+    )
+
+    expect(await screen.findByText(/picture could not be loaded/)).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Face 2' })).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: 'A new person…' }))
+    await user.type(screen.getByLabelText('Name of the new person'), 'Cara')
+    await user.click(screen.getByRole('button', { name: 'Name 1 face' }))
+
+    expect(body(calls)).toEqual({ representation_ids: ['r1'], new_person_name: 'Cara' })
+    expect(calls.some((c) => c.path.endsWith('/media'))).toBe(false)
   })
 
   it('names only the faces that are ticked', async () => {
