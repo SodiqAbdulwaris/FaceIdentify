@@ -13,7 +13,9 @@ from collections.abc import Sequence
 from math import inf
 from typing import Annotated, Literal, Self
 
+import numpy as np
 from fastapi import APIRouter, Depends, Query
+from numpy.typing import NDArray
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -21,12 +23,12 @@ from sqlalchemy.orm import Session
 from backend.api.dependencies import Library, get_backend
 from backend.api.errors import ApiError
 from backend.api.real import APPROVED_MATCHING
-from backend.api.routes.corrections import Likely, likely_people
 from backend.api.routes.memory import (
     BoundingBox,
     PersonReference,
     face_picture,
     identity_not_found,
+    person_references,
 )
 from backend.api.routes.people import Name, name_in_use, person_not_found
 from backend.api.routes.sources import MediaReference
@@ -48,6 +50,7 @@ from backend.app.people.use_cases import (
     name_identity,
 )
 from backend.app.recognition.face_clarity import is_unclear
+from backend.app.recognition.known_people import closest, likeness_to_people
 from backend.app.recognition.lookalike_groups import (
     Face,
     Hint,
@@ -63,7 +66,6 @@ router = APIRouter(tags=["faces-to-name"])
 MAX_FACES = 4000
 NAME_AT_ONCE = 500
 LISTED = (SourceKind.IMAGE, SourceKind.VIDEO)  # (a camera's faces are placed on its own screen)
-HINT_CHUNK = 500
 # "Clearly resembles" is what automatic matching already needs: the owner-approved operating point.
 MATCHING = APPROVED_MATCHING["buffalo-l-verified-match-v1"]
 
@@ -149,10 +151,6 @@ def faces_to_name(
             .join(Source, Source.id == Observation.source_id)
             .where(*unplaced)
         ).one()
-        likely: dict[uuid.UUID, list[Likely]] = {}
-        for start in range(0, len(rows), HINT_CHUNK):  # (bound parameters per statement)
-            ids = [r.id for r, _, _ in rows[start : start + HINT_CHUNK]]
-            likely |= likely_people(session, ids, keep=None)  # (every one it compared)
         boxes = {r.id: o for r, o, _ in rows}
         unclear = {r.id for r, o, source in rows if _unclear(o, source)}
         faces = []
@@ -169,55 +167,60 @@ def faces_to_name(
                 )
             )
         groups: list[list[Face]] = []
+        people: dict[uuid.UUID, list[uuid.UUID]] = {}  # of each space
+        scores: dict[uuid.UUID, NDArray[np.float32]] = {}  # of each face, for those people
         for space in sorted(set(space_of.values())):  # (vectors of different models cannot be
             # compared)
-            groups += lookalike_groups([f for f in faces if space_of[f.id] == space])
+            here = [f for f in faces if space_of[f.id] == space]
+            groups += lookalike_groups(here)
+            people[space], alike = likeness_to_people(
+                session, space, np.stack([f.vector for f in here])
+            )
+            scores |= {f.id: row for f, row in zip(here, alike, strict=True)}
         groups.sort(key=lambda g: (-len(g), g[0].id.int))
+        # (two are enough: a clear person is the closest one, ahead of the next by the margin)
+        hints = {
+            f.id: [Hint(*near) for near in closest(people[space_of[f.id]], scores[f.id], 2)]
+            for f in faces
+        }
 
-        def hints_of(face: Face) -> list[Hint]:
-            return [Hint(uuid.UUID(h.identity_id), h.similarity) for h in likely.get(face.id, [])]
-
-        def suggestion(group: list[Face]) -> Suggested | None:
-            who = group_suggestion(
-                [hints_of(f) for f in group],
+        def suggestion(group: list[Face]) -> uuid.UUID | None:
+            return group_suggestion(
+                [hints[f.id] for f in group],
                 match_threshold=MATCHING["match_threshold"],
                 margin=MATCHING["margin"],
             )
+
+        def score(face: Face, who: uuid.UUID | None) -> float | None:
+            """How close the face looks to the person suggested for its group."""
             if who is None:
                 return None
-            person = next(
-                h.person for f in group for h in likely.get(f.id, []) if h.identity_id == str(who)
-            )
-            return Suggested(identity_id=str(who), person=person)
+            return float(scores[face.id][people[space_of[face.id]].index(who)])
 
-        def score(face: Face, suggested: Suggested | None) -> float | None:
-            """The face's own score for the suggested person, when it has one."""
-            if suggested is None:
-                return None
-            return next(
-                (
-                    h.similarity
-                    for h in likely.get(face.id, [])
-                    if h.identity_id == suggested.identity_id
-                ),
-                None,
-            )
-
+        offered = {group[0].id: suggestion(group) for group in groups}
         # One clear face, or a person it resembles, is enough to show the group with the clear ones.
-        doubtful = [
-            show != "ignored" and all(f.id in unclear for f in group) and suggestion(group) is None
+        doubtful = {
+            group[0].id
             for group in groups
-        ]
-        wanted = [
-            g for g, unsure in zip(groups, doubtful, strict=True) if unsure == (show == "unclear")
-        ]
+            if show != "ignored"
+            and offered[group[0].id] is None
+            and all(f.id in unclear for f in group)
+        }
+        wanted = [g for g in groups if (g[0].id in doubtful) == (show == "unclear")]
+        # Those with someone to suggest first: after naming a person, their other groups are on top.
+        wanted.sort(key=lambda g: offered[g[0].id] is None)
+        shown = wanted[offset : offset + limit]
+        people_shown = {who for g in shown if (who := offered[g[0].id]) is not None}
+        names = person_references(session, list(people_shown))
         page: list[Lookalikes] = []
-        for group in wanted[offset : offset + limit]:
-            suggested = suggestion(group)
+        for group in shown:
+            who = offered[group[0].id]
             page.append(
                 Lookalikes(
                     id=str(group[0].id),
-                    suggested=suggested,
+                    suggested=None
+                    if who is None
+                    else Suggested(identity_id=str(who), person=names.get(who)),
                     faces=[
                         FaceToName(
                             representation_id=str(f.id),
@@ -229,14 +232,14 @@ def faces_to_name(
                                 height=boxes[f.id].bbox_height,
                             ),
                             face_crop=face_picture(boxes[f.id]),
-                            similarity=score(f, suggested),
-                            clear=suggested is not None
+                            similarity=score(f, who),
+                            clear=who is not None
                             and clear_person(
-                                hints_of(f),
+                                hints[f.id],
                                 match_threshold=MATCHING["match_threshold"],
                                 margin=MATCHING["margin"],
                             )
-                            == uuid.UUID(suggested.identity_id),
+                            == who,
                         )
                         for f in group
                     ],
@@ -246,7 +249,7 @@ def faces_to_name(
             total_faces=ignored if show == "ignored" else everyone - ignored,
             ignored_faces=ignored,
             grouped_faces=len(rows),
-            unclear_faces=sum(len(g) for g, unsure in zip(groups, doubtful, strict=True) if unsure),
+            unclear_faces=sum(len(g) for g in groups if g[0].id in doubtful),
             total_groups=len(wanted),
             groups=page,
         )
