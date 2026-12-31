@@ -9,7 +9,8 @@ shown, nothing at all is saved.
 """
 
 import uuid
-from typing import Annotated, Self
+from math import inf
+from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, model_validator
@@ -45,6 +46,7 @@ from backend.app.people.use_cases import (
     assign_identity_to_person,
     name_identity,
 )
+from backend.app.recognition.face_clarity import is_unclear
 from backend.app.recognition.lookalike_groups import (
     Face,
     Hint,
@@ -91,13 +93,26 @@ class Lookalikes(BaseModel):
 class FacesToName(BaseModel):
     total_faces: int  # every unplaced face of the visible pictures and videos
     grouped_faces: int  # the ones the groups were made from (at most MAX_FACES)
-    total_groups: int
+    unclear_faces: int  # of those, the ones in groups too unclear to recognise
+    total_groups: int  # of the kind asked for
     groups: list[Lookalikes]  # this page of them
+
+
+def _unclear(seen: Observation, source: Source) -> bool:
+    """(a missing size, score or point is not held against the face)"""
+    wide, high = source.width or 0, source.height or 0
+    points = (seen.landmarks_json or {}).get("points")
+    return is_unclear(
+        (seen.bbox_width * wide, seen.bbox_height * high) if wide and high else (inf, inf),
+        (seen.quality_json or {}).get("detection_score"),
+        [(x * wide, y * high) for x, y in points] if points and wide and high else None,
+    )
 
 
 @router.get("/faces-to-name")
 def faces_to_name(
     library: Library,
+    show: Literal["clear", "unclear"] = "clear",
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> FacesToName:
@@ -111,7 +126,7 @@ def faces_to_name(
         )
         rows = (
             session.execute(
-                select(Representation, Observation)
+                select(Representation, Observation, Source)
                 .join(Observation, Observation.id == Representation.observation_id)
                 .join(Source, Source.id == Observation.source_id)
                 .where(*unplaced)
@@ -132,12 +147,13 @@ def faces_to_name(
         )
         likely: dict[uuid.UUID, list[Likely]] = {}
         for start in range(0, len(rows), HINT_CHUNK):  # (bound parameters per statement)
-            ids = [r.id for r, _ in rows[start : start + HINT_CHUNK]]
+            ids = [r.id for r, _, _ in rows[start : start + HINT_CHUNK]]
             likely |= likely_people(session, ids, keep=None)  # (every one it compared)
-        boxes = {r.id: o for r, o in rows}
+        boxes = {r.id: o for r, o, _ in rows}
+        unclear = {r.id for r, o, source in rows if _unclear(o, source)}
         faces = []
         space_of = {}
-        for r, o in rows:
+        for r, o, _ in rows:
             assert r.vector is not None  # (only an erased representation has none)
             space_of[r.id] = r.representation_space_id
             faces.append(
@@ -183,8 +199,15 @@ def faces_to_name(
                 None,
             )
 
+        # One clear face, or a person it resembles, is enough to show the group with the clear ones.
+        doubtful = [
+            all(f.id in unclear for f in group) and suggestion(group) is None for group in groups
+        ]
+        wanted = [
+            g for g, unsure in zip(groups, doubtful, strict=True) if unsure == (show == "unclear")
+        ]
         page: list[Lookalikes] = []
-        for group in groups[offset : offset + limit]:
+        for group in wanted[offset : offset + limit]:
             suggested = suggestion(group)
             page.append(
                 Lookalikes(
@@ -217,7 +240,8 @@ def faces_to_name(
         return FacesToName(
             total_faces=total or 0,
             grouped_faces=len(rows),
-            total_groups=len(groups),
+            unclear_faces=sum(len(g) for g, unsure in zip(groups, doubtful, strict=True) if unsure),
+            total_groups=len(wanted),
             groups=page,
         )
 
