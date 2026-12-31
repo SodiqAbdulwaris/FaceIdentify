@@ -1,5 +1,6 @@
 # Implementation log
 
+- [2026-12-31: Faces to name, made quicker](2026-12-31-quicker-naming.md)
 - [2026-12-31: Ask when a name is already used](2026-12-31-ask-when-name-exists.md)
 - [2026-12-31: Faces found in videos can be seen and named](2026-12-31-video-face-pictures.md)
 - [2026-12-29: OneDrive warning when a folder is picked](2026-12-29-onedrive-warning-on-pick.md)
