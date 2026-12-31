@@ -59,6 +59,14 @@ describe('faces to place', () => {
     expect(calls.some((call) => call.path === `${SOURCE}/media`)).toBe(false)
   })
 
+  it('does not say that no faces were found when some are waiting to be placed', async () => {
+    open([unresolved()], [{ path: `${SOURCE}/occurrences`, respond: page([]) }])
+
+    expect(await screen.findByText('Nobody has been named here yet.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Faces to place' })).toBeInTheDocument()
+    expect(screen.queryByText(/No faces were found/)).toBeNull()
+  })
+
   it('calls a score a similarity score, ranks the matches and never claims a probability', async () => {
     open([unresolved()])
 

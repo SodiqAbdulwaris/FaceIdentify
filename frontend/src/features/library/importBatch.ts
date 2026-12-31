@@ -21,6 +21,7 @@ async function run(
 ): Promise<void> {
   const outcome: ImportOutcome = {
     imported: 0,
+    videos: 0,
     failed: [],
     skipped: 0,
     processingUnavailable: false,
@@ -47,6 +48,7 @@ async function run(
       try {
         const added = await endpoints.importSource({ path, storage_mode: 'MANAGED' })
         outcome.imported += 1
+        if (added.type === 'VIDEO') outcome.videos += 1
         refresh() // the card appears now, not after the last file
         if (added.type === 'IMAGE' && !outcome.processingUnavailable && !stopping()) {
           try {
