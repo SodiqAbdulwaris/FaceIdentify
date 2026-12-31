@@ -1,6 +1,7 @@
 # Implementation log
 
 - [2026-12-31: Ask when a name is already used](2026-12-31-ask-when-name-exists.md)
+- [2026-12-31: Faces found in videos can be seen and named](2026-12-31-video-face-pictures.md)
 - [2026-12-29: OneDrive warning when a folder is picked](2026-12-29-onedrive-warning-on-pick.md)
 - [2026-12-29: Library batch: pictures start by themselves](2026-12-29-library-batch.md)
 - [2026-12-24: Cameras follow the user, and a library gets its own folder](2026-12-24-remembered-cameras.md)
