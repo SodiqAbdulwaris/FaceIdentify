@@ -234,6 +234,13 @@ def occurrence_summaries(
     placements = _placements(session, [occ for occ, _ in rows])
     observations = _representatives(session, [occ.representative_observation_id for occ, _ in rows])
     people = person_references(session, [occ.identity_id for occ, _ in rows])
+    # A video face that was placed by hand before 2026-12-31 has no time of its own; its
+    # observation has it.
+    seen: dict[uuid.UUID | None, int | None] = {i: o.timestamp_ms for i, o in observations.items()}
+
+    def time(own: int | None, occ: Occurrence) -> int | None:
+        return seen.get(occ.representative_observation_id) if own is None else own
+
     return [
         OccurrenceSummary(
             id=str(occ.id),
@@ -248,8 +255,8 @@ def occurrence_summaries(
             placement=placements.get(occ.id, _NOT_PLACED)[0],
             match_similarity=placements.get(occ.id, _NOT_PLACED)[1],
             match_margin=placements.get(occ.id, _NOT_PLACED)[2],
-            start_ms=occ.start_timestamp_ms,
-            end_ms=occ.end_timestamp_ms,
+            start_ms=time(occ.start_timestamp_ms, occ),
+            end_ms=time(occ.end_timestamp_ms, occ),
             created_at=occ.created_at,
         )
         for occ, source in rows
