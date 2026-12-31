@@ -24,6 +24,7 @@ from backend.app.identities.models import (
 from backend.app.memory.models import Observation, Occurrence, Representation
 from backend.app.people.models import Person
 from backend.app.processing.models import ExecutionSegment, ProcessingRun
+from backend.app.recognition import known_people
 from backend.app.sources.models import Source
 from backend.infrastructure.db.engine import Base
 from tests.factories.models import ModelFactory, float32_vector
@@ -108,7 +109,7 @@ class Scene:
                 )
                 ranked = ((suggested, score), *also) if suggested is not None else ()
                 for rank, (who, similarity) in enumerate(ranked):
-                    support = self.support(build, who)
+                    support = self.support(build, who, vector, similarity)
                     build.add(
                         EvidenceCandidate(
                             evidence_id=abstention.id, rank=rank, identity_id=who,
@@ -121,8 +122,11 @@ class Scene:
             session.commit()
             return face.id
 
-    def support(self, build: ModelFactory, identity: uuid.UUID) -> uuid.UUID:
-        """A face of `identity` that a candidate can have been compared with."""
+    def support(
+        self, build: ModelFactory, identity: uuid.UUID, near: list[float], similarity: float
+    ) -> uuid.UUID:
+        """A face of `identity`, this alike to the face `near` it (and hardly less to faces like
+        that one: what differs is in the fourth number, which the unplaced faces do not use)."""
         if identity not in self.supports:
             run = build.run()
             seen = build.observation(run, state="SUPERSEDED")
@@ -132,9 +136,15 @@ class Scene:
                 ann_key=self.next_key,
                 identity_id=identity,
                 representation_space_id=self.space,
+                vector=self.alike(near, similarity),
             ).id
             self.next_key += 1
         return self.supports[identity]
+
+    @staticmethod
+    def alike(near: list[float], similarity: float) -> bytes:
+        x, y, z, _ = np.array(near) / np.linalg.norm(near) * similarity
+        return float32_vector([x, y, z, (1 - similarity**2) ** 0.5])
 
     def person(self, name: str = "Alice") -> uuid.UUID:
         """A named identity in the library; returns the identity id."""
@@ -333,73 +343,74 @@ def suggested_for(body: dict[str, Any]) -> list[str | None]:
     return [(g["suggested"] or {}).get("identity_id") for g in body["groups"]]
 
 
-async def test_a_group_is_suggested_the_person_most_of_its_faces_clearly_resemble(
+async def test_a_group_is_suggested_the_person_its_faces_clearly_resemble(
     api: Api, new_id: SeededUUIDs
 ) -> None:
     s = scene(api, new_id)
-    ada = s.person("Ada")
-    for n in range(6):  # 0.60 for Ada, a lead of 0.40: what automatic matching calls clear
-        s.add(vector(n), suggested=ada, score=0.6, also=((s.person(), 0.2),))
-    for n in range(6, 10):
-        s.add(vector(n))  # no suggestion at all: neither for nor against
+    ada = s.person("Ada")  # 0.60, a lead of 0.40: what automatic matching calls clear
+    s.add(ALICE, suggested=ada, score=0.6, also=((s.person(), 0.2),))
+    s.add(vector(2))
 
-    body = await read(api)
+    [group] = (await read(api))["groups"]
 
-    assert suggested_for(body) == [str(ada)]
-    assert body["groups"][0]["suggested"]["person"]["display_name"] == "Ada"
-    scores = [f["similarity"] for f in body["groups"][0]["faces"]]
-    assert sorted(x for x in scores if x is not None) == [0.6] * 6
-    assert scores.count(None) == 4  # a score only where the face has one for her
+    assert group["suggested"]["identity_id"] == str(ada)
+    assert group["suggested"]["person"]["display_name"] == "Ada"
+    assert sorted(round(f["similarity"], 2) for f in group["faces"]) == [0.6, 0.6]
     # the screen needs to know which faces the suggestion rests on, to keep applying the half rule
-    assert [f["clear"] for f in body["groups"][0]["faces"]].count(True) == 6
+    assert [f["clear"] for f in group["faces"]] == [True, True]
+
+
+async def test_naming_one_group_offers_that_person_for_their_other_groups(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)  # (0.50 alike: under the 0.55 a group needs, over the 0.45 of a match)
+    first, other = s.add([1.0, 0.0, 0.0, 0.0]), s.add([0.5, 0.75**0.5, 0.0, 0.0])
+    s.add(CARA), s.add(CARA)
+    assert suggested_for(await read(api)) == [None, None, None]
+
+    named = await api.client.post(
+        NAME, json={"representation_ids": [str(first)], "new_person_name": "Alice"}
+    )
+
+    after = await read(api)  # (hers comes first, though the other group is bigger)
+    assert suggested_for(after) == [named.json()["identity_id"], None]
+    assert shown(after)[0] == [str(other)]
+
+
+async def test_people_are_compared_whatever_their_number_of_faces(
+    api: Api, new_id: SeededUUIDs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(known_people, "AT_A_TIME", 2)  # (one person's faces span two readings)
+    s = scene(api, new_id)
+    faces = [s.add(v) for v in (BOB, [0.0, 1.0, 0.1, 0.0], [0.5, 0.75**0.5, 0.0, 0.0])]
+    for body in (
+        {"representation_ids": [str(f) for f in faces], "new_person_name": "Bob"},
+        {"representation_ids": [str(s.add(CARA))], "new_person_name": "Cara"},
+    ):
+        assert (await api.client.post(NAME, json=body)).status_code == 200
+    s.add([0.8, 0.6, 0.0, 0.0])
+
+    [group] = (await read(api))["groups"]
+
+    assert group["suggested"]["person"]["display_name"] == "Bob"
+    assert group["faces"][0]["similarity"] == pytest.approx(0.8 * 0.5 + 0.6 * 0.75**0.5)
 
 
 async def test_a_clear_disagreement_inside_a_group_suggests_nobody(
     api: Api, new_id: SeededUUIDs
 ) -> None:
-    s = scene(api, new_id)
-    ada, ben = s.person("Ada"), s.person("Ben")
-    for n in range(4):
-        s.add(vector(n), suggested=ada, score=0.7)
-    for n in range(4, 8):
-        s.add(vector(n), suggested=ben, score=0.7)
+    s = scene(api, new_id)  # (the two faces are 0.72 alike; each is far closer to its own person)
+    s.add([1.0, 0.4, 0.0, 0.0]), s.add([1.0, -0.4, 0.0, 0.0])
+    placed = [s.add([1.0, 1.2, 0.0, 0.0]), s.add([1.0, -1.2, 0.0, 0.0])]
+    for name, face in zip(("Ada", "Ben"), placed, strict=True):
+        body = {"representation_ids": [str(face)], "new_person_name": name}
+        assert (await api.client.post(NAME, json=body)).status_code == 200
 
-    body = await read(api)
+    [group] = (await read(api))["groups"]
 
-    assert [len(g) for g in shown(body)] == [8]
-    assert suggested_for(body) == [None]
-    assert {f["similarity"] for f in body["groups"][0]["faces"]} == {None}
-    assert {f["clear"] for f in body["groups"][0]["faces"]} == {False}
-
-
-async def test_one_clear_dissent_in_a_large_group_suggests_nobody(
-    api: Api, new_id: SeededUUIDs
-) -> None:
-    s = scene(api, new_id)
-    ada, ben = s.person("Ada"), s.person("Ben")
-    for n in range(7):
-        s.add(vector(n), suggested=ada, score=0.7)
-    s.add(vector(7), suggested=ben, score=0.7)
-
-    assert suggested_for(await read(api)) == [None]
-
-
-async def test_a_face_shows_its_score_for_the_person_even_when_it_is_a_distant_candidate(
-    api: Api, new_id: SeededUUIDs
-) -> None:
-    s = scene(api, new_id)
-    ada = s.person("Ada")
-    for n in range(4):
-        s.add(vector(n), suggested=ada, score=0.7)
-    others = tuple(
-        (s.person(), 0.40 - 0.01 * k) for k in range(4)
-    )  # four it resembled more, weakly
-    s.add(vector(4), suggested=others[0][0], score=others[0][1], also=(*others[1:], (ada, 0.3)))
-
-    body = await read(api)
-
-    assert suggested_for(body) == [str(ada)]  # 4 of the 5 faces are clear; nobody dissents
-    assert sorted(f["similarity"] for f in body["groups"][0]["faces"]) == [0.3, 0.7, 0.7, 0.7, 0.7]
+    assert (len(group["faces"]), group["suggested"]) == (2, None)
+    assert [f["similarity"] for f in group["faces"]] == [None, None]
+    assert [f["clear"] for f in group["faces"]] == [False, False]
 
 
 async def test_a_suggestion_needs_the_score_and_the_lead_automatic_matching_needs(
@@ -414,19 +425,6 @@ async def test_a_suggestion_needs_the_score_and_the_lead_automatic_matching_need
 
     for n in range(3):  # 0.60 with Ben at 0.55: a lead of 0.05 is under the 0.10 a match needs
         s.add(vector(10 + n), suggested=ada, score=0.60, also=((s.person(), 0.55),))
-    assert suggested_for(await read(api)) == [None]
-
-
-async def test_a_suggestion_held_by_under_half_of_a_group_is_not_offered(
-    api: Api, new_id: SeededUUIDs
-) -> None:
-    s = scene(api, new_id)
-    ada = s.person("Ada")
-    for n in range(2):
-        s.add(vector(n), suggested=ada, score=0.7)
-    for n in range(2, 10):
-        s.add(vector(n))
-
     assert suggested_for(await read(api)) == [None]
 
 
