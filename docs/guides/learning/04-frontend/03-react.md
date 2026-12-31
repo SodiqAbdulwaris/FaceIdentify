@@ -57,7 +57,7 @@ Expected: `Tests  23 passed (23)` (observed).
 
 ## 5. Change it
 
-Change the empty-state sentence in `LibraryPage.tsx` ("No images yet" / "Import images to find and group the people in them.").
+Change the empty-state heading in `LibraryPage.tsx` ("Nothing here yet").
 Run the library test: the test that asserts that text fails; update it in the same change. That is the normal rhythm: change, red
 test, change the test deliberately.
 

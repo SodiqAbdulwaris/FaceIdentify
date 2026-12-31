@@ -80,11 +80,11 @@ describe('the desktop video workflow', () => {
     backend = await startBackend(join(root, 'library'), join(root, 'local'))
     shell.status = { state: 'ready', connection: backend.connection }
     render(<App />)
-    expect(await screen.findByText('No images yet', {}, LONG)).toBeInTheDocument()
+    expect(await screen.findByText('Nothing here yet', {}, LONG)).toBeInTheDocument()
 
     // the picture and the video, through the (stood-in) native picker
     shell.pick = [still, scene]
-    await user.click(screen.getByRole('button', { name: 'Import images' }))
+    await user.click(screen.getByRole('button', { name: 'Import photos and videos' }))
     expect(await screen.findByText('scene', {}, LONG)).toBeInTheDocument()
 
     // the picture starts by itself, and is the person the video will be recognised against; the
