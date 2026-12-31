@@ -40,6 +40,7 @@ from backend.app.people.models import (
     PersonState,
 )
 from backend.app.people.use_cases import (
+    NameInUseError,
     assign_identity_to_person,
     name_identity,
     remove_identity_from_person,
@@ -63,11 +64,13 @@ class PersonSummary(BaseModel):
 class NamePerson(BaseModel):
     display_name: Name
     identity_id: uuid.UUID
+    allow_same_name: bool = False  # a different person who shares the name
 
 
 class RenamePerson(BaseModel):
     display_name: Name
     expected_revision: int
+    allow_same_name: bool = False
 
 
 class IdentityLink(BaseModel):
@@ -134,6 +137,21 @@ def _conflict(code: str, message: str, error: IdentityManagerError) -> ApiError:
     return ApiError(409, code, message, details={"reason": str(error)})
 
 
+def name_in_use(error: NameInUseError) -> ApiError:
+    """Who has the name (ids only), so the screen can ask whether this is the same person."""
+    return ApiError(
+        409,
+        "PERSON_NAME_IN_USE",
+        "Someone already has this name. Nothing was saved.",
+        details={
+            "people": [
+                {"person_id": str(person), "identity_id": identity and str(identity)}
+                for person, identity in error.people
+            ]
+        },
+    )
+
+
 @router.post("/people", status_code=201)
 def name_an_identity(
     body: NamePerson, library: Library, backend: Annotated[Backend, Depends(get_backend)]
@@ -147,9 +165,12 @@ def name_an_identity(
                 session,
                 body.identity_id,
                 body.display_name,
+                allow_same_name=body.allow_same_name,
                 new_id=settings.new_id,
                 clock=settings.clock,
             )
+        except NameInUseError as error:
+            raise name_in_use(error) from None
         except IdentityManagerError as error:
             raise _conflict(
                 "IDENTITY_ALREADY_NAMED", "The identity already has a person.", error
@@ -211,9 +232,12 @@ def rename(
                 person_id,
                 body.display_name,
                 expected_revision=body.expected_revision,
+                allow_same_name=body.allow_same_name,
                 new_id=settings.new_id,
                 clock=settings.clock,
             )
+        except NameInUseError as error:
+            raise name_in_use(error) from None
         except StaleRevisionError as error:
             raise _conflict(
                 "PERSON_REVISION_CONFLICT", "The person was changed by something else.", error

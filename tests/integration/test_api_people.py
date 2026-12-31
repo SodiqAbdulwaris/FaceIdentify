@@ -108,6 +108,47 @@ async def test_renaming_checks_the_revision_and_leaves_one_event(
     assert kinds.count("PERSON_RENAMED") == 1
 
 
+async def test_naming_or_renaming_to_a_name_in_use_asks_first(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    first, second, third = identity_ids(api, new_id, 3)
+    alice = await named(api, first, "Alice")
+    bob = await named(api, second, "Bob")
+    found = [{"person_id": alice["id"], "identity_id": first}]
+
+    new = {"display_name": " aLICE ", "identity_id": third}
+    asked = error(await api.client.post(PEOPLE, json=new), 409, "PERSON_NAME_IN_USE")
+    assert asked["details"]["people"] == found
+    assert "Alice" not in json.dumps(asked)  # (ids only: an error can end up in a log)
+    url = f"{PEOPLE}/{bob['id']}"
+    rename = {"display_name": "alice", "expected_revision": 1}
+    asked = error(await api.client.patch(url, json=rename), 409, "PERSON_NAME_IN_USE")
+    assert asked["details"]["people"] == found
+    assert (await api.client.get(url)).json() == bob  # nothing was saved
+    assert len((await api.client.get(PEOPLE)).json()["items"]) == 2
+
+    different = {**new, "allow_same_name": True}
+    assert (await api.client.post(PEOPLE, json=different)).status_code == 201
+    renamed = await api.client.patch(url, json={**rename, "allow_same_name": True})
+    assert renamed.status_code == 200
+    assert len((await api.client.get(PEOPLE)).json()["items"]) == 3
+
+
+async def test_changing_only_the_case_of_a_name_two_people_share_does_not_ask(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    first, second = identity_ids(api, new_id, 2)
+    person = await named(api, first, "alice")
+    twin = {"display_name": "alice", "identity_id": second, "allow_same_name": True}
+    assert (await api.client.post(PEOPLE, json=twin)).status_code == 201
+
+    fixed = await api.client.patch(
+        f"{PEOPLE}/{person['id']}", json={"display_name": "Alice", "expected_revision": 1}
+    )
+
+    assert fixed.status_code == 200, fixed.text
+
+
 async def test_another_identity_can_be_linked_to_the_person_and_unlinked(
     api: Api, new_id: SeededUUIDs
 ) -> None:

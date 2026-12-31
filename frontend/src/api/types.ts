@@ -19,7 +19,9 @@ export type UnresolvedFace = Schemas['UnresolvedFace']
 export type FacesToName = Schemas['FacesToName']
 export type Lookalikes = Schemas['Lookalikes']
 export type FaceToName = Schemas['FaceToName']
-export type NameFacesRequest = Schemas['NameFaces']
+export type NameFacesRequest = Omit<Schemas['NameFaces'], 'allow_same_name'> & {
+  allow_same_name?: boolean // (it has a default)
+}
 export type NamedFaces = Schemas['Named']
 export type ReprocessReview = Schemas['ReprocessReview']
 export type OccurrenceSummary = Schemas['OccurrenceSummary']
