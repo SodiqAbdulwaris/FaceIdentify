@@ -36,7 +36,7 @@ route modules (`corrections.py`, `search.py`, `face_search.py`), so changing the
 - `person` is `{id, display_name, revision}` once someone named it, else `null`; an unnamed identity is displayed as
   `Person {SHORT_ID}` (the uppercase first six hex characters of its id: presentation only, never stored).
 - `revision` is what you send back as `expected_revision` in merge, split and forget.
-- `bounding_box` is **normalised** (fractions of the picture, 0 to 1). `face_crop` is `null`: no crops are generated yet;
+- `bounding_box` is **normalised** (fractions of the picture, 0 to 1). `face_crop` is `null` for a picture (a video or camera face has its own);
   the screen draws a face by cropping the original with the box.
 - `occurrence_count` counts active occurrences; `source_count` the distinct pictures.
 

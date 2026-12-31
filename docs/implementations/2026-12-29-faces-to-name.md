@@ -111,6 +111,9 @@ tried; real libraries, where a person has one face per picture, sit far below it
 
 ## Known limits
 
+(Since 2026-12-31 the screen also lists faces found in videos:
+[entry](2026-12-31-video-face-pictures.md).)
+
 - Each page request groups all the faces again (about 0.3 s for 2,000). The screen reads every page
   at one moment and hides a face it has already shown, but a library that changes between two page
   reads can skip a group until "Reload the faces".

@@ -679,6 +679,13 @@ created_at
 
 Bounding boxes use normalized coordinates.
 
+> **Addition 2026-12-31:** `GET /api/v1/sources/{source_id}/faces/{observation_id}/crop` answers a
+> video face as a JPEG cut from the frame it was seen in, decoded for the request and never stored
+> (`Cache-Control: no-store`). `404 MEDIA_NOT_FOUND` when the face is not current or the video is not
+> there, `422 MEDIA_CORRUPT`, `503 MEDIA_TOOLS_UNAVAILABLE`. `face_crop` holds this address for a video
+> face and the kept crop's for a camera face; an occurrence's `source_type` tells them apart. Details:
+> `docs/implementations/2026-12-31-video-face-pictures.md`.
+
 ---
 
 # 10. Occurrences
