@@ -81,7 +81,7 @@ export function FaceCorrection({ face }: { face: Face }) {
             setOpen(true)
           }}
         >
-          Check this face
+          {occurrence.placement === 'USER' ? 'Change who this is' : 'Check this face'}
         </Button>
       </div>
     )
