@@ -1,13 +1,15 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import { keys } from '@/api/keys'
-import type { FaceToName } from '@/api/types'
+import type { FaceToName, ShownFaces } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { ObservationFace } from '../FaceCrop'
 import { personLabel } from '../identities/label'
 import { errorMessage } from '../library/messages'
-import { NameFaces } from './NameFaces'
+import { NAME_AT_ONCE, NameFaces } from './NameFaces'
 import type { Card } from './types'
 
 const GROUPS_AT_A_TIME = 20
@@ -25,17 +27,13 @@ const toggled = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => {
   return next
 }
 
-/**
- * Every unplaced face of the pictures and videos in the library, in groups of lookalikes. A group is only a
- * suggestion drawn on this screen: nothing is saved, and nobody is named, until a person names it.
- * Every face of a group starts selected; "Not this person" takes one out, and it stays on the
- * screen by itself. Faces and groups can also be put together by hand and named in one go.
- */
-export function FacesToNamePage() {
+type Notice = { text: string; ignored?: string[] } // (faces just ignored can be put back)
+
+function useFaces(show: ShownFaces) {
   const { endpoints } = useBackend()
-  const found = useInfiniteQuery({
-    queryKey: keys.facesToName,
-    queryFn: ({ pageParam }) => endpoints.facesToName(pageParam, GROUPS_AT_A_TIME),
+  return useInfiniteQuery({
+    queryKey: keys.facesShown(show),
+    queryFn: ({ pageParam }) => endpoints.facesToName(pageParam, GROUPS_AT_A_TIME, show),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const next = pages.length * GROUPS_AT_A_TIME
@@ -47,6 +45,131 @@ export function FacesToNamePage() {
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
   })
+}
+
+/**
+ * Every unplaced face of the pictures and videos in the library, in groups of lookalikes. The ones
+ * too small, turned or doubtful to recognise wait in a closed section, and so do the ones put aside
+ * with Ignore.
+ */
+export function FacesToNamePage() {
+  const { endpoints } = useBackend()
+  const queryClient = useQueryClient()
+  const found = useFaces('clear')
+  const first = found.data?.pages[0]
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const noticeRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    noticeRef.current?.focus() // the button that was pressed is gone with its card
+  }, [notice])
+  const reload = () => queryClient.invalidateQueries({ queryKey: keys.facesToName })
+  const undo = useMutation({
+    mutationFn: (ids: string[]) => endpoints.ignoreFaces(ids, false),
+    onSuccess: () => setNotice({ text: 'Put back.' }),
+    onError: (error) => setNotice({ text: errorMessage(error) }),
+    onSettled: reload,
+  })
+
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="flex items-center gap-3">
+        <h1 className="text-xl font-semibold">Faces to name</h1>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={found.isFetching}
+          onClick={() => void reload()}
+        >
+          Reload the faces
+        </Button>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        These faces were not matched to anyone automatically. Faces that look alike are grouped here
+        as a suggestion only: nothing is saved, and nobody is named, until you name them. A
+        similarity score says how close two faces look to the model; it is not the probability that
+        they are the same person, so check each group before you name it.
+      </p>
+      {notice ? (
+        <div
+          ref={noticeRef}
+          role="status"
+          aria-label="Naming result"
+          tabIndex={-1}
+          className="sticky top-0 z-20 flex items-center gap-3 rounded-md border bg-background p-3 font-medium shadow-sm"
+        >
+          {notice.text}
+          {notice.ignored ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={undo.isPending}
+              onClick={() => undo.mutate(notice.ignored ?? [])}
+            >
+              Undo
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {first && first.total_faces === 0 ? (
+        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
+          <p className="font-medium text-foreground">No faces to name</p>
+          <p>
+            Faces the app is unsure about appear here once pictures and videos have been processed.
+          </p>
+        </div>
+      ) : null}
+      {first && first.total_faces > 0 && first.total_groups === 0 ? (
+        <p>Only unclear faces are left.</p>
+      ) : null}
+      <FaceGroups show="clear" onNotice={setNotice} />
+      {first && first.unclear_faces > 0 ? (
+        <Closed title={`Unclear faces (${first.unclear_faces})`}>
+          <p className="text-sm text-muted-foreground">
+            Too small, too turned away or too blurred to recognise well. You can name them, ignore
+            them or leave them here.
+          </p>
+          <FaceGroups show="unclear" onNotice={setNotice} />
+        </Closed>
+      ) : null}
+      {first && first.ignored_faces > 0 ? (
+        <Closed title={`Ignored faces (${first.ignored_faces})`}>
+          <FaceGroups show="ignored" onNotice={setNotice} />
+        </Closed>
+      ) : null}
+    </section>
+  )
+}
+
+/** A section whose contents are read only once it is opened. */
+function Closed({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <section aria-label={title} className="flex flex-col gap-3 border-t pt-4">
+      <h2>
+        <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+          {title}
+        </Button>
+      </h2>
+      {open ? children : null}
+    </section>
+  )
+}
+
+/**
+ * One list of groups. A group is only a suggestion drawn on this screen: nothing is saved, and
+ * nobody is named, until a person names it. Every face of a group starts selected; "Not this
+ * person" takes one out, and it stays on the screen by itself. Faces and groups can also be put
+ * together by hand and named in one go.
+ */
+function FaceGroups({
+  show,
+  onNotice,
+}: {
+  show: ShownFaces
+  onNotice: (notice: Notice) => void
+}) {
+  const found = useFaces(show)
   const [apart, setApart] = useState<ReadonlySet<string>>(new Set()) // taken out of their group
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set()) // unticked by hand
   // A face is named only once its crop has been drawn. One whose picture failed is named only if
@@ -54,11 +177,6 @@ export function FacesToNamePage() {
   const [shown, setShown] = useState<ReadonlySet<string>>(new Set())
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
   const [forced, setForced] = useState<ReadonlySet<string>>(new Set())
-  const [notice, setNotice] = useState<{ text: string } | null>(null)
-  const noticeRef = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
-    noticeRef.current?.focus() // the button that was pressed is gone with its card
-  }, [notice])
   const [joined, setJoined] = useState<ReadonlySet<string>>(new Set()) // groups put together
 
   const [focus, setFocus] = useState<string | null>(null)
@@ -119,37 +237,12 @@ export function FacesToNamePage() {
   const first = pages[0]
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <h1 className="text-xl font-semibold">Faces to name</h1>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={found.isFetching}
-          onClick={() => void found.refetch()}
-        >
-          Reload the faces
-        </Button>
-      </div>
-      <p className="text-sm text-muted-foreground">
-        These faces were not matched to anyone automatically. Faces that look alike are grouped here
-        as a suggestion only: nothing is saved, and nobody is named, until you name them. A
-        similarity score says how close two faces look to the model; it is not the probability that
-        they are the same person, so check each group before you name it.
-      </p>
+    <div className="flex flex-col gap-4">
       {found.isPending ? <p className="text-muted-foreground">Loading…</p> : null}
       {found.isError ? (
         <p role="alert" className="text-destructive">
           The faces to name could not be loaded: {errorMessage(found.error)}
         </p>
-      ) : null}
-      {first && first.total_faces === 0 ? (
-        <div className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          <p className="font-medium text-foreground">No faces to name</p>
-          <p>
-            Faces the app is unsure about appear here once pictures and videos have been processed.
-          </p>
-        </div>
       ) : null}
       {first && first.total_faces > first.grouped_faces ? (
         <p role="status" className="text-sm text-muted-foreground">
@@ -169,26 +262,16 @@ export function FacesToNamePage() {
           </p>
           <NameFaces
             faceIds={together.flatMap(named).map((f) => f.representation_id)}
-            onNamed={(text) => setNotice({ text })}
+            onNamed={(text) => onNotice({ text })}
           />
         </div>
-      ) : null}
-      {notice ? (
-        <p
-          ref={noticeRef}
-          role="status"
-          aria-label="Naming result"
-          tabIndex={-1}
-          className="sticky top-0 z-20 rounded-md border bg-background p-3 font-medium shadow-sm"
-        >
-          {notice.text}
-        </p>
       ) : null}
       <ul className="flex flex-col gap-3">
         {cards.map((card) => (
           <li key={card.key}>
             <GroupCard
               card={card}
+              ignored={show === 'ignored'}
               stateOf={stateOf}
               ticked={ticked}
               picked={joined.has(card.key)}
@@ -198,7 +281,7 @@ export function FacesToNamePage() {
               }
               onShown={(id) => setShown((now) => add(now, id))}
               onFail={(id) => setFailed((now) => add(now, id))}
-              onNamed={(text) => setNotice({ text })}
+              onNotice={onNotice}
               onTakeOut={(id) => {
                 setApart(new Set(apart).add(id))
                 setFocus(headingId(card)) // the button goes away: keep the keyboard in the card
@@ -223,7 +306,7 @@ export function FacesToNamePage() {
           </span>
         </div>
       ) : null}
-    </section>
+    </div>
   )
 }
 
@@ -259,6 +342,7 @@ function useCardKeys(cards: Omit<Card, 'key'>[]): (card: Omit<Card, 'key'>) => s
 
 function GroupCard({
   card,
+  ignored,
   stateOf,
   ticked,
   picked,
@@ -267,10 +351,11 @@ function GroupCard({
   onTick,
   onShown,
   onFail,
-  onNamed,
+  onNotice,
   onTakeOut,
 }: {
   card: Card
+  ignored: boolean
   stateOf: (face: FaceToName) => FaceState
   ticked: (face: FaceToName) => boolean
   picked: boolean
@@ -279,7 +364,7 @@ function GroupCard({
   onTick: (id: string) => void
   onShown: (id: string) => void
   onFail: (id: string) => void
-  onNamed: (done: string) => void
+  onNotice: (notice: Notice) => void
   onTakeOut: (id: string) => void
 }) {
   const alone = card.faces.length === 1
@@ -290,6 +375,7 @@ function GroupCard({
   const carried = selected.filter((face) => face.clear).length
   const holds = card.suggested !== null && selected.length > 0 && 2 * carried >= selected.length
   const suggested = holds ? card.suggested : null
+  const faceIds = selected.map((face) => face.representation_id)
   const loading = card.faces.filter((face) => stateOf(face) === 'loading').length
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-3 rounded-md border p-3">
@@ -302,10 +388,12 @@ function GroupCard({
             {`Suggested: ${personLabel(suggested.identity_id, suggested.person)}`}
           </span>
         ) : null}
-        <label className="ml-auto flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={picked} onChange={onPick} />
-          Pick to name with other groups
-        </label>
+        {ignored ? null : (
+          <label className="ml-auto flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={picked} onChange={onPick} />
+            Pick to name with other groups
+          </label>
+        )}
       </div>
       <ul className="flex flex-wrap gap-3">
         {card.faces.map((face, index) => (
@@ -334,13 +422,52 @@ function GroupCard({
         <p className="text-sm text-muted-foreground">
           Picked: it is named with the other picked groups, above.
         </p>
-      ) : (
+      ) : ignored ? null : (
         <NameFaces
-          faceIds={selected.map((face) => face.representation_id)}
+          faceIds={faceIds}
           suggested={holds ? card.suggested : null}
-          onNamed={onNamed}
+          onNamed={(text) => onNotice({ text })}
         />
       )}
+      {picked ? null : <IgnoreFaces faceIds={faceIds} ignored={ignored} onDone={onNotice} />}
+    </div>
+  )
+}
+
+/** Puts the faces aside, or back. They stay in the library either way. */
+function IgnoreFaces({
+  faceIds,
+  ignored,
+  onDone,
+}: {
+  faceIds: string[]
+  ignored: boolean
+  onDone: (notice: Notice) => void
+}) {
+  const { endpoints } = useBackend()
+  const queryClient = useQueryClient()
+  const change = useMutation({
+    mutationFn: (ids: string[]) => endpoints.ignoreFaces(ids, !ignored),
+    onSuccess: (_done, ids) => {
+      onDone(ignored ? { text: 'Put back.' } : { text: `Ignored ${plural(ids.length, 'face', 'faces')}.`, ignored: ids })
+      return queryClient.invalidateQueries({ queryKey: keys.facesToName })
+    },
+  })
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={change.isPending || faceIds.length === 0 || faceIds.length > NAME_AT_ONCE}
+        onClick={() => change.mutate(faceIds)}
+      >
+        {ignored ? 'Put back' : 'Ignore'} {plural(faceIds.length, 'face', 'faces')}
+      </Button>
+      {change.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {errorMessage(change.error)}
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -395,6 +522,13 @@ function Tile({
           similarity score {face.similarity.toFixed(2)}
         </span>
       ) : null}
+      <Link
+        to={`/library/source/${face.source_id}`}
+        aria-label={`Open where face ${position} was found`}
+        className="text-xs underline"
+      >
+        Open
+      </Link>
       {canTakeOut ? (
         <Button size="xs" variant="outline" onClick={onTakeOut}>
           Not this person

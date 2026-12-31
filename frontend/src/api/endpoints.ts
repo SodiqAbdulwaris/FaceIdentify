@@ -21,6 +21,7 @@ import type {
   CaptureDevice,
   HistoryDeleted,
   SearchResponse,
+  ShownFaces,
   ReprocessReview,
   UnresolvedFace,
   PersonSummary,
@@ -98,8 +99,13 @@ export const endpoints = (api: ApiClient) => ({
     api.post<OccurrenceSummary>(`${V1}/representations/${representationId}/resolve`, {
       identity_id: identityId,
     }),
-  facesToName: (offset: number, limit: number) =>
-    api.get<FacesToName>(`${V1}/faces-to-name`, { offset, limit }),
+  facesToName: (offset: number, limit: number, show: ShownFaces = 'clear') =>
+    api.get<FacesToName>(`${V1}/faces-to-name`, { offset, limit, show }),
+  ignoreFaces: (representationIds: string[], ignored: boolean) =>
+    api.command<null>(`${V1}/faces-to-name/ignore`, {
+      representation_ids: representationIds,
+      ignored,
+    }),
   nameFaces: (request: NameFacesRequest) =>
     api.post<NamedFaces>(`${V1}/faces-to-name/name`, request),
   mergeIdentities: (loser: IdentitySummary, survivor: IdentitySummary) =>
