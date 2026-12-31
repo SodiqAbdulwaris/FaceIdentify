@@ -74,6 +74,8 @@ describe('how a face was placed', () => {
     ])
 
     expect(await screen.findByText('Checked by you.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Change who this is' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check this face' })).toBeNull()
   })
 })
 
