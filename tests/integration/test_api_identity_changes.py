@@ -97,6 +97,46 @@ async def test_when_both_are_named_the_survivors_name_wins(api: Api, new_id: See
     assert merged["person"]["display_name"] == "Alice"
 
 
+async def test_merging_two_people_stored_under_one_name_leaves_one(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    keep, lose = person(api, new_id), person(api, new_id, faces=2)
+    for who in (keep, lose):
+        named = {"display_name": "Alice", "identity_id": who.identity, "allow_same_name": True}
+        assert (await api.client.post(PEOPLE, json=named)).status_code == 201
+        who.revision = (await api.client.get(f"{IDENTITIES}/{who.identity}")).json()["revision"]
+
+    merged = await api.client.post(f"{IDENTITIES}/merge", json=body(keep, lose))
+
+    assert merged.status_code == 200, merged.text
+    [only] = (await api.client.get(PEOPLE)).json()["items"]  # no Alice without a face stays behind
+    assert (only["id"], only["identity_count"]) == (merged.json()["person"]["id"], 1)
+    found = (await api.client.get("/api/v1/search", params={"q": "alice"})).json()
+    assert [hit["id"] for hit in found["results"]["people"]] == [only["id"]]
+
+
+async def test_a_merged_person_who_has_another_identity_stays(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    keep, lose, other = (person(api, new_id) for _ in range(3))
+    for who, name in ((keep, "Alice"), (lose, "Bob")):
+        made = await api.client.post(
+            PEOPLE, json={"display_name": name, "identity_id": who.identity}
+        )
+        bob = made.json()["id"]
+    link = await api.client.post(
+        f"{PEOPLE}/{bob}/assign-identity", json={"identity_id": other.identity}
+    )
+    assert link.status_code == 200
+    for who in (keep, lose):
+        who.revision = (await api.client.get(f"{IDENTITIES}/{who.identity}")).json()["revision"]
+
+    merged = await api.client.post(f"{IDENTITIES}/merge", json=body(keep, lose))
+
+    assert merged.status_code == 200, merged.text
+    assert (await api.client.get(f"{PEOPLE}/{bob}")).json()["identity_count"] == 1
+
+
 async def test_a_merge_is_refused_when_it_is_malformed_stale_or_names_nobody(
     api: Api, new_id: SeededUUIDs
 ) -> None:
