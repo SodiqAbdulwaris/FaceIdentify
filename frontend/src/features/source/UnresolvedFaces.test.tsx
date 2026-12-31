@@ -11,6 +11,7 @@ const unresolved = (over: Record<string, unknown> = {}) => ({
   representation_id: 'r1',
   observation_id: 'ob9',
   bounding_box: { x: 0.2, y: 0.1, width: 0.3, height: 0.4 },
+  face_crop: null,
   likely: [
     { identity_id: 'i7', person: null, similarity: 0.412 },
     { identity_id: 'i8', person: { id: 'p8', display_name: 'Bob', revision: 1 }, similarity: 0.38 },
@@ -38,6 +39,24 @@ describe('faces to place', () => {
     expect(screen.getByRole('button', { name: 'This is Person I7 (similarity score 0.41)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'This is Bob (similarity score 0.38)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'This is someone new' })).toBeInTheDocument()
+  })
+
+  it("shows a video face by its own picture, never by loading the video", async () => {
+    const crop = '/api/v1/sources/s1/faces/ob9/crop'
+    const { calls } = open(
+      [
+        unresolved({
+          face_crop: { id: 'ob9', kind: 'FACE_CROP', url: crop, content_type: 'image/jpeg' },
+        }),
+      ],
+      [
+        { path: SOURCE, respond: detail({ type: 'VIDEO', processing_status: 'COMPLETED' }) },
+        { path: crop, respond: 'bytes' },
+      ],
+    )
+
+    expect(await screen.findByRole('img', { name: 'A face to place' })).toBeInTheDocument()
+    expect(calls.some((call) => call.path === `${SOURCE}/media`)).toBe(false)
   })
 
   it('calls a score a similarity score, ranks the matches and never claims a probability', async () => {

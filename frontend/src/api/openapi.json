@@ -1572,6 +1572,10 @@
             "title": "Source Recycled",
             "type": "boolean"
           },
+          "source_type": {
+            "title": "Source Type",
+            "type": "string"
+          },
           "start_ms": {
             "anyOf": [
               {
@@ -1588,6 +1592,7 @@
           "id",
           "source_id",
           "source_display_name",
+          "source_type",
           "identity_id",
           "kind",
           "representative_observation",
@@ -2836,6 +2841,16 @@
           "bounding_box": {
             "$ref": "#/components/schemas/BoundingBox"
           },
+          "face_crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "likely": {
             "items": {
               "$ref": "#/components/schemas/Likely"
@@ -2867,6 +2882,7 @@
           "representation_id",
           "observation_id",
           "bounding_box",
+          "face_crop",
           "likely"
         ],
         "title": "UnresolvedFace",
@@ -5710,6 +5726,56 @@
           }
         },
         "summary": "Get Source",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/api/v1/sources/{source_id}/faces/{observation_id}/crop": {
+      "get": {
+        "description": "A video's face, cut from the frame it was seen in. It is decoded when asked for and never\nstored, so forgetting a person or deleting the video leaves no copy behind.",
+        "operationId": "video_face",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "observation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Observation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Video Face",
         "tags": [
           "sources"
         ]

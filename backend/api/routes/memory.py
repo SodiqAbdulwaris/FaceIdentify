@@ -78,6 +78,7 @@ class OccurrenceSummary(BaseModel):
     id: str
     source_id: str
     source_display_name: str
+    source_type: str  # IMAGE, VIDEO or CAMERA
     identity_id: str
     kind: str
     representative_observation: ObservationBrief | None
@@ -121,6 +122,19 @@ def _representatives(session: Session, ids: list[uuid.UUID | None]) -> dict[uuid
     return {o.id: o for o in session.scalars(select(Observation).where(Observation.id.in_(wanted)))}
 
 
+def face_picture(observation: Observation) -> MediaReference | None:
+    """Where a face's own picture is served. None for a face in an image: the screen cuts it out."""
+    if observation.face_crop_artifact_id is not None:  # a camera face: its crop was kept
+        picture_id = observation.face_crop_artifact_id
+        url = f"/api/v1/cameras/{observation.source_id}/faces/{observation.id}/crop"
+    elif observation.timestamp_ms is not None:  # a video face: cut from its frame when asked for
+        picture_id = observation.id
+        url = f"/api/v1/sources/{observation.source_id}/faces/{observation.id}/crop"
+    else:
+        return None
+    return MediaReference(id=str(picture_id), kind="FACE_CROP", url=url, content_type="image/jpeg")
+
+
 def _brief(
     observations: dict[uuid.UUID, Observation], observation_id: uuid.UUID | None
 ) -> ObservationBrief | None:
@@ -136,15 +150,7 @@ def _brief(
             width=observation.bbox_width,
             height=observation.bbox_height,
         ),
-        # A camera face has no picture to cut it from: its kept crop is served by the camera routes.
-        face_crop=None
-        if observation.face_crop_artifact_id is None
-        else MediaReference(
-            id=str(observation.face_crop_artifact_id),
-            kind="FACE_CROP",
-            url=f"/api/v1/cameras/{observation.source_id}/faces/{observation.id}/crop",
-            content_type="image/jpeg",
-        ),
+        face_crop=face_picture(observation),
     )
 
 
@@ -233,6 +239,7 @@ def occurrence_summaries(
             id=str(occ.id),
             source_id=str(occ.source_id),
             source_display_name=source.display_name,
+            source_type=source.kind,
             identity_id=str(occ.identity_id),
             kind=occ.kind,
             representative_observation=_brief(observations, occ.representative_observation_id),

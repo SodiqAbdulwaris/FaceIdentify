@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { BoundingBox, ObservationBrief } from '@/api/types'
 import { useBackend } from '@/app/useBackend'
 import { useObjectUrl, useSourceImage } from './useSourceImage'
 
 /**
- * One face, cut out of its image for display. The backend stores no face crops yet, so the crop is
+ * One face, cut out of its image for display. The backend keeps no crop of it, so the crop is
  * made here: the original is shown scaled and shifted so that the box fills a square tile (kept
  * in proportion, with the rest hidden). Until the image's own size is known the tile shows the
  * plain image, never a distorted one.
@@ -27,33 +27,71 @@ export function FaceCrop({
   /** Called once the picture has loaded, so the crop is on screen. */
   onShown?: () => void
 }) {
-  const { url } = useSourceImage(sourceId)
+  const { url, isError } = useSourceImage(sourceId)
+  useFailure(isError, onFail)
   return (
     <CroppedImage url={url} box={box} size={size} label={label} onFail={onFail} onShown={onShown} />
   )
 }
 
 /**
- * A face the library holds, as a square tile: its kept crop when it has one (a camera face: there
- * is no picture to cut it from), else cut out of its image.
+ * A face the library holds, as a square tile: the picture the backend serves for it when it has one
+ * (a camera or video face: there is no image to cut it from), else cut out of its image.
  */
 export function ObservationFace({
   face,
   size = 96,
   label,
+  onFail,
+  onShown,
 }: {
-  face: ObservationBrief
+  face: Pick<ObservationBrief, 'source_id' | 'bounding_box' | 'face_crop'>
   size?: number
   label: string
+  onFail?: () => void
+  onShown?: () => void
 }) {
   return face.face_crop ? (
-    <KeptCrop url={face.face_crop.url} size={size} label={label} />
+    <ServedCrop
+      url={face.face_crop.url}
+      size={size}
+      label={label}
+      onFail={onFail}
+      onShown={onShown}
+    />
   ) : (
-    <FaceCrop sourceId={face.source_id} box={face.bounding_box} size={size} label={label} />
+    <FaceCrop
+      sourceId={face.source_id}
+      box={face.bounding_box}
+      size={size}
+      label={label}
+      onFail={onFail}
+      onShown={onShown}
+    />
   )
 }
 
-function KeptCrop({ url, size, label }: { url: string; size: number; label: string }) {
+/** Tells the caller once when a picture could not be fetched. */
+function useFailure(failed: boolean, onFail?: () => void) {
+  useEffect(() => {
+    if (failed) onFail?.()
+    // oxlint-disable-next-line react/exhaustive-deps -- once, when the picture fails
+  }, [failed])
+}
+
+function ServedCrop({
+  url,
+  size,
+  label,
+  onFail,
+  onShown,
+}: {
+  url: string
+  size: number
+  label: string
+  onFail?: () => void
+  onShown?: () => void
+}) {
   const { endpoints } = useBackend()
   const picture = useQuery({
     queryKey: ['media', url],
@@ -63,12 +101,21 @@ function KeptCrop({ url, size, label }: { url: string; size: number; label: stri
     retry: false,
   })
   const shown = useObjectUrl(picture.data)
+  useFailure(picture.isError, onFail)
   return (
     <div
       className="shrink-0 overflow-hidden rounded-md bg-muted"
       style={{ width: size, height: size }}
     >
-      {shown ? <img src={shown} alt={label} className="size-full object-cover" /> : null}
+      {shown ? (
+        <img
+          src={shown}
+          alt={label}
+          className="size-full object-cover"
+          onError={onFail}
+          onLoad={onShown}
+        />
+      ) : null}
     </div>
   )
 }

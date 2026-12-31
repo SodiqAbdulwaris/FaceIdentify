@@ -5,6 +5,7 @@ on disk, the database behind it.
 """
 
 import base64
+import io
 import secrets
 import uuid
 from datetime import timedelta
@@ -14,6 +15,7 @@ from typing import Any
 import anyio.to_thread
 import httpx
 import pytest
+from PIL import Image
 from sqlalchemy import select
 
 from backend.api.pagination import encode_cursor
@@ -25,6 +27,7 @@ from tests.factories.models import ModelFactory
 from tests.fixtures.api import MAX_BYTES, MAX_PIXELS, Api, error, imported, library_settings
 from tests.fixtures.deterministic import FrozenClock, SeededUUIDs
 from tests.fixtures.media import make_clip
+from tests.fixtures.video_pipeline import painted_clip
 
 # --- import ---------------------------------------------------------------------------------
 
@@ -404,6 +407,87 @@ async def test_video_import_failures_are_mapped_to_stable_codes(
     )
     assert "security software" in unavailable_body["message"]
     assert (await api.client.get("/api/v1/sources")).json()["items"] == []
+
+
+async def video_with_face(
+    api: Api, new_id: SeededUUIDs, *, at_ms: int = 1520, **fields: Any
+) -> tuple[str, str]:
+    """A clip whose green square (110 to 140, 70 to 100 of 160 x 120) appears after one second,
+    and an observation of that square at `at_ms`. Returns the crop's address and the video's id."""
+    source = await imported(api, path=str(painted_clip(api.folder / "squares.mp4")))
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        build = ModelFactory(session, api.clock, new_id)
+        run = build.run(source_id=uuid.UUID(source["id"]))
+        face = build.observation(run, **{
+            "state": "ACTIVE", "frame_index": at_ms // 40, "timestamp_ms": at_ms,
+            "bbox_x": 110 / 160, "bbox_y": 70 / 120, "bbox_width": 30 / 160,
+            "bbox_height": 30 / 120, **fields,
+        })  # fmt: skip
+        session.commit()
+        return f"/api/v1/sources/{source['id']}/faces/{face.id}/crop", source["id"]
+
+
+async def test_a_video_face_is_cut_from_the_frame_it_was_seen_in(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    url, _ = await video_with_face(api, new_id)
+
+    response = await api.client.get(url)
+
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.headers["cache-control"] == "no-store"  # no copy of a face is left behind
+    picture = Image.open(io.BytesIO(response.content)).convert("RGB")
+    assert picture.size == (60, 60)  # the 30 pixel face with its margin
+    red, green, blue = picture.getpixel((picture.width // 2, picture.height // 2))  # type: ignore[misc]
+    assert green > 200
+    assert max(red, blue) < 60
+
+
+async def test_the_time_decides_what_the_video_face_shows(api: Api, new_id: SeededUUIDs) -> None:
+    url, _ = await video_with_face(api, new_id, at_ms=520)  # (before the square appears)
+
+    picture = Image.open(io.BytesIO((await api.client.get(url)).content)).convert("L")
+
+    assert picture.getpixel((picture.width // 2, picture.height // 2)) < 40  # type: ignore[operator]
+
+
+async def test_a_video_face_that_cannot_be_shown_is_not_found(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    url, source_id = await video_with_face(api, new_id, at_ms=60_000)  # (after the video ends)
+    error(await api.client.get(url), 404, "MEDIA_NOT_FOUND")
+    base = f"/api/v1/sources/{source_id}/faces"
+    error(await api.client.get(f"{base}/{uuid.uuid4()}/crop"), 404, "MEDIA_NOT_FOUND")
+
+
+async def test_a_replaced_video_face_is_not_shown(api: Api, new_id: SeededUUIDs) -> None:
+    url, _ = await video_with_face(api, new_id, state="SUPERSEDED")
+    error(await api.client.get(url), 404, "MEDIA_NOT_FOUND")
+
+
+async def test_a_video_face_says_why_it_cannot_be_read(
+    api: Api, new_id: SeededUUIDs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url, source_id = await video_with_face(api, new_id)
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        source = session.get_one(Source, uuid.UUID(source_id))
+        key = session.get_one(Artifact, source.original_artifact_id).storage_key
+    assert key is not None
+    original = api.backend.library.store.roots.path_for(key)
+
+    def unavailable(_root: Path) -> None:
+        raise MediaToolsMissingError("fixture unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(source_routes, "media_tools", unavailable)
+        error(await api.client.get(url), 503, "MEDIA_TOOLS_UNAVAILABLE")
+    original.write_bytes(b"not a video")
+    error(await api.client.get(url), 422, "MEDIA_CORRUPT")
+    original.unlink()
+    error(await api.client.get(url), 404, "MEDIA_NOT_FOUND")
 
 
 async def test_a_camera_is_not_served_by_the_source_routes(

@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client'
 import { keys } from '@/api/keys'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
+import { clock } from '@/lib/utils'
 import { ObservationFace } from '../FaceCrop'
 import { FaceCorrection } from '../source/FaceCorrection'
 import { errorMessage } from '../library/messages'
@@ -100,7 +101,7 @@ function OnePerson({ identityId }: { identityId: string }) {
             return (
               <li key={occurrence.id}>
                 <Link
-                  to={appearanceLink(occurrence.source_id, face)}
+                  to={appearanceLink(occurrence)}
                   className="flex items-center gap-3 rounded-lg border bg-card p-3 hover:bg-accent/40"
                 >
                   {face ? (
@@ -112,13 +113,15 @@ function OnePerson({ identityId }: { identityId: string }) {
                     <div className="size-24 shrink-0 rounded-md bg-muted" aria-hidden="true" />
                   )}
                   <span className="min-w-0 break-words text-sm font-medium">
-                    {face?.face_crop ? 'Camera: ' : ''}
+                    {occurrence.source_type === 'CAMERA' ? 'Camera: ' : ''}
                     {occurrence.source_display_name}
-                    {face?.face_crop ? (
+                    {occurrence.start_ms === null ? null : (
                       <span className="block text-xs font-normal text-muted-foreground">
-                        {occurrence.start_ms == null ? null : new Date(occurrence.start_ms).toLocaleString()}
+                        {occurrence.source_type === 'CAMERA'
+                          ? new Date(occurrence.start_ms).toLocaleString()
+                          : `at ${clock(occurrence.start_ms)}`}
                       </span>
-                    ) : null}
+                    )}
                     {occurrence.source_recycled ? (
                       <span className="block text-xs font-normal text-muted-foreground">
                         From an image in the recycle bin

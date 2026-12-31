@@ -189,7 +189,7 @@ function Appearance({ occurrence }: { occurrence: OccurrenceSummary }) {
   return (
     <li>
       <Link
-        to={appearanceLink(occurrence.source_id, face)}
+        to={appearanceLink(occurrence)}
         className="flex items-center gap-3 rounded-lg border bg-card p-3 hover:bg-accent/40"
       >
         {face ? (
