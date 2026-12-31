@@ -71,7 +71,7 @@ function OnePerson({ identityId }: { identityId: string }) {
         {sources === 1 ? 'image, video or camera' : 'images, videos and cameras'}.
         {person.data.person ? '' : ' Nobody has named this person yet.'}
       </p>
-      <NameForm identityId={identityId} person={person.data.person ?? null} />
+      <NameForm identity={person.data} />
       <MergeControl identity={person.data} />
       <ForgetControl identity={person.data} />
 

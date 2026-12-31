@@ -52,8 +52,8 @@ export class Reply {
   }
 }
 
-const errorBody = (code: string, message: string) => ({
-  error: { code, message, details: null, retryable: false, diagnostic_id: null },
+const errorBody = (code: string, message: string, details: object | null = null) => ({
+  error: { code, message, details, retryable: false, diagnostic_id: null },
 })
 
 /** A handler's answer that is the API's error shape. */
@@ -62,8 +62,8 @@ export function apiError(code: string, message: string, status = 400) {
 }
 
 /** The same, for a function that chooses its answer per request. */
-export const failure = (status: number, code: string, message: string) =>
-  new Reply(status, errorBody(code, message))
+export const failure = (status: number, code: string, message: string, details?: object) =>
+  new Reply(status, errorBody(code, message, details))
 
 class QuietSocket {
   onopen = null

@@ -131,12 +131,27 @@ export const endpoints = (api: ApiClient) => ({
     }),
   listPeople: (cursor?: string) =>
     api.get<Page<PersonSummary>>(`${V1}/people`, { cursor, limit: 50 }),
-  nameIdentity: (identityId: string, displayName: string) =>
-    api.post<PersonSummary>(`${V1}/people`, { display_name: displayName, identity_id: identityId }),
-  renamePerson: (personId: string, displayName: string, expectedRevision: number) =>
+  // `allowSame`: a different person who shares a name with someone already in the library
+  nameIdentity: (identityId: string, displayName: string, allowSame?: boolean) =>
+    api.post<PersonSummary>(`${V1}/people`, {
+      display_name: displayName,
+      identity_id: identityId,
+      ...(allowSame ? { allow_same_name: true } : {}),
+    }),
+  assignIdentity: (personId: string, identityId: string) =>
+    api.post<PersonSummary>(`${V1}/people/${personId}/assign-identity`, {
+      identity_id: identityId,
+    }),
+  renamePerson: (
+    personId: string,
+    displayName: string,
+    expectedRevision: number,
+    allowSame?: boolean,
+  ) =>
     api.patch<PersonSummary>(`${V1}/people/${personId}`, {
       display_name: displayName,
       expected_revision: expectedRevision,
+      ...(allowSame ? { allow_same_name: true } : {}),
     }),
   cameraDevices: () => api.get<CaptureDevice[]>(`${V1}/cameras/devices`),
   listCameras: () => api.get<CameraSummary[]>(`${V1}/cameras`),

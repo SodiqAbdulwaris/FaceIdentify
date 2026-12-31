@@ -244,6 +244,94 @@ describe('faces to name', () => {
     })
   })
 
+  describe('a new person with a name someone already has', () => {
+    const ask = async (found: unknown[]) => {
+      const user = userEvent.setup()
+      const { calls } = open(
+        [alikeTwo],
+        [
+          { path: '/api/v1/identities/i8', respond: identity({ id: 'i8', person: BOB.person }) },
+          { path: '/api/v1/identities/i7', respond: identity({ id: 'i7', person: BOB.person }) },
+          {
+            method: 'POST',
+            path: NAME,
+            respond: ({ body: sent }) => {
+              const { new_person_name: name, allow_same_name: allowed } = sent as {
+                new_person_name?: string
+                allow_same_name?: boolean
+              }
+              return name && !allowed
+                ? failure(409, 'PERSON_NAME_IN_USE', 'Already used.', { people: found })
+                : { identity_id: 'i8', occurrence_ids: ['o1', 'o2'] }
+            },
+          },
+        ],
+      )
+      await user.click(await screen.findByRole('button', { name: 'A new person…' }))
+      await user.type(screen.getByLabelText('Name of the new person'), 'Bob')
+      await user.click(screen.getByRole('button', { name: 'Name 2 faces' }))
+      const question = await screen.findByRole('group', { name: 'This name is already used' })
+      const press = async (name: string) => {
+        const button = within(question).getByRole('button', { name })
+        await vi.waitFor(() => expect(button).toBeEnabled())
+        await user.click(button)
+        expect(await screen.findByText('Named 2 faces as Bob.')).toBeInTheDocument()
+        return sorted(calls.filter((c) => c.path === NAME).at(-1)?.body)
+      }
+      return { question, press }
+    }
+
+    it('gives the faces to that person on "yes"', async () => {
+      const { question, press } = await ask([{ person_id: 'p8', identity_id: 'i8' }])
+      expect(question).toHaveTextContent('You already have someone called Bob.')
+      expect(await press('Yes, this is Bob')).toEqual({
+        representation_ids: ['r4', 'r5'],
+        identity_id: 'i8',
+      })
+    })
+
+    it('lets the user pick which one, when two people are already called that', async () => {
+      const { question, press } = await ask([
+        { person_id: 'p8', identity_id: 'i8' },
+        { person_id: 'p7', identity_id: 'i7' },
+      ])
+      expect(question).toHaveTextContent('You already have 2 people called Bob.')
+      expect(await press('Yes, this is Bob (2 of 2)')).toEqual({
+        representation_ids: ['r4', 'r5'],
+        identity_id: 'i7',
+      })
+    })
+
+    it('drops the question once other faces are ticked, and asks again for those', async () => {
+      const asked = { name: 'This name is already used' }
+      await ask([{ person_id: 'p8', identity_id: 'i8' }])
+
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Face 2' }))
+
+      expect(screen.queryByRole('group', asked)).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'Name 1 face' }))
+      expect(await screen.findByRole('group', asked)).toBeInTheDocument()
+    })
+
+    it('gives them to someone known by name only', async () => {
+      const { press } = await ask([{ person_id: 'p8', identity_id: null }])
+      expect(await press('Yes, this is Bob')).toEqual({
+        representation_ids: ['r4', 'r5'],
+        person_id: 'p8',
+      })
+    })
+
+    it('makes a second person with the name on "a different person"', async () => {
+      const { press } = await ask([{ person_id: 'p8', identity_id: 'i8' }])
+      expect(await press('No, a different person')).toEqual({
+        representation_ids: ['r4', 'r5'],
+        new_person_name: 'Bob',
+        allow_same_name: true,
+      })
+    })
+  })
+
   it('refreshes the groups once the faces are named', async () => {
     const user = userEvent.setup()
     let named = false
