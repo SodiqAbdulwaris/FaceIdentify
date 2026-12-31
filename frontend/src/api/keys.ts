@@ -17,6 +17,7 @@ export const keys = {
   runs: ['runs'] as const,
   latestRun: ['runs', 'latest'] as const,
   facesToName: ['faces-to-name'] as const,
+  facesShown: (show: string) => ['faces-to-name', show] as const, // (one invalidation covers all)
   identities: ['identities'] as const,
   people: ['people'] as const,
   faceSearch: (id: number) => ['search', 'face', id] as const, // (under `search`: events refresh it)

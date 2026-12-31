@@ -30,17 +30,25 @@ const listing = (groups: { faces: unknown[] }[], over: Record<string, unknown> =
   return {
     total_faces: faces,
     grouped_faces: faces,
+    unclear_faces: 0,
+    ignored_faces: 0,
     total_groups: groups.length,
     groups,
     ...over,
   }
 }
 
+const searched = (people: unknown[] = [], identities: unknown[] = []) => ({
+  results: { people, identities, sources: [], occurrences: [] },
+})
+
 function open(groups: { faces: unknown[] }[], extra: Handler[] = []) {
   return renderApp('/faces-to-name', [
     { path: FACES, respond: listing(groups) },
     { path: /\/sources\/s\d+\/media$/, respond: 'bytes' },
     { path: '/api/v1/identities', respond: page([identity({ id: 'i2' })]) },
+    { path: /\/identities\/i\d$/, respond: identity({ id: 'i8', person: BOB.person }) },
+    { path: '/api/v1/search', respond: searched() },
     {
       method: 'POST',
       path: NAME,
@@ -165,9 +173,8 @@ describe('faces to name', () => {
     expect(within(alone).getAllByRole('img')).toHaveLength(1)
     expect(within(alone).queryByRole('button', { name: 'Not this person' })).toBeNull()
 
-    await user.click(within(rest).getByRole('button', { name: 'A new person…' }))
-    await user.type(within(rest).getByLabelText('Name of the new person'), 'Cara')
-    await user.click(within(rest).getByRole('button', { name: 'Name 2 faces' }))
+    await user.type(within(rest).getByLabelText('Who is this?'), 'Cara')
+    await user.click(within(rest).getByRole('button', { name: 'New person called “Cara”' }))
     expect(sorted(body(calls))).toEqual({
       representation_ids: ['r1', 'r3'],
       new_person_name: 'Cara',
@@ -213,9 +220,8 @@ describe('faces to name', () => {
 
     expect(await screen.findByText(/picture could not be loaded/)).toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'Face 2' })).not.toBeChecked()
-    await user.click(screen.getByRole('button', { name: 'A new person…' }))
-    await user.type(screen.getByLabelText('Name of the new person'), 'Cara')
-    await user.click(screen.getByRole('button', { name: 'Name 1 face' }))
+    await user.type(await screen.findByLabelText('Who is this?'), 'Cara')
+    await user.click(screen.getByRole('button', { name: 'New person called “Cara”' }))
 
     expect(body(calls)).toEqual({ representation_ids: ['r1'], new_person_name: 'Cara' })
     expect(calls.some((c) => c.path.endsWith('/media'))).toBe(false)
@@ -229,9 +235,8 @@ describe('faces to name', () => {
     })
 
     await user.click(within(lookalikes).getByRole('checkbox', { name: 'Face 2' }))
-    await user.click(within(lookalikes).getByRole('button', { name: 'A new person…' }))
-    await user.type(within(lookalikes).getByLabelText('Name of the new person'), 'Cara')
-    await user.click(within(lookalikes).getByRole('button', { name: 'Name 2 faces' }))
+    await user.type(within(lookalikes).getByLabelText('Who is this?'), 'Cara')
+    await user.click(within(lookalikes).getByRole('button', { name: 'New person called “Cara”' }))
 
     expect(sorted(body(calls))).toEqual({
       representation_ids: ['r1', 'r3'],
@@ -252,18 +257,14 @@ describe('faces to name', () => {
     })
   })
 
-  it('names a group as anyone in the library', async () => {
+  it('offers everyone in the library before a name is typed', async () => {
     const user = userEvent.setup()
     const { calls } = open([alikeTwo])
+    await groupOnScreen({ name: '2 faces that look alike' })
 
-    await user.click(
-      await screen.findByRole('button', {
-        name: 'Someone else in the library…',
-      }),
-    )
-    expect(screen.getByRole('button', { name: 'Give 2 faces to this person' })).toBeDisabled()
-    await user.selectOptions(await screen.findByRole('combobox', { name: 'Choose a person' }), 'i2')
-    await user.click(screen.getByRole('button', { name: 'Give 2 faces to this person' }))
+    await user.click(screen.getByLabelText('Who is this?'))
+    const people = await screen.findByRole('list', { name: 'Give 2 faces to' })
+    await user.click(within(people).getByRole('button'))
 
     expect(sorted(body(calls))).toEqual({
       representation_ids: ['r4', 'r5'],
@@ -294,9 +295,8 @@ describe('faces to name', () => {
           },
         ],
       )
-      await user.click(await screen.findByRole('button', { name: 'A new person…' }))
-      await user.type(screen.getByLabelText('Name of the new person'), 'Bob')
-      await user.click(screen.getByRole('button', { name: 'Name 2 faces' }))
+      await user.type(await screen.findByLabelText('Who is this?'), 'Bob')
+      await user.click(screen.getByRole('button', { name: 'New person called “Bob”' }))
       const question = await screen.findByRole('group', { name: 'This name is already used' })
       const press = async (name: string) => {
         const button = within(question).getByRole('button', { name })
@@ -337,7 +337,8 @@ describe('faces to name', () => {
 
       expect(screen.queryByRole('group', asked)).toBeNull()
       expect(screen.queryByRole('alert')).toBeNull()
-      await userEvent.click(screen.getByRole('button', { name: 'Name 1 face' }))
+      await userEvent.click(screen.getByLabelText('Who is this?'))
+      await userEvent.click(screen.getByRole('button', { name: 'New person called “Bob”' }))
       expect(await screen.findByRole('group', asked)).toBeInTheDocument()
     })
 
@@ -380,9 +381,8 @@ describe('faces to name', () => {
       ],
     )
 
-    await user.click(await screen.findByRole('button', { name: 'A new person…' }))
-    await user.type(screen.getByLabelText('Name of the new person'), 'Cara')
-    await user.click(screen.getByRole('button', { name: 'Name 2 faces' }))
+    await user.type(await screen.findByLabelText('Who is this?'), 'Cara')
+    await user.click(screen.getByRole('button', { name: 'New person called “Cara”' }))
 
     expect(await screen.findByText('No faces to name')).toBeInTheDocument()
     expect(calls.filter((c) => c.path === FACES)).toHaveLength(2)
@@ -414,10 +414,9 @@ describe('faces to name', () => {
       name: 'Naming picked groups together',
     })
     expect(together).toHaveTextContent('2 groups picked: 4 faces will be named together')
-    expect(within(first).queryByRole('button', { name: 'A new person…' })).toBeNull()
-    await user.click(within(together).getByRole('button', { name: 'A new person…' }))
-    await user.type(within(together).getByLabelText('Name of the new person'), 'Cara')
-    await user.click(within(together).getByRole('button', { name: 'Name 4 faces' }))
+    expect(within(first).queryByLabelText('Who is this?')).toBeNull()
+    await user.type(within(together).getByLabelText('Who is this?'), 'Cara')
+    await user.click(within(together).getByRole('button', { name: 'New person called “Cara”' }))
 
     expect(sorted(body(calls))).toEqual({
       representation_ids: ['r2', 'r3', 'r4', 'r5'],
@@ -440,9 +439,8 @@ describe('faces to name', () => {
       ],
     )
 
-    await user.click(await screen.findByRole('button', { name: 'A new person…' }))
-    await user.type(screen.getByLabelText('Name of the new person'), 'Cara')
-    await user.click(screen.getByRole('button', { name: 'Name 2 faces' }))
+    await user.type(await screen.findByLabelText('Who is this?'), 'Cara')
+    await user.click(screen.getByRole('button', { name: 'New person called “Cara”' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(message)
     expect(screen.getAllByRole('checkbox', { name: /^Face \d$/ })).toHaveLength(2) // still shown
@@ -489,22 +487,20 @@ describe('faces to name', () => {
     await groupOnScreen({ name: '501 faces that look alike' })
 
     expect(await screen.findByText(/At most 500 faces can be named at a time/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'A new person…' })).toBeNull()
+    expect(screen.queryByLabelText('Who is this?')).toBeNull()
   })
 
   it('starts afresh when a reload puts other faces in a group', async () => {
     const user = userEvent.setup()
     let members = [face(1), face(2)]
     open([], [{ path: FACES, respond: () => listing([group('g1', members)]) }])
-    await user.click(await screen.findByRole('button', { name: 'A new person…' }))
-    await user.type(screen.getByLabelText('Name of the new person'), 'Cara')
+    await user.type(await screen.findByLabelText('Who is this?'), 'Cara')
 
     members = [face(1), face(3)] // the same group, one face swapped
     await user.click(screen.getByRole('button', { name: 'Reload the faces' }))
 
     await groupOnScreen({ name: '2 faces that look alike' })
-    await vi.waitFor(() => expect(screen.queryByLabelText('Name of the new person')).toBeNull())
-    expect(screen.getByRole('button', { name: 'A new person…' })).toBeInTheDocument()
+    await vi.waitFor(() => expect(screen.getByLabelText('Who is this?')).toHaveValue(''))
   })
 
   it('shows a face once when pages overlap', async () => {
@@ -541,12 +537,12 @@ describe('faces to name', () => {
     expect(await within(lookalikes).findByText(/picture could not be loaded/)).toBeInTheDocument()
     expect(within(lookalikes).getByRole('checkbox', { name: 'Face 1' })).toBeChecked()
     expect(within(lookalikes).getByRole('checkbox', { name: 'Face 2' })).not.toBeChecked()
-    await user.click(within(lookalikes).getByRole('button', { name: 'A new person…' }))
-    await user.type(within(lookalikes).getByLabelText('Name of the new person'), 'Cara')
-    expect(within(lookalikes).getByRole('button', { name: 'Name 1 face' })).toBeInTheDocument()
+    await user.type(within(lookalikes).getByLabelText('Who is this?'), 'Cara')
+    expect(within(lookalikes).getByRole('button', { name: 'Ignore 1 face' })).toBeInTheDocument()
 
     await user.click(within(lookalikes).getByRole('checkbox', { name: 'Face 2' })) // on purpose
-    await user.click(within(lookalikes).getByRole('button', { name: 'Name 2 faces' }))
+    await user.click(within(lookalikes).getByLabelText('Who is this?'))
+    await user.click(within(lookalikes).getByRole('button', { name: 'New person called “Cara”' }))
 
     expect(sorted(body(calls))).toEqual({
       representation_ids: ['r1', 'r2'],
@@ -587,19 +583,18 @@ describe('faces to name', () => {
     await vi.waitFor(() =>
       expect(within(lookalikes).getByRole('checkbox', { name: 'Face 1' })).toBeChecked(),
     )
-    await user.click(within(lookalikes).getByRole('button', { name: 'A new person…' }))
-    await user.type(within(lookalikes).getByLabelText('Name of the new person'), 'Cara')
+    await user.type(within(lookalikes).getByLabelText('Who is this?'), 'Cara')
 
     expect(within(lookalikes).queryByRole('alert')).toBeNull() // loading is not a failure
     expect(within(lookalikes).getByRole('checkbox', { name: 'Face 2' })).toBeDisabled()
-    await user.click(within(lookalikes).getByRole('button', { name: 'Name 1 face' }))
+    await user.click(within(lookalikes).getByRole('button', { name: 'New person called “Cara”' }))
     expect(body(calls)).toEqual({ representation_ids: ['r1'], new_person_name: 'Cara' })
 
     release()
     await vi.waitFor(() =>
       expect(within(lookalikes).getByRole('checkbox', { name: 'Face 2' })).toBeChecked(),
     )
-    expect(within(lookalikes).getByRole('button', { name: 'Name 2 faces' })).toBeInTheDocument()
+    expect(within(lookalikes).getByRole('button', { name: 'Ignore 2 faces' })).toBeInTheDocument()
   })
 
   it('does not name faces in a picked group that never came near the screen', async () => {
@@ -619,7 +614,7 @@ describe('faces to name', () => {
 
     const together = screen.getByRole('region', { name: 'Naming picked groups together' })
     expect(together).toHaveTextContent('1 group picked: 0 faces will be named together')
-    expect(within(together).queryByRole('button', { name: 'A new person…' })).toBeNull()
+    expect(within(together).queryByLabelText('Who is this?')).toBeNull()
   })
 
   it('drops a typed name when a face that was hidden by an overlap appears in the card', async () => {
@@ -644,8 +639,7 @@ describe('faces to name', () => {
     await user.click(screen.getByRole('button', { name: 'Show more groups' }))
     // r3 is shown with the first group; the second card shows only r4 for now
     const second = await groupOnScreen({ name: 'A face on its own' })
-    await user.click(within(second).getByRole('button', { name: 'A new person…' }))
-    await user.type(within(second).getByLabelText('Name of the new person'), 'Cara')
+    await user.type(within(second).getByLabelText('Who is this?'), 'Cara')
 
     overlap = false // the overlap goes away: r3 appears in the second card on the next reading
     await user.click(screen.getByRole('button', { name: 'Reload the faces' }))
@@ -655,20 +649,19 @@ describe('faces to name', () => {
     )
     const grown = screen.getAllByRole('group', { name: '2 faces that look alike' })[1]
     expect(within(grown).getAllByRole('checkbox', { name: /^Face \d$/ })).toHaveLength(2)
-    expect(within(grown).queryByLabelText('Name of the new person')).toBeNull() // a new card
+    expect(within(grown).getByLabelText('Who is this?')).toHaveValue('') // a new card
   })
 
   it('keeps a typed name when a face is taken out of the card', async () => {
     const user = userEvent.setup()
     open([alikeThree])
     const lookalikes = await groupOnScreen({ name: '3 faces that look alike' })
-    await user.click(within(lookalikes).getByRole('button', { name: 'A new person…' }))
-    await user.type(within(lookalikes).getByLabelText('Name of the new person'), 'Cara')
+    await user.type(within(lookalikes).getByLabelText('Who is this?'), 'Cara')
 
     await user.click(within(lookalikes).getAllByRole('button', { name: 'Not this person' })[0])
 
     const rest = screen.getByRole('group', { name: '2 faces that look alike' })
-    expect(within(rest).getByLabelText('Name of the new person')).toHaveValue('Cara')
+    expect(within(rest).getByLabelText('Who is this?')).toHaveValue('Cara')
   })
 
   it('stops offering the suggested person when the faces left do not carry it', async () => {
@@ -693,7 +686,7 @@ describe('faces to name', () => {
     const rest = screen.getByRole('group', { name: '3 faces that look alike' })
     expect(within(rest).queryByRole('button', { name: 'These are Bob' })).toBeNull()
     expect(within(rest).queryByText('Suggested: Bob')).toBeNull()
-    expect(within(rest).getByRole('button', { name: 'A new person…' })).toBeInTheDocument()
+    expect(within(rest).getByLabelText('Who is this?')).toBeInTheDocument()
   })
 
   it('stops offering the suggested person when the faces that carry it are unticked', async () => {
@@ -727,9 +720,8 @@ describe('faces to name', () => {
     )
     await groupOnScreen({ name: '2 faces that look alike' })
 
-    await user.click(await screen.findByRole('button', { name: 'A new person…' }))
-    await user.type(screen.getByLabelText('Name of the new person'), 'Cara')
-    await user.click(screen.getByRole('button', { name: 'Name 2 faces' }))
+    await user.type(await screen.findByLabelText('Who is this?'), 'Cara')
+    await user.click(screen.getByRole('button', { name: 'New person called “Cara”' }))
 
     const notice = await screen.findByRole('status', { name: 'Naming result' })
     expect(notice).toHaveTextContent('Named 2 faces as Cara.')
@@ -755,9 +747,8 @@ describe('faces to name', () => {
       ],
     )
     const lookalikes = await groupOnScreen({ name: '2 faces that look alike' })
-    await user.click(within(lookalikes).getByRole('button', { name: 'A new person…' }))
-    await user.type(within(lookalikes).getByLabelText('Name of the new person'), 'Cara')
-    await user.click(within(lookalikes).getByRole('button', { name: 'Name 2 faces' }))
+    await user.type(within(lookalikes).getByLabelText('Who is this?'), 'Cara')
+    await user.click(within(lookalikes).getByRole('button', { name: 'New person called “Cara”' }))
 
     await user.click(within(lookalikes).getByRole('checkbox', { name: 'Face 2' })) // meanwhile
     release()
@@ -773,7 +764,6 @@ describe('faces to name', () => {
 
   it('does not count a face whose picture has arrived but is not drawn yet', async () => {
     held = [] // the pictures arrive, but their load events are kept back
-    const user = userEvent.setup()
     open([alikeTwo])
     const lookalikes = await screen.findByRole('group', { name: '2 faces that look alike' })
     await vi.waitFor(() => expect(within(lookalikes).getAllByRole('img')).toHaveLength(2))
@@ -785,8 +775,7 @@ describe('faces to name', () => {
     await vi.waitFor(() =>
       expect(within(lookalikes).getByRole('checkbox', { name: 'Face 1' })).toBeChecked(),
     )
-    await user.click(within(lookalikes).getByRole('button', { name: 'A new person…' }))
-    expect(within(lookalikes).getByLabelText('Name of the new person')).toBeInTheDocument()
+    expect(within(lookalikes).getByLabelText('Who is this?')).toBeInTheDocument()
   })
 
   it('does not name a face whose picture loaded and then failed', async () => {
@@ -798,9 +787,8 @@ describe('faces to name', () => {
 
     expect(await within(lookalikes).findByText(/picture could not be loaded/)).toBeInTheDocument()
     expect(within(lookalikes).getByRole('checkbox', { name: 'Face 2' })).not.toBeChecked()
-    await user.click(within(lookalikes).getByRole('button', { name: 'A new person…' }))
-    await user.type(within(lookalikes).getByLabelText('Name of the new person'), 'Cara')
-    await user.click(within(lookalikes).getByRole('button', { name: 'Name 1 face' }))
+    await user.type(within(lookalikes).getByLabelText('Who is this?'), 'Cara')
+    await user.click(within(lookalikes).getByRole('button', { name: 'New person called “Cara”' }))
     expect(body(calls)).toEqual({ representation_ids: ['r4'], new_person_name: 'Cara' })
   })
 
@@ -858,8 +846,7 @@ describe('faces to name', () => {
     let faces = [face(1), face(2), face(3)]
     open([], [{ path: FACES, respond: () => listing([group('g1', faces)]) }])
     const lookalikes = await groupOnScreen({ name: '3 faces that look alike' })
-    await user.click(within(lookalikes).getByRole('button', { name: 'A new person…' }))
-    await user.type(within(lookalikes).getByLabelText('Name of the new person'), 'Cara')
+    await user.type(within(lookalikes).getByLabelText('Who is this?'), 'Cara')
     await user.click(within(lookalikes).getAllByRole('button', { name: 'Not this person' })[2])
     await groupOnScreen({ name: '2 faces that look alike' })
 
@@ -869,7 +856,7 @@ describe('faces to name', () => {
     await vi.waitFor(() =>
       expect(screen.queryByRole('group', { name: 'A face on its own' })).toBeNull(),
     )
-    expect(screen.getByLabelText('Name of the new person')).toHaveValue('Cara')
+    expect(screen.getByLabelText('Who is this?')).toHaveValue('Cara')
   })
 
   it('offers no suggestion once no face is being named', async () => {
@@ -907,14 +894,176 @@ describe('faces to name', () => {
     const rest = () => screen.getByRole('group', { name: '2 faces that look alike' })
     await reach(() => within(rest()).getByRole('checkbox', { name: 'Face 2' }))
     await user.keyboard(' ') // untick the second face of what is left
-    await reach(() => within(rest()).getByRole('button', { name: 'A new person…' }))
+    await reach(() => within(rest()).getByLabelText('Who is this?'))
+    await user.keyboard('Cara{Enter}') // Enter goes to the first choice and saves nothing yet
+    expect(body(calls)).toBeUndefined()
     await user.keyboard('{Enter}')
-    await reach(() => within(rest()).getByLabelText('Name of the new person'))
-    await user.keyboard('Cara{Enter}')
 
     expect(body(calls)).toEqual({
       representation_ids: ['r2'],
       new_person_name: 'Cara',
+    })
+  })
+
+  describe('who is this?', () => {
+    const hit = (over: object) => ({ id: 'p8', display_name: 'Bob', identity_ids: ['i8'], ...over })
+
+    it('offers the people whose name matches, before a new person', async () => {
+      const user = userEvent.setup()
+      const { calls } = open(
+        [alikeTwo],
+        [
+          {
+            path: '/api/v1/search',
+            respond: searched(
+              [hit({}), hit({ id: 'p7', display_name: 'Bobby', identity_ids: [] })],
+              [{ id: 'i5', label: 'Person B0B123' }],
+            ),
+          },
+        ],
+      )
+      await groupOnScreen({ name: '2 faces that look alike' })
+
+      await user.type(screen.getByLabelText('Who is this?'), 'bob')
+
+      const people = await screen.findByRole('list', { name: 'Give 2 faces to' })
+      await within(people).findByRole('button', { name: 'Bobby' })
+      expect(
+        within(people)
+          .getAllByRole('button')
+          .map((b) => b.textContent),
+      ).toEqual(['Bob', 'Bobby', 'Person B0B123', 'New person called “bob”'])
+      await user.click(within(people).getByRole('button', { name: 'Bobby' }))
+      expect(sorted(body(calls))).toEqual({ representation_ids: ['r4', 'r5'], person_id: 'p7' })
+      expect(await screen.findByText('Named 2 faces as Bobby.')).toBeInTheDocument()
+    })
+
+    it('shows a few and asks for more letters, and closes when it is left', async () => {
+      const user = userEvent.setup()
+      const many = Array.from({ length: 9 }, (_, n) =>
+        hit({ id: `p${n}`, display_name: `Bob ${n}`, identity_ids: [`i${n}`] }),
+      )
+      open([alikeTwo], [{ path: '/api/v1/search', respond: searched(many) }])
+      await groupOnScreen({ name: '2 faces that look alike' })
+
+      await user.type(screen.getByLabelText('Who is this?'), 'bob')
+
+      expect(await screen.findByRole('button', { name: 'Bob 7' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Bob 8' })).toBeNull()
+      expect(screen.getByText('Type more of the name to see others.')).toBeInTheDocument()
+      await user.click(screen.getByRole('checkbox', { name: 'Face 1' }))
+      expect(screen.queryByRole('list', { name: /^Give/ })).toBeNull()
+      expect(screen.getByLabelText('Who is this?')).toHaveValue('bob')
+    })
+
+    it('says so when the people could not be loaded, and a new person can still be made', async () => {
+      const user = userEvent.setup()
+      open([alikeTwo], [{ path: '/api/v1/search', respond: failure(500, 'INTERNAL', 'Broken.') }])
+      await groupOnScreen({ name: '2 faces that look alike' })
+
+      await user.type(screen.getByLabelText('Who is this?'), 'bob')
+
+      expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent('Broken.')
+      expect(screen.getByRole('button', { name: 'New person called “bob”' })).toBeEnabled()
+    })
+  })
+
+  describe('unclear and ignored faces', () => {
+    const IGNORE = `${FACES}/ignore`
+    /** The three lists, as the server keeps them: ignoring moves a face, putting back returns it. */
+    const lists = (refuse = false): Handler[] => {
+      let aside: string[] = []
+      const of = (show: string | null) =>
+        (show === 'unclear' ? [7] : show === 'clear' ? [1] : [1, 7])
+          .filter((n) => aside.includes(`r${n}`) === (show === 'ignored'))
+          .map((n) => group(`g${n}`, [face(n)]))
+      return [
+        {
+          path: FACES,
+          respond: ({ query }) =>
+            listing(of(query.get('show')), {
+              total_faces: 2 - aside.length,
+              unclear_faces: aside.includes('r7') ? 0 : 1,
+              ignored_faces: aside.length,
+            }),
+        },
+        {
+          method: 'POST',
+          path: IGNORE,
+          ...(refuse ? {} : { status: 204 }),
+          respond: ({ body: sent }) => {
+            if (refuse) return failure(409, 'FACES_CHANGED', 'Nothing was saved.')
+            const { representation_ids: ids, ignored } = sent as {
+              representation_ids: string[]
+              ignored: boolean
+            }
+            aside = ignored ? [...aside, ...ids] : aside.filter((id) => !ids.includes(id))
+            return null
+          },
+        },
+      ]
+    }
+
+    it('keeps unclear faces closed until asked for, and reads them only then', async () => {
+      const user = userEvent.setup()
+      const { calls } = open([], lists())
+      const section = await screen.findByRole('button', { name: 'Unclear faces (1)' })
+
+      expect(section).toHaveAttribute('aria-expanded', 'false')
+      expect(calls.some((c) => c.query.get('show') === 'unclear')).toBe(false)
+      await user.click(section)
+
+      expect(section).toHaveAttribute('aria-expanded', 'true')
+      expect(await screen.findAllByRole('group', { name: 'A face on its own' })).toHaveLength(2)
+    })
+
+    it('ignores faces, and Undo puts them back', async () => {
+      const user = userEvent.setup()
+      open([], lists())
+      await user.click(await screen.findByRole('button', { name: 'Unclear faces (1)' }))
+      const unclear = screen.getByRole('region', { name: 'Unclear faces (1)' })
+      const ignore = await within(unclear).findByRole('button', { name: 'Ignore 1 face' })
+      await vi.waitFor(() => expect(ignore).toBeEnabled())
+
+      await user.click(ignore)
+
+      expect(await screen.findByText('Ignored 1 face.')).toHaveFocus()
+      expect(await screen.findByRole('button', { name: 'Ignored faces (1)' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Unclear faces/ })).toBeNull()
+
+      await user.click(screen.getByRole('button', { name: 'Undo' }))
+
+      expect(await screen.findByText('Put back.')).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Unclear faces (1)' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Ignored faces/ })).toBeNull()
+    })
+
+    it('puts a face back from the ignored ones, which cannot be named there', async () => {
+      const user = userEvent.setup()
+      open([], lists())
+      await groupOnScreen({ name: 'A face on its own' })
+      await user.click(await screen.findByRole('button', { name: 'Ignore 1 face' }))
+      expect(await screen.findByText('Only unclear faces are left.')).toBeInTheDocument()
+      await user.click(await screen.findByRole('button', { name: 'Ignored faces (1)' }))
+
+      const section = screen.getByRole('region', { name: 'Ignored faces (1)' })
+      const back = await within(section).findByRole('button', { name: /^Put back/ })
+      await vi.waitFor(() => expect(back).toBeEnabled())
+      expect(within(section).queryByLabelText('Who is this?')).toBeNull()
+      await user.click(back)
+
+      expect(await screen.findByText('Put back.')).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Ignore 1 face' })).toBeInTheDocument()
+    })
+
+    it('says so when nothing could be ignored', async () => {
+      const user = userEvent.setup()
+      open([], lists(true))
+      await groupOnScreen({ name: 'A face on its own' })
+
+      await user.click(await screen.findByRole('button', { name: 'Ignore 1 face' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was saved.')
     })
   })
 })

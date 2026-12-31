@@ -17,6 +17,8 @@ export type PersonSummary = Schemas['PersonSummary']
 export type PersonReference = Schemas['PersonReference']
 export type UnresolvedFace = Schemas['UnresolvedFace']
 export type FacesToName = Schemas['FacesToName']
+/** Which of the faces to name: the ones clear enough to recognise, the others, the ones put aside. */
+export type ShownFaces = 'clear' | 'unclear' | 'ignored'
 export type Lookalikes = Schemas['Lookalikes']
 export type FaceToName = Schemas['FaceToName']
 export type NameFacesRequest = Omit<Schemas['NameFaces'], 'allow_same_name'> & {

@@ -8,7 +8,7 @@ import { personLabel } from '../identities/label'
 import { nameInUse } from '../identities/nameInUse'
 import { SameName } from '../identities/SameName'
 import { errorMessage } from '../library/messages'
-import { usePeopleChoices } from '../source/usePeopleChoices'
+import { PersonFace, WhoIsThis } from './WhoIsThis'
 
 /** The most faces the backend names in one change. */
 export const NAME_AT_ONCE = 500
@@ -42,11 +42,7 @@ export function NameFaces({
 }) {
   const { endpoints } = useBackend()
   const queryClient = useQueryClient()
-  const [how, setHow] = useState<'library' | 'new' | null>(null)
-  const [target, setTarget] = useState('')
   const [name, setName] = useState('')
-  const { choices, query: others } = usePeopleChoices(how === 'library')
-
   const naming = useMutation({
     // (what was sent is what the confirmation counts, whatever the screen shows by then)
     mutationFn: ({ ids, label: _shownToThePerson, ...who }: Who) =>
@@ -65,22 +61,22 @@ export function NameFaces({
   // The question stands only for the faces it was asked about: ticking one or taking it out ends it.
   const sameName = naming.variables?.ids.join() === faceIds.join() ? inUse : null
   const typed = name.trim()
-  const count = plural(faceIds.length)
   if (faceIds.length === 0) {
     return <p className="text-sm text-muted-foreground">Tick at least one face to name it.</p>
   }
   if (faceIds.length > NAME_AT_ONCE) {
     return (
       <p className="text-sm text-muted-foreground">
-        {count} are selected. At most {NAME_AT_ONCE} faces can be named at a time: take some out.
+        {plural(faceIds.length)} are selected. At most {NAME_AT_ONCE} faces can be named at a time: take some out.
       </p>
     )
   }
   const busy = naming.isPending
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        {suggested ? (
+      {suggested ? (
+        <div className="flex items-center gap-2">
+          <PersonFace identityId={suggested.identity_id} />
           <Button
             size="sm"
             variant="outline"
@@ -93,86 +89,23 @@ export function NameFaces({
               })
             }
           >
-            These are {personLabel(suggested.identity_id, suggested.person)}
+            {faceIds.length === 1 ? 'This is' : 'These are'}{' '}
+            {personLabel(suggested.identity_id, suggested.person)}
           </Button>
-        ) : null}
-        <Button size="sm" variant="outline" onClick={() => setHow('library')}>
-          Someone else in the library…
-        </Button>
-        <Button size="sm" variant="outline" onClick={() => setHow('new')}>
-          A new person…
-        </Button>
-      </div>
-      {how === 'library' && choices.length > 0 ? (
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="flex flex-col gap-1 text-sm">
-            Choose a person
-            <select
-              value={target}
-              onChange={(event) => setTarget(event.target.value)}
-              className="rounded-md border bg-background px-2 py-1"
-            >
-              <option value="">Choose a person…</option>
-              {choices.map((identity) => (
-                <option key={identity.id} value={identity.id}>
-                  {personLabel(identity.id, identity.person)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || !target}
-            onClick={() =>
-              naming.mutate({
-                ids: faceIds,
-                identity_id: target,
-                label: personLabel(target, choices.find((c) => c.id === target)?.person),
-              })
-            }
-          >
-            Give {count} to this person
-          </Button>
-          {others.hasNextPage ? (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={others.isFetchingNextPage}
-              onClick={() => void others.fetchNextPage()}
-            >
-              {others.isFetchingNextPage ? 'Loading…' : 'Show more people'}
-            </Button>
-          ) : null}
         </div>
       ) : null}
-      {how === 'new' ? (
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (typed && !busy) {
-              naming.mutate({ ids: faceIds, new_person_name: typed, label: typed })
-            }
-          }}
-        >
-          <label className="flex flex-col gap-1 text-sm">
-            Name of the new person
-            <input
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value)
-                if (inUse) naming.reset() // (the question was about the name as it was)
-              }}
-              className="rounded-md border bg-background px-2 py-1"
-            />
-          </label>
-          <Button size="sm" variant="outline" type="submit" disabled={busy || !typed}>
-            Name {count}
-          </Button>
-        </form>
-      ) : null}
-      {sameName && how === 'new' ? (
+      <WhoIsThis
+        name={name}
+        giving={plural(faceIds.length)}
+        busy={busy}
+        onName={(next) => {
+          setName(next)
+          if (inUse) naming.reset() // (the question was about the name as it was)
+        }}
+        onPerson={({ label, ...who }) => naming.mutate({ ids: faceIds, label, ...who })}
+        onNew={() => naming.mutate({ ids: faceIds, new_person_name: typed, label: typed })}
+      />
+      {sameName ? (
         <SameName
           name={typed}
           people={sameName}
