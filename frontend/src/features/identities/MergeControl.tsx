@@ -1,14 +1,11 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
 import { ApiError } from '@/api/client'
-import { keys } from '@/api/keys'
 import type { IdentitySummary } from '@/api/types'
-import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '../library/messages'
 import { usePeopleChoices } from '../source/usePeopleChoices'
 import { personLabel } from './label'
+import { useMerge } from './useMerge'
 
 /**
  * "This is the same person as ...": merge this person into another one. This person disappears and
@@ -16,26 +13,13 @@ import { personLabel } from './label'
  * confirmation first because it cannot be undone from here.
  */
 export function MergeControl({ identity }: { identity: IdentitySummary }) {
-  const { endpoints } = useBackend()
-  const queryClient = useQueryClient()
-  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [targetId, setTargetId] = useState('')
   const { choices, query: others } = usePeopleChoices(open, identity.id)
   const target = choices.find((choice) => choice.id === targetId)
   const mine = personLabel(identity.id, identity.person)
 
-  const merge = useMutation({
-    mutationFn: (survivor: IdentitySummary) => endpoints.mergeIdentities(identity, survivor),
-    onSuccess: (survivor) => navigate(`/identities/${survivor.id}`),
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: keys.identities }),
-        queryClient.invalidateQueries({ queryKey: keys.people }),
-        queryClient.invalidateQueries({ queryKey: ['identity'] }),
-        queryClient.invalidateQueries({ queryKey: ['source'] }),
-      ]),
-  })
+  const merge = useMerge(identity)
 
   if (!open) {
     return (
