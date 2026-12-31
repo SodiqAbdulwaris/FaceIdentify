@@ -47,7 +47,7 @@ describe('the library', () => {
         respond: { available: true },
       },
     ])
-    await userEvent.click(await screen.findByRole('button', { name: 'Import images' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
     await userEvent.click(
       await screen.findByRole('button', {
         name: 'Retry video and camera support',
@@ -92,8 +92,8 @@ describe('the library', () => {
   it('invites the user to import images when there are none', async () => {
     renderApp('/library', [{ path: SOURCES, respond: page([]) }])
 
-    expect(await screen.findByText('No images yet')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import images' })).toBeEnabled()
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import photos and videos' })).toBeEnabled()
   })
 
   it('lists the sources with their status and shows each image fetched with the token', async () => {
@@ -365,7 +365,7 @@ describe('importing', () => {
       },
     ])
 
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
 
     expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
       'Imported 1 image. 1 could not be imported (b.gif: Only JPEG, PNG, BMP, WebP and AVIF images are supported.).',
@@ -398,7 +398,7 @@ describe('importing', () => {
       },
     ])
 
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
 
     const notice = await screen.findByRole('status', {
       name: 'Library notice',
@@ -411,9 +411,9 @@ describe('importing', () => {
     chooseImages.mockResolvedValue([])
     const { calls } = renderApp('/library', [{ path: SOURCES, respond: page([]) }])
 
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import images' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import photos and videos' })).toBeEnabled())
     expect(calls.some((c) => c.path.endsWith('/import'))).toBe(false)
     expect(screen.queryByRole('status', { name: 'Library notice' })).toBeNull()
   })
@@ -445,7 +445,7 @@ describe('importing', () => {
     expect(screen.queryByRole('button', { name: /permanently/ })).toBeNull() // only from the bin
     await user.click(screen.getByRole('button', { name: 'Move beach.png to the recycle bin' }))
 
-    expect(await screen.findByText('No images yet')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing here yet')).toBeInTheDocument()
     expect(calls.some((c) => c.method === 'DELETE' && c.path === `${SOURCES}/s1`)).toBe(true)
     // a cached page for this image must not keep showing it as active
     expect(queryClient.getQueryState(['source', 's1'])?.isInvalidated).toBe(true)
@@ -472,12 +472,12 @@ describe('importing', () => {
       },
       media,
     ])
-    await screen.findByText('No images yet')
+    await screen.findByText('Nothing here yet')
 
     await user.click(screen.getByRole('button', { name: 'Recycle bin' }))
 
     expect(await screen.findByRole('heading', { name: 'Recycle bin' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Import images' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Import photos and videos' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Process/ })).toBeNull()
     await screen.findByRole('button', { name: 'Restore beach.png' })
     expect(screen.queryByRole('button', { name: /to the recycle bin/ })).toBeNull() // already there
@@ -802,7 +802,7 @@ describe('a batch of pictures', () => {
     ])
     await screen.findByRole('button', { name: 'Process all (2)' })
 
-    await user.click(screen.getByRole('button', { name: 'Import images' }))
+    await user.click(screen.getByRole('button', { name: 'Import photos and videos' }))
 
     expect(await screen.findByLabelText('Batch progress')).toHaveTextContent(/^12 of 80 done$/)
     expect(
@@ -948,7 +948,7 @@ describe('a batch of pictures', () => {
     const held = heldImports(['IMAGE', 'VIDEO', 'IMAGE'])
     const { calls } = renderApp('/library', held.handlers)
 
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
     await held.letThrough(1)
 
     // processing begins before the import has ended
@@ -969,7 +969,7 @@ describe('a batch of pictures', () => {
     const held = heldImports([])
     renderApp('/library', held.handlers)
 
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
     await held.letThrough(1)
 
     expect(await screen.findByText('a.png')).toBeInTheDocument() // the second is still on its way
@@ -987,7 +987,7 @@ describe('a batch of pictures', () => {
       { path: '/api/v1/identities', respond: page([]) },
       { path: '/api/v1/people', respond: page([]) },
     ])
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
     await held.letThrough(1)
     await screen.findByText('a.png')
 
@@ -998,7 +998,7 @@ describe('a batch of pictures', () => {
     expect(await screen.findByRole('button', { name: 'Importing 1 of 2…' })).toBeDisabled()
     await held.letThrough(2)
     await waitFor(() => expect(processed(calls)).toHaveLength(2))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import images' })).toBeEnabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import photos and videos' })).toBeEnabled())
   })
 
   it('tells how an import ended, even when it ended while another screen was open', async () => {
@@ -1010,7 +1010,7 @@ describe('a batch of pictures', () => {
       { path: '/api/v1/identities', respond: page([]) },
       { path: '/api/v1/people', respond: page([]) },
     ])
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
     await user.click(screen.getByRole('link', { name: 'People' }))
     await screen.findByRole('heading', { name: 'People' })
 
@@ -1037,7 +1037,7 @@ describe('a batch of pictures', () => {
       },
     ])
 
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
 
     expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
       'Imported 1 image. 1 picture was not started. Use Process all to try again.',
@@ -1058,7 +1058,7 @@ describe('a batch of pictures', () => {
       },
     ])
 
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
 
     expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
       /^Imported 1 image\.$/,
@@ -1079,7 +1079,7 @@ describe('a batch of pictures', () => {
         respond: counts({ active: 0 }),
       },
     ])
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
     await held.letThrough(1)
     await screen.findByText('a.png')
 
@@ -1202,7 +1202,7 @@ describe('a batch of pictures', () => {
       },
     ])
 
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
 
     const notice = await screen.findByRole('status', {
       name: 'Library notice',

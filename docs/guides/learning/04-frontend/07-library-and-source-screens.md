@@ -29,7 +29,7 @@ shows every pattern in the front end in a real, working form.
 - Each `SourceCard` has the image (fetched with the token, `useSourceImage`), a status badge, and buttons that appear by rule:
   *Process* only if `canProcess(status)` and the file is present; *Recycle* or *Restore* depending on the view; *PermanentDelete* in
   the bin. Each action is its own `useMutation`, so one click cannot make another button look idle.
-- Empty, loading and error states are explicit (`No images yet`, `The recycle bin is empty`, `Your library could not be loaded: ...`).
+- Empty, loading and error states are explicit (`Nothing here yet`, `The recycle bin is empty`, `Your library could not be loaded: ...`).
 
 **Source page** (`#/library/source/:sourceId`):
 

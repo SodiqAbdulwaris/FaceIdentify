@@ -83,11 +83,11 @@ describe('the desktop image workflow', () => {
     // --- first launch: an empty library ---------------------------------------------------
     await launch()
     const first = render(<App />)
-    expect(await screen.findByText('No images yet', {}, LONG)).toBeInTheDocument()
+    expect(await screen.findByText('Nothing here yet', {}, LONG)).toBeInTheDocument()
 
     // import three images through the (stood-in) native picker
     shell.pick = [red, sameRed, blue]
-    await user.click(screen.getByRole('button', { name: 'Import images' }))
+    await user.click(screen.getByRole('button', { name: 'Import photos and videos' }))
     expect(await screen.findByRole('status', { name: 'Library notice' }, LONG)).toHaveTextContent(
       'Imported 3 images.',
     )
@@ -146,7 +146,7 @@ describe('the desktop image workflow', () => {
     // a new copy of the first picture is recognised from the stored memory: no new person
     shell.pick = [picture('red-again.png', [200, 10, 10])]
     await user.click(screen.getByRole('link', { name: 'Library' }))
-    await user.click(await screen.findByRole('button', { name: 'Import images' }))
+    await user.click(await screen.findByRole('button', { name: 'Import photos and videos' }))
     await waitFor(() => expect(screen.getAllByText('Done')).toHaveLength(4), LONG)
     await user.click(screen.getByRole('link', { name: 'People' }))
     await waitFor(() => {
@@ -205,9 +205,9 @@ describe('the desktop image workflow', () => {
     window.location.hash = '#/library' // the earlier test left the address on People
     await launch('corrections')
     const first = render(<App />)
-    expect(await screen.findByText('No images yet', {}, LONG)).toBeInTheDocument()
+    expect(await screen.findByText('Nothing here yet', {}, LONG)).toBeInTheDocument()
     shell.pick = pick
-    await user.click(screen.getByRole('button', { name: 'Import images' }))
+    await user.click(screen.getByRole('button', { name: 'Import photos and videos' }))
     await waitFor(() => expect(screen.getAllByText('Done')).toHaveLength(3), LONG)
     await peopleNow(['1 appearance in 1 image, video or camera', '2 appearances in 2 images, videos and cameras'])
     const twice = screen

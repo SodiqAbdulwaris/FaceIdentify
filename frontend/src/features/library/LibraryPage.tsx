@@ -182,7 +182,7 @@ export function LibraryPage() {
                 ? `Importing ${importRun.done} of ${importRun.total}…`
                 : importing
                   ? 'Importing…'
-                  : 'Import images'}
+                  : 'Import photos and videos'}
             </Button>
           </div>
         )}
@@ -227,12 +227,13 @@ export function LibraryPage() {
           {bin ? (
             <>
               <p className="font-medium text-foreground">The recycle bin is empty</p>
-              <p>Images you recycle wait here until you restore them.</p>
+              <p>Photos and videos you recycle wait here until you restore them.</p>
             </>
           ) : (
             <>
-              <p className="font-medium text-foreground">No images yet</p>
-              <p>Import images to find and group the people in them.</p>
+              <p className="font-medium text-foreground">Nothing here yet</p>
+              <p>Import photos and videos to find and group the people in them.</p>
+              <p>Photos start by themselves. A video waits for you to press Process.</p>
             </>
           )}
         </div>
