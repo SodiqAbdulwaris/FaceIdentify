@@ -585,6 +585,10 @@
             "title": "Groups",
             "type": "array"
           },
+          "ignored_faces": {
+            "title": "Ignored Faces",
+            "type": "integer"
+          },
           "total_faces": {
             "title": "Total Faces",
             "type": "integer"
@@ -602,6 +606,7 @@
           "total_faces",
           "grouped_faces",
           "unclear_faces",
+          "ignored_faces",
           "total_groups",
           "groups"
         ],
@@ -838,6 +843,30 @@
           "activated_at"
         ],
         "title": "IdentitySummary",
+        "type": "object"
+      },
+      "IgnoreFaces": {
+        "properties": {
+          "ignored": {
+            "default": true,
+            "title": "Ignored",
+            "type": "boolean"
+          },
+          "representation_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Representation Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "representation_ids"
+        ],
+        "title": "IgnoreFaces",
         "type": "object"
       },
       "ImportRequest": {
@@ -3479,7 +3508,8 @@
               "default": "clear",
               "enum": [
                 "clear",
-                "unclear"
+                "unclear",
+                "ignored"
               ],
               "title": "Show",
               "type": "string"
@@ -3532,6 +3562,41 @@
           }
         },
         "summary": "Faces To Name",
+        "tags": [
+          "faces-to-name"
+        ]
+      }
+    },
+    "/api/v1/faces-to-name/ignore": {
+      "post": {
+        "description": "Put faces aside, or back, all or none. They are still kept, searched and nameable.",
+        "operationId": "ignore_faces",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IgnoreFaces"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Ignore Faces",
         "tags": [
           "faces-to-name"
         ]

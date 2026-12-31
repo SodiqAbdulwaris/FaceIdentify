@@ -221,6 +221,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/faces-to-name/ignore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ignore Faces
+         * @description Put faces aside, or back, all or none. They are still kept, searched and nameable.
+         */
+        post: operations["ignore_faces"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/faces-to-name/name": {
         parameters: {
             query?: never;
@@ -1436,6 +1456,8 @@ export interface components {
             grouped_faces: number;
             /** Groups */
             groups: components["schemas"]["Lookalikes"][];
+            /** Ignored Faces */
+            ignored_faces: number;
             /** Total Faces */
             total_faces: number;
             /** Total Groups */
@@ -1528,6 +1550,16 @@ export interface components {
             source_count: number;
             /** State */
             state: string;
+        };
+        /** IgnoreFaces */
+        IgnoreFaces: {
+            /**
+             * Ignored
+             * @default true
+             */
+            ignored: boolean;
+            /** Representation Ids */
+            representation_ids: string[];
         };
         /** ImportRequest */
         ImportRequest: {
@@ -2603,7 +2635,7 @@ export interface operations {
     faces_to_name: {
         parameters: {
             query?: {
-                show?: "clear" | "unclear";
+                show?: "clear" | "unclear" | "ignored";
                 limit?: number;
                 offset?: number;
             };
@@ -2621,6 +2653,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FacesToName"];
                 };
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    ignore_faces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IgnoreFaces"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The one error shape. */
             default: {

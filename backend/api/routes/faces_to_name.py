@@ -9,6 +9,7 @@ shown, nothing at all is saved.
 """
 
 import uuid
+from collections.abc import Sequence
 from math import inf
 from typing import Annotated, Literal, Self
 
@@ -91,9 +92,10 @@ class Lookalikes(BaseModel):
 
 
 class FacesToName(BaseModel):
-    total_faces: int  # every unplaced face of the visible pictures and videos
+    total_faces: int  # every unplaced face of the visible pictures and videos, less the ignored
     grouped_faces: int  # the ones the groups were made from (at most MAX_FACES)
     unclear_faces: int  # of those, the ones in groups too unclear to recognise
+    ignored_faces: int  # put aside by the user: in none of the other numbers
     total_groups: int  # of the kind asked for
     groups: list[Lookalikes]  # this page of them
 
@@ -112,7 +114,7 @@ def _unclear(seen: Observation, source: Source) -> bool:
 @router.get("/faces-to-name")
 def faces_to_name(
     library: Library,
-    show: Literal["clear", "unclear"] = "clear",
+    show: Literal["clear", "unclear", "ignored"] = "clear",
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> FacesToName:
@@ -124,12 +126,14 @@ def faces_to_name(
             Source.state == SourceState.ACTIVE,
             Source.kind.in_(LISTED),
         )
+        aside = Representation.ignored_at.is_not(None)
+        listed = aside if show == "ignored" else ~aside
         rows = (
             session.execute(
                 select(Representation, Observation, Source)
                 .join(Observation, Observation.id == Representation.observation_id)
                 .join(Source, Source.id == Observation.source_id)
-                .where(*unplaced)
+                .where(*unplaced, listed)
                 # (pictures first: one long video can hold more faces than MAX_FACES)
                 .order_by(Source.kind == SourceKind.VIDEO, Representation.id)
                 .limit(MAX_FACES)
@@ -138,13 +142,13 @@ def faces_to_name(
             .tuples()
             .all()
         )
-        total = session.scalar(
-            select(func.count())
+        everyone, ignored = session.execute(
+            select(func.count(), func.count(Representation.ignored_at))
             .select_from(Representation)
             .join(Observation, Observation.id == Representation.observation_id)
             .join(Source, Source.id == Observation.source_id)
             .where(*unplaced)
-        )
+        ).one()
         likely: dict[uuid.UUID, list[Likely]] = {}
         for start in range(0, len(rows), HINT_CHUNK):  # (bound parameters per statement)
             ids = [r.id for r, _, _ in rows[start : start + HINT_CHUNK]]
@@ -201,7 +205,8 @@ def faces_to_name(
 
         # One clear face, or a person it resembles, is enough to show the group with the clear ones.
         doubtful = [
-            all(f.id in unclear for f in group) and suggestion(group) is None for group in groups
+            show != "ignored" and all(f.id in unclear for f in group) and suggestion(group) is None
+            for group in groups
         ]
         wanted = [
             g for g, unsure in zip(groups, doubtful, strict=True) if unsure == (show == "unclear")
@@ -238,7 +243,8 @@ def faces_to_name(
                 )
             )
         return FacesToName(
-            total_faces=total or 0,
+            total_faces=ignored if show == "ignored" else everyone - ignored,
+            ignored_faces=ignored,
             grouped_faces=len(rows),
             unclear_faces=sum(len(g) for g, unsure in zip(groups, doubtful, strict=True) if unsure),
             total_groups=len(wanted),
@@ -246,6 +252,30 @@ def faces_to_name(
         )
 
     return library.unit_of_work.read(read)
+
+
+def _on_screen(session: Session, ids: list[uuid.UUID]) -> Sequence[Representation]:
+    """Those of the faces whose picture or video the screen lists."""
+    return session.scalars(
+        select(Representation)
+        .join(Observation, Observation.id == Representation.observation_id)
+        .join(Source, Source.id == Observation.source_id)
+        .where(
+            Representation.id.in_(ids),
+            Source.state == SourceState.ACTIVE,
+            Source.kind.in_(LISTED),
+        )
+    ).all()
+
+
+def _faces_changed(ids: list[str]) -> ApiError:
+    return ApiError(
+        409,
+        "FACES_CHANGED",
+        f"Nothing was saved: {len(ids)} of these faces changed since you opened "
+        "this screen. Reload and look again.",
+        details={"representation_ids": ids},
+    )
 
 
 class NameFaces(BaseModel):
@@ -287,18 +317,7 @@ def name_faces(
             person = session.get(Person, body.person_id)
             if person is None or person.state != PersonState.ACTIVE:
                 raise person_not_found(body.person_id)
-        shown = set(
-            session.scalars(
-                select(Representation.id)
-                .join(Observation, Observation.id == Representation.observation_id)
-                .join(Source, Source.id == Observation.source_id)
-                .where(
-                    Representation.id.in_(body.representation_ids),
-                    Source.state == SourceState.ACTIVE,  # (what the screen lists)
-                    Source.kind.in_(LISTED),
-                )
-            )
-        )
+        shown = {face.id for face in _on_screen(session, body.representation_ids)}
         identity_id = body.identity_id
         occurrences: list[str] = []
         changed: list[str] = []
@@ -316,13 +335,7 @@ def name_faces(
             identity_id = occurrence.identity_id
             occurrences.append(str(occurrence.id))
         if changed:  # (raising rolls back every face already resolved above)
-            raise ApiError(
-                409,
-                "FACES_CHANGED",
-                f"Nothing was saved: {len(changed)} of these faces changed since you opened "
-                "this screen. Reload and look again.",
-                details={"representation_ids": changed},
-            )
+            raise _faces_changed(changed)
         assert identity_id is not None
         if body.new_person_name is not None:
             try:
@@ -343,3 +356,29 @@ def name_faces(
     result = library.unit_of_work.write(write)
     backend.announce("identity.updated", "identity", result.identity_id)
     return result
+
+
+class IgnoreFaces(BaseModel):
+    representation_ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=NAME_AT_ONCE)]
+    ignored: bool = True  # False puts them back
+
+
+@router.post("/faces-to-name/ignore", status_code=204)
+def ignore_faces(
+    body: IgnoreFaces, library: Library, backend: Annotated[Backend, Depends(get_backend)]
+) -> None:
+    """Put faces aside, or back, all or none. They are still kept, searched and nameable."""
+
+    def write(session: Session) -> None:
+        now = backend.settings.clock() if body.ignored else None
+        unplaced = {
+            face.id: face
+            for face in _on_screen(session, body.representation_ids)
+            if face.state == RepresentationState.ACTIVE and face.identity_id is None
+        }
+        if gone := [str(i) for i in body.representation_ids if i not in unplaced]:
+            raise _faces_changed(gone)
+        for face in unplaced.values():
+            face.ignored_at = now
+
+    library.unit_of_work.write(write)

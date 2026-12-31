@@ -69,6 +69,7 @@ def test_a_populated_database_keeps_its_rows_and_accepts_the_new_rules(
             assert all(row[-1] is None for row in after[table]), table
     assert foreign_key_violations(path) == []
     assert all(kind in table_sql(path, "evidence") for kind in NEW_KINDS)
+    migrate(monkeypatch, path, "head")  # (the factories write today's columns)
     engine = create_sqlite_engine(path)
     try:
         with Session(engine) as session:
@@ -110,7 +111,7 @@ def test_each_new_rule_refuses_a_violating_row(
     constraint: str,
 ) -> None:
     path = tmp_path / "library.db"
-    migrate(monkeypatch, path, "0011")
+    migrate(monkeypatch, path, "head")  # (the factories write today's columns)
     engine = create_sqlite_engine(path)
     try:
         with Session(engine) as session:

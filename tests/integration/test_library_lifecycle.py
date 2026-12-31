@@ -297,7 +297,7 @@ def test_a_database_stamped_with_an_older_known_revision_is_upgraded_whatever_th
 
     with opener() as library:
         assert library.startup.clean
-    assert stamps(opener) == [("0012",)]
+    assert stamps(opener) == [("0013",)]
 
 
 def old_library(opener: Opener, revision: str = "0003") -> None:

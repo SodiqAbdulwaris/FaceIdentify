@@ -245,6 +245,8 @@ class Representation(Base):
     # Set with `SUPERSEDED` by the reprocessing activation (persistence 6.2, 12.1); the row keeps
     # its vector and `ann_key` as history and is never ANN-eligible again.
     superseded_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # When the user put this face aside in Faces to name (revision 0013); it only hides it there.
+    ignored_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
     # §22: bounded to-one navigation only.
     observation: Mapped["Observation"] = relationship()
