@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { failure, page, renderApp } from '@/test/harness'
@@ -83,6 +83,137 @@ describe('naming a person', () => {
       'The name could not be saved: The identity already has a person.',
     )
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Bob')
+  })
+})
+
+describe('a name someone already has', () => {
+  const taken = (people: unknown[]) =>
+    failure(409, 'PERSON_NAME_IN_USE', 'Someone already has this name.', { people })
+  const other = { person_id: 'p1', identity_id: 'i2' }
+  const base = (more: Parameters<typeof renderApp>[1]) => [
+    { path: PERSON, respond: identity() },
+    { path: `${PERSON}/occurrences`, respond: page([occurrence()]) },
+    { path: '/api/v1/identities/i2', respond: identity({ id: 'i2', revision: 4, person: alice }) },
+    { path: '/api/v1/identities/i2/occurrences', respond: page([]) },
+    { path: /\/media$/, respond: 'bytes' as const },
+    ...more,
+  ]
+  const type = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.click(await screen.findByRole('button', { name: 'Name this person' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), name)
+    await user.click(screen.getByRole('button', { name: 'Save name' }))
+    return screen.findByRole('group', { name: 'This name is already used' })
+  }
+
+  it('asks, and "yes" puts both together and shows that person with no form left open', async () => {
+    const user = userEvent.setup()
+    const { calls } = renderApp(
+      '/identities/i1',
+      base([
+        { method: 'POST', path: '/api/v1/people', respond: () => taken([other]) },
+        {
+          method: 'POST',
+          path: '/api/v1/identities/merge',
+          respond: identity({ id: 'i2', revision: 5, person: alice }),
+        },
+      ]),
+    )
+
+    const question = await type(user, 'Alice')
+    expect(question).toHaveTextContent(
+      'You already have someone called Alice. Is this the same person?',
+    )
+    expect(within(question).getByText(/You already have/)).toHaveFocus()
+    expect(question).toHaveTextContent('That cannot be undone from here.')
+    const yes = within(question).getByRole('button', { name: 'Yes, this is Alice' })
+    await waitFor(() => expect(yes).toBeEnabled())
+    await user.click(yes)
+
+    expect(await screen.findByRole('heading', { name: 'Alice' })).toBeInTheDocument()
+    expect(calls.find((c) => c.path.endsWith('/merge'))?.body).toEqual({
+      identities: [
+        { id: 'i1', revision: 1 },
+        { id: 'i2', revision: 4 },
+      ],
+      preferred_identity_id: 'i2',
+    })
+    expect(screen.queryByRole('group', { name: 'This name is already used' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('"a different person" saves the shared name', async () => {
+    const user = userEvent.setup()
+    let asked = false
+    const { calls } = renderApp(
+      '/identities/i1',
+      base([
+        {
+          method: 'POST',
+          path: '/api/v1/people',
+          respond: () => {
+            if (asked) return summary()
+            asked = true
+            return taken([other])
+          },
+        },
+      ]),
+    )
+
+    const question = await type(user, 'Alice')
+    await user.click(within(question).getByRole('button', { name: 'No, a different person' }))
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    expect(calls.filter((c) => c.method === 'POST').at(-1)?.body).toEqual({
+      display_name: 'Alice',
+      identity_id: 'i1',
+      allow_same_name: true,
+    })
+  })
+
+  it('goes away on cancel or when the name is changed, and nothing is sent', async () => {
+    const user = userEvent.setup()
+    const { calls } = renderApp(
+      '/identities/i1',
+      base([{ method: 'POST', path: '/api/v1/people', respond: () => taken([other]) }]),
+    )
+
+    const question = await type(user, 'Alice')
+    await user.click(within(question).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'This name is already used' })).toBeNull(),
+    )
+    await user.click(screen.getByRole('button', { name: 'Save name' }))
+    await screen.findByRole('group', { name: 'This name is already used' })
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), ' Smith')
+
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'This name is already used' })).toBeNull(),
+    )
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(2) // (the two questions)
+  })
+
+  it('gives this face to someone who was known by name only', async () => {
+    const user = userEvent.setup()
+    const { calls } = renderApp(
+      '/identities/i1',
+      base([
+        {
+          method: 'POST',
+          path: '/api/v1/people',
+          respond: () => taken([{ person_id: 'p1', identity_id: null }]),
+        },
+        { method: 'POST', path: '/api/v1/people/p1/assign-identity', respond: summary() },
+      ]),
+    )
+
+    const question = await type(user, 'Alice')
+    expect(question).toHaveTextContent('The app remembers no face for them.')
+    await user.click(within(question).getByRole('button', { name: 'Yes, this is Alice' }))
+
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    expect(calls.find((c) => c.path.endsWith('/assign-identity'))?.body).toEqual({
+      identity_id: 'i1',
+    })
   })
 })
 

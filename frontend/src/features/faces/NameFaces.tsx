@@ -5,6 +5,8 @@ import type { Suggested } from './types'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { personLabel } from '../identities/label'
+import { nameInUse } from '../identities/nameInUse'
+import { SameName } from '../identities/SameName'
 import { errorMessage } from '../library/messages'
 import { usePeopleChoices } from '../source/usePeopleChoices'
 
@@ -14,7 +16,11 @@ export const NAME_AT_ONCE = 500
 const plural = (n: number) => `${n} ${n === 1 ? 'face' : 'faces'}`
 
 /** Who the faces go to, and what to call them in the confirmation. */
-type Who = ({ identity_id: string } | { new_person_name: string }) & {
+type Who = (
+  | { identity_id: string }
+  | { person_id: string }
+  | { new_person_name: string; allow_same_name?: true }
+) & {
   label: string
   ids: string[]
 }
@@ -22,7 +28,7 @@ type Who = ({ identity_id: string } | { new_person_name: string }) & {
 /**
  * Gives the faces to a person in one all-or-nothing change: the person suggested, anyone in the
  * library, or one new person with a name. If a face changed meanwhile, nothing is saved and this
- * says so.
+ * says so. A new person with a name someone already has is asked about first.
  */
 export function NameFaces({
   faceIds,
@@ -55,6 +61,10 @@ export function NameFaces({
     },
   })
 
+  const inUse = nameInUse(naming.error)
+  // The question stands only for the faces it was asked about: ticking one or taking it out ends it.
+  const sameName = naming.variables?.ids.join() === faceIds.join() ? inUse : null
+  const typed = name.trim()
   const count = plural(faceIds.length)
   if (faceIds.length === 0) {
     return <p className="text-sm text-muted-foreground">Tick at least one face to name it.</p>
@@ -141,8 +151,8 @@ export function NameFaces({
           className="flex flex-wrap items-end gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (name.trim() && !busy) {
-              naming.mutate({ ids: faceIds, new_person_name: name.trim(), label: name.trim() })
+            if (typed && !busy) {
+              naming.mutate({ ids: faceIds, new_person_name: typed, label: typed })
             }
           }}
         >
@@ -150,16 +160,42 @@ export function NameFaces({
             Name of the new person
             <input
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value)
+                if (inUse) naming.reset() // (the question was about the name as it was)
+              }}
               className="rounded-md border bg-background px-2 py-1"
             />
           </label>
-          <Button size="sm" variant="outline" type="submit" disabled={busy || !name.trim()}>
+          <Button size="sm" variant="outline" type="submit" disabled={busy || !typed}>
             Name {count}
           </Button>
         </form>
       ) : null}
-      {naming.isError ? (
+      {sameName && how === 'new' ? (
+        <SameName
+          name={typed}
+          people={sameName}
+          busy={busy}
+          onSame={(personId, identity) =>
+            naming.mutate({
+              ids: faceIds,
+              label: identity?.person?.display_name ?? typed, // (typed in another case, perhaps)
+              ...(identity ? { identity_id: identity.id } : { person_id: personId }),
+            })
+          }
+          onDifferent={() =>
+            naming.mutate({
+              ids: faceIds,
+              new_person_name: typed,
+              allow_same_name: true,
+              label: typed,
+            })
+          }
+          onCancel={() => naming.reset()}
+        />
+      ) : null}
+      {naming.isError && !inUse ? (
         <div role="alert" className="flex flex-col items-start gap-1 text-sm text-destructive">
           <p>{errorMessage(naming.error)}</p>
           <Button
