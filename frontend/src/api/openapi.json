@@ -531,6 +531,16 @@
             "title": "Clear",
             "type": "boolean"
           },
+          "face_crop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MediaReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "representation_id": {
             "title": "Representation Id",
             "type": "string"
@@ -555,6 +565,7 @@
           "representation_id",
           "source_id",
           "bounding_box",
+          "face_crop",
           "similarity",
           "clear"
         ],

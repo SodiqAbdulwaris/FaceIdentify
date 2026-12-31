@@ -11,8 +11,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
+import pytest
 from sqlalchemy import func, select, update
 
+from backend.api.routes import faces_to_name
 from backend.app.identities.models import (
     Evidence,
     EvidenceCandidate,
@@ -56,6 +58,7 @@ class Scene:
         representation: str = "ACTIVE",
         abstained: bool = True,
         source_fields: dict[str, Any] | None = None,
+        at_ms: int | None = None,  # when in a video it was seen
     ) -> uuid.UUID:
         """One face recognition declined to place; returns its representation id."""
         assert self.api.backend.library is not None
@@ -80,6 +83,8 @@ class Scene:
                 run,
                 state=observation,
                 sequence_in_run=earlier,
+                timestamp_ms=at_ms,
+                frame_index=None if at_ms is None else at_ms // 40,
                 **({"execution_segment_id": segment} if segment else {}),
             )
             face = build.representation(
@@ -182,7 +187,8 @@ async def test_the_unplaced_faces_of_visible_pictures_are_listed(
     s.add(CARA, source_fields={"state": "RECYCLED"})
     s.add(CARA, source_fields={"state": "DELETED"})
     s.add(CARA, source_fields={"state": "DELETING"})
-    s.add(CARA, source_fields={"kind": "VIDEO"})  # a picture is what a crop can be cut from
+    s.add(CARA, source_fields={"kind": "CAMERA", "original_artifact_id": None}, at_ms=0)
+    s.add(CARA, source_fields={"kind": "VIDEO", "state": "RECYCLED"}, at_ms=0)
     s.add(CARA, observation="SUPERSEDED")
     s.add(CARA, representation="SUPERSEDED")
 
@@ -193,6 +199,47 @@ async def test_the_unplaced_faces_of_visible_pictures_are_listed(
     assert body["total_faces"] == 2
     face = listed[0]
     assert set(face) >= {"representation_id", "source_id", "bounding_box", "similarity"}
+
+
+async def test_video_faces_are_listed_with_their_own_picture_and_named_with_their_time(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)
+    video = s.source(kind="VIDEO")
+    faces = [s.add(ALICE, source=video, at_ms=ms) for ms in (0, 1520)]
+    picture = s.add(ALICE)
+
+    [group] = (await read(api))["groups"]
+
+    crops = {f["representation_id"]: f["face_crop"] for f in group["faces"]}
+    assert set(crops) == {str(f) for f in (*faces, picture)}
+    assert crops[str(picture)] is None  # (the screen cuts it out of the picture)
+    assert crops[str(faces[0])]["url"].startswith(f"/api/v1/sources/{video}/faces/")
+
+    named = await api.client.post(
+        NAME, json={"representation_ids": list(crops), "new_person_name": "Alice"}
+    )
+
+    assert named.status_code == 200, named.text
+    shown_in = (await api.client.get(f"/api/v1/sources/{video}/occurrences")).json()["items"]
+    assert sorted(o["start_ms"] for o in shown_in) == [0, 1520]
+    assert (await read(api))["groups"] == []
+
+
+async def test_a_long_video_does_not_push_the_pictures_out(
+    api: Api, new_id: SeededUUIDs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(faces_to_name, "MAX_FACES", 2)
+    s = scene(api, new_id)
+    video = s.source(kind="VIDEO")
+    for ms in (0, 520, 1000):
+        s.add(ALICE, source=video, at_ms=ms)
+    picture = s.add(BOB)
+
+    body = await read(api)
+
+    assert (body["total_faces"], body["grouped_faces"]) == (4, 2)
+    assert [str(picture)] in shown(body)
 
 
 async def test_a_face_that_is_placed_is_not_listed(api: Api, new_id: SeededUUIDs) -> None:
@@ -618,7 +665,9 @@ async def test_a_picture_recycled_after_it_was_shown_cannot_be_named(
 ) -> None:
     s = scene(api, new_id)
     shown = s.add(ALICE)
-    video = s.add(ALICE, source_fields={"kind": "VIDEO"})  # never listed, so never nameable here
+    camera = s.add(  # never listed, so never nameable here
+        ALICE, source_fields={"kind": "CAMERA", "original_artifact_id": None}, at_ms=0
+    )
     recycled = s.add(ALICE)
     assert api.backend.library is not None
     with api.backend.library.session_factory() as session:
@@ -640,13 +689,13 @@ async def test_a_picture_recycled_after_it_was_shown_cannot_be_named(
     response = await api.client.post(
         NAME,
         json={
-            "representation_ids": [str(shown), str(video), str(recycled)],
+            "representation_ids": [str(shown), str(camera), str(recycled)],
             "new_person_name": "Cara",
         },
     )
 
     body = error(response, 409, "FACES_CHANGED")
-    assert sorted(body["details"]["representation_ids"]) == sorted([str(video), str(recycled)])
+    assert sorted(body["details"]["representation_ids"]) == sorted([str(camera), str(recycled)])
     assert dump(api) == before
 
 
