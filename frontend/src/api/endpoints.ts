@@ -76,6 +76,8 @@ export const endpoints = (api: ApiClient) => ({
 
   search: (q: string, recycled: 'include' | 'exclude' = 'exclude') =>
     api.get<SearchResponse>(`${V1}/search`, { q, recycled }),
+  searchPeople: (q: string) =>
+    api.get<SearchResponse>(`${V1}/search`, { q, types: 'people,identities' }),
 
   searchFaceByPath: (path: string) =>
     api.post<FaceSearchResponse>(`${V1}/search/face?include_crops=true`, { path }),

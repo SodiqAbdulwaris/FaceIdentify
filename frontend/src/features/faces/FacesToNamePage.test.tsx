@@ -938,6 +938,39 @@ describe('faces to name', () => {
       expect(await screen.findByText('Named 2 faces as Bobby.')).toBeInTheDocument()
     })
 
+    it('offers nobody for a new name until its own answer is in', async () => {
+      const user = userEvent.setup()
+      let answer = () => {}
+      const slow = new Promise<void>((resolve) => (answer = resolve))
+      const { calls } = open(
+        [alikeTwo],
+        [
+          {
+            path: '/api/v1/search',
+            respond: async ({ query }) => {
+              if (query.get('q') === 'ali') return searched([hit({ display_name: 'Alice' })])
+              if (query.get('q') === 'bob') await slow
+              return searched([hit({ id: 'p9', display_name: 'Bob', identity_ids: ['i9'] })])
+            },
+          },
+        ],
+      )
+      await groupOnScreen({ name: '2 faces that look alike' })
+      const box = screen.getByLabelText('Who is this?')
+      await user.type(box, 'ali')
+      await screen.findByRole('button', { name: 'Alice' })
+
+      await user.tripleClick(box)
+      await user.keyboard('bob{Enter}{Enter}')
+
+      expect(await screen.findByText('Looking for “bob”…')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Alice' })).toBeNull()
+      expect(screen.queryByRole('button', { name: /New person/ })).toBeNull()
+      expect(body(calls)).toBeUndefined()
+      answer()
+      expect(await screen.findByRole('button', { name: 'Bob' })).toBeEnabled()
+    })
+
     it('shows a few and asks for more letters, and closes when it is left', async () => {
       const user = userEvent.setup()
       const many = Array.from({ length: 9 }, (_, n) =>
