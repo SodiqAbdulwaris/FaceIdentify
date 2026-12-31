@@ -59,6 +59,7 @@ class Scene:
         abstained: bool = True,
         source_fields: dict[str, Any] | None = None,
         at_ms: int | None = None,  # when in a video it was seen
+        score_seen: float | None = None,  # how sure the detector was
     ) -> uuid.UUID:
         """One face recognition declined to place; returns its representation id."""
         assert self.api.backend.library is not None
@@ -84,6 +85,7 @@ class Scene:
                 state=observation,
                 sequence_in_run=earlier,
                 timestamp_ms=at_ms,
+                quality_json=None if score_seen is None else {"detection_score": score_seen},
                 frame_index=None if at_ms is None else at_ms // 40,
                 **({"execution_segment_id": segment} if segment else {}),
             )
@@ -165,7 +167,7 @@ def dump(api: Api) -> dict[str, list[str]]:
         }
 
 
-async def read(api: Api, **query: int) -> dict[str, Any]:
+async def read(api: Api, **query: int | str) -> dict[str, Any]:
     response = await api.client.get(URL, params=query)
     assert response.status_code == 200, response.text
     body: dict[str, Any] = response.json()
@@ -260,6 +262,7 @@ async def test_nothing_to_name_is_an_empty_screen(api: Api) -> None:
     assert await read(api) == {
         "total_faces": 0,
         "grouped_faces": 0,
+        "unclear_faces": 0,
         "total_groups": 0,
         "groups": [],
     }
@@ -864,3 +867,31 @@ async def test_two_thousand_unplaced_faces_are_still_read_in_a_few_seconds(
     assert (body["total_faces"], body["grouped_faces"]) == (2000, 2000)
     assert len(body["groups"]) == 20  # a page, not everything
     assert seconds < 10
+
+
+# --- unclear faces -----------------------------------------------------------------
+
+
+async def test_a_group_of_only_unclear_faces_is_listed_apart(api: Api, new_id: SeededUUIDs) -> None:
+    s = scene(api, new_id)
+    clear, doubtful = s.add(ALICE), s.add(ALICE, score_seen=0.55)  # one clear face is enough
+    known = s.add(CARA, score_seen=0.55, suggested=s.person())  # and so is a person it resembles
+    blurred = s.add(BOB, score_seen=0.55)
+
+    first, unclear = await read(api), await read(api, show="unclear")
+
+    assert sorted(shown(first)) == sorted([sorted([str(clear), str(doubtful)]), [str(known)]])
+    assert shown(unclear) == [[str(blurred)]]
+    assert (first["total_faces"], first["unclear_faces"], first["total_groups"]) == (4, 1, 2)
+    assert (unclear["total_faces"], unclear["unclear_faces"], unclear["total_groups"]) == (4, 1, 1)
+
+
+async def test_a_small_face_is_unclear_when_the_picture_size_is_known(
+    api: Api, new_id: SeededUUIDs
+) -> None:
+    s = scene(api, new_id)  # (a face is a fifth of the width and three tenths of the height)
+    small = s.add(ALICE, source_fields={"width": 200, "height": 200})
+    large = s.add(BOB, source_fields={"width": 2000, "height": 2000})
+
+    assert shown(await read(api)) == [[str(large)]]
+    assert shown(await read(api, show="unclear")) == [[str(small)]]

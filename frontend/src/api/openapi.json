@@ -592,11 +592,16 @@
           "total_groups": {
             "title": "Total Groups",
             "type": "integer"
+          },
+          "unclear_faces": {
+            "title": "Unclear Faces",
+            "type": "integer"
           }
         },
         "required": [
           "total_faces",
           "grouped_faces",
+          "unclear_faces",
           "total_groups",
           "groups"
         ],
@@ -3466,6 +3471,20 @@
       "get": {
         "operationId": "faces_to_name",
         "parameters": [
+          {
+            "in": "query",
+            "name": "show",
+            "required": false,
+            "schema": {
+              "default": "clear",
+              "enum": [
+                "clear",
+                "unclear"
+              ],
+              "title": "Show",
+              "type": "string"
+            }
+          },
           {
             "in": "query",
             "name": "limit",

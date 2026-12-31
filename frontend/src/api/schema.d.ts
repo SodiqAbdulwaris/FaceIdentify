@@ -1440,6 +1440,8 @@ export interface components {
             total_faces: number;
             /** Total Groups */
             total_groups: number;
+            /** Unclear Faces */
+            unclear_faces: number;
         };
         /** FfmpegRetryResult */
         FfmpegRetryResult: {
@@ -2601,6 +2603,7 @@ export interface operations {
     faces_to_name: {
         parameters: {
             query?: {
+                show?: "clear" | "unclear";
                 limit?: number;
                 offset?: number;
             };
