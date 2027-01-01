@@ -196,6 +196,23 @@ async def test_a_library_held_by_another_backend_fails_without_taking_it(
     assert lock_is_free(settings.library_root)
 
 
+async def test_a_library_that_is_still_closing_is_waited_for(
+    tmp_path: Path, clock: FrozenClock, new_id: SeededUUIDs
+) -> None:
+    """An application closed and opened again at once: the one before holds the library a while."""
+    settings = replace(settings_for(tmp_path, clock, new_id), lock_wait=30)
+    app, backend = app_and_backend(settings, token())
+    before = LibraryLock(settings.library_root)
+    before.acquire()
+    closing = threading.Timer(0.3, before.release)
+    closing.start()
+
+    async with app.router.lifespan_context(app):
+        assert await settled(backend)
+        assert backend.state is LifecycleState.READY
+    closing.join()
+
+
 async def test_recovery_runs_before_the_application_reports_ready(
     tmp_path: Path, clock: FrozenClock, new_id: SeededUUIDs
 ) -> None:

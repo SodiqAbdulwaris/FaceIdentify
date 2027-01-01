@@ -94,6 +94,7 @@ class LibrarySettings:
     transaction_retry: TransactionRetry
     index_batch: int
     max_index_passes: int
+    lock_wait: float = 0  # seconds to wait for a process that is still closing the library
 
 
 # Provisional (unmeasured) bounds on one imported image: the host's choice until they are measured.
@@ -445,6 +446,7 @@ class Backend:
                 transaction_retry=settings.transaction_retry,
                 index_batch=settings.index_batch,
                 max_index_passes=settings.max_index_passes,
+                lock_wait=settings.lock_wait,
             )
             library = opened.__enter__()
         except Exception as error:  # noqa: BLE001 - any failure is FAILED, reported by class name
