@@ -44,7 +44,7 @@ from backend.ml.contracts.protocol import ContractError, MLErrorCode, MLOperatio
 from backend.ml.contracts.shared_memory import SharedMemoryDescriptor
 from backend.ml.perception import alignment, detection
 from backend.ml.worker.loop import Handler, HandlerContext, HandlerResult, WorkerError
-from backend.ml.worker.onnx_session import adapter_of, load_sized
+from backend.ml.worker.onnx_session import adapter_of, load_session
 
 DETECTOR = "FACE_DETECTOR"
 EMBEDDER = "FACE_REPRESENTATION"
@@ -52,12 +52,13 @@ _KINDS = {DETECTOR, EMBEDDER}
 # The contract each kind of component is served with: this module implements these two and no
 # other, so a variant that needs another is not served (and never reported as if it were).
 CONTRACTS = {DETECTOR: detection.VERSION, EMBEDDER: alignment.VERSION}
-# The sizes the reference models' files leave open, by name, and the input they are always given.
-INPUTS: dict[str, tuple[dict[str, int], tuple[int, ...]]] = {
-    DETECTOR: ({"?": 640}, (1, 3, 640, 640)),
-    EMBEDDER: ({"None": 1}, (1, 3, 112, 112)),
+# The sizes the two reference files leave open, by name, as the contracts above always send them.
+# By the file's SHA-256: another model may give the same name to something else.
+SIZES: dict[str, dict[str, int]] = {
+    "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91": {"?": 640},  # det_10g
+    "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43": {"None": 1},  # w600k_r50
 }
-type Loader = Callable[[Path, bytes, str, Mapping[str, int], tuple[int, ...]], ort.InferenceSession]
+type Loader = Callable[[Path, bytes, str, Mapping[str, int]], ort.InferenceSession]
 _SHA256 = re.compile(r"[0-9a-f]{64}")  # (matched whole: `$` would let a final newline by)
 _FIELDS = {
     "component_version_id",
@@ -182,7 +183,10 @@ class _Components:
         session = self._sessions.get(variant.runtime_variant_id)
         if session is None:
             session = self._loader(
-                variant.model_path, variant.sha256, variant.provider, *INPUTS[kind]
+                variant.model_path,
+                variant.sha256,
+                variant.provider,
+                SIZES.get(variant.sha256.hex(), {}),
             )
             self._check_shape(variant, session)
             self._sessions[variant.runtime_variant_id] = session
@@ -228,7 +232,7 @@ def _read_image(descriptor: SharedMemoryDescriptor) -> Image.Image:
 def build_handlers(
     config_text: str,
     *,
-    loader: Loader = load_sized,
+    loader: Loader = load_session,
 ) -> dict[MLOperation, Handler]:
     """The worker factory: the operations the configuration has a variant for."""
     variants = parse_config(config_text)

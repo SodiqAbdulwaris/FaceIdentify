@@ -1011,6 +1011,27 @@ def test_a_damaged_index_is_noticed_although_it_was_read_before(
         coordinator.open_for_recognition(space.id)
 
 
+def test_the_index_is_searched_from_memory_while_a_pass_replaces_it(
+    coordinator: IndexCoordinator, space: RepresentationSpace, build: ModelFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    queue(build, active(build, space, 1), "ADD")
+    run(coordinator, build)
+    before = coordinator.open_for_recognition(space.id)
+    original, seen = coordinator._apply_one, []
+
+    def meanwhile(*args: Any) -> Any:
+        seen.append(coordinator.open_for_recognition(space.id))
+        return original(*args)
+
+    monkeypatch.setattr(coordinator, "_apply_one", meanwhile)
+    queue(build, active(build, space, 2), "ADD")
+    run(coordinator, build)
+
+    assert seen == [before]
+    assert len(coordinator.open_for_recognition(space.id)) == 2
+
+
 def test_an_index_replaced_while_it_is_read_is_not_kept(
     coordinator: IndexCoordinator, space: RepresentationSpace, build: ModelFactory,
     monkeypatch: pytest.MonkeyPatch,

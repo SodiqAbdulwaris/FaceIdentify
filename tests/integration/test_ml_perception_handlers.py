@@ -19,6 +19,7 @@ import onnxruntime as ort
 import pytest
 from onnxruntime.capi import onnxruntime_pybind11_state as ort_errors
 
+from backend.app.runtime.model_install import KNOWN_FILES
 from backend.infrastructure.resources.shared_memory import AttachedSegment, SegmentLedger
 from backend.ml.contracts.messages import (
     DetectFacesInput,
@@ -42,12 +43,12 @@ from backend.ml.worker.onnx_session import (
     adapter_name,
     adapter_of,
     load_session,
-    load_sized,
 )
 from backend.ml.worker.perception_handlers import (
     CONTRACTS,
     DETECTOR,
     EMBEDDER,
+    SIZES,
     ConfigError,
     build_handlers,
     parse_config,
@@ -831,35 +832,38 @@ def directml_session(
     return path, hashlib.sha256(data).digest(), asked
 
 
-@pytest.mark.parametrize(
-    ("outcomes", "shape", "loads"),
-    [
-        (["start"], (1, 3, 112, 112), 1),
-        (["start", "start"], ("batch", 3, 112, 112), 2),  # another model: loaded as it is
-        (["model", "start"], (1, 3, 112, 112), 2),  # one that does not load with its sizes fixed
-    ],
-)
-def test_directml_is_given_the_sizes_a_reference_model_leaves_open(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcomes: list[str], shape: Any, loads: int
-) -> None:
-    path, digest, asked = directml_session(tmp_path, monkeypatch, outcomes, shape)
-
-    session = load_sized(path, digest, DML, {"None": 1}, (1, 3, 112, 112))
-
-    assert len(asked) == loads
-    assert session.get_inputs()[0].shape == shape
-
-
-def test_a_gpu_that_cannot_start_is_tried_without_the_sizes_too(
+def test_only_directml_is_given_the_sizes_a_reference_model_leaves_open(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    path, digest, asked = directml_session(tmp_path, monkeypatch, ["fail", "fail"])
+    path, digest, asked = directml_session(tmp_path, monkeypatch, ["start", "cpu"])
+    given: list[tuple[str, int]] = []
+    monkeypatch.setattr(
+        ort.SessionOptions,
+        "add_free_dimension_override_by_name",
+        lambda self, name, size: given.append((name, size)),
+    )
 
-    with pytest.raises(WorkerError) as refused:
-        load_sized(path, digest, DML, {"None": 1}, (1, 3, 112, 112))
+    load_session(path, digest, DML, {"None": 1})
+    load_session(path, digest, CPU, {"None": 1})
 
-    assert refused.value.code is MLErrorCode.RUNTIME_INITIALIZATION_FAILED
-    assert len(asked) == 2 * 2  # the two adapters, with the sizes and without
+    assert given == [("None", 1)]
+    assert len(asked) == 2  # one attempt each
+
+
+def test_the_sizes_are_those_of_the_reference_files_and_of_no_other_model(
+    models: dict[str, Any], ledger: SegmentLedger
+) -> None:
+    assert set(SIZES) == {known.sha256 for known in KNOWN_FILES}
+    given: list[Any] = []
+
+    def loader(path: Path, digest: bytes, provider: str, sizes: Any) -> ort.InferenceSession:
+        given.append(sizes)
+        return load_session(path, digest, provider, sizes)
+
+    handlers = build_handlers(models["config"], loader=loader)
+    run(handlers, detect_request((image_segment(ledger, picture(64, 64)),)), ledger)
+
+    assert given == [{}]
 
 
 def test_directml_asks_for_the_high_performance_gpu_first(
