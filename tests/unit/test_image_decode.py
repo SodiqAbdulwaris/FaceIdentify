@@ -112,12 +112,13 @@ def test_channels_are_in_rgb_order() -> None:
     assert decoded.pixels[0, 0].tolist() == [255, 0, 0]
 
 
-def test_the_result_can_be_written_to() -> None:
-    decoded = decode_image(encoded("PNG"), max_pixels=LIMIT)
+def test_the_result_is_read_only_plain_memory() -> None:
+    """It is sent to the worker and cut from, never changed: a copy only to write to costs 15 ms."""
+    pixels = decode_image(encoded("PNG"), max_pixels=LIMIT).pixels
 
-    decoded.pixels[0, 0, 0] = 1  # (a read-only result would raise)
-
-    assert decoded.pixels[0, 0, 0] == 1
+    assert not pixels.flags.writeable
+    assert pixels.flags.c_contiguous
+    assert pixels.dtype == np.uint8
 
 
 # --- anything that is not plain 8-bit colour ---------------------------------------------------

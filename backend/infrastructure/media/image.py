@@ -166,9 +166,15 @@ def _to_rgb(image: Image.Image) -> NDArray[np.uint8]:
         grey = np.asarray(image, dtype=np.uint32)
         scaled = ((grey * 255 + 32767) // 65535).astype(np.uint8)  # (rounded, not clipped)
         return np.stack([scaled] * 3, axis=-1)
-    # A copy, so the array owns its memory, is writable and does not depend on Pillow's buffer.
     colour = image if image.mode == "RGB" else image.convert("RGB")
-    return np.array(colour, dtype=np.uint8, order="C")
+    colour.load()
+    # All of it in one go: `np.asarray(image)` joins hundreds of small pieces, and a 12 MP
+    # photograph takes 74 ms instead of 20. The array is read-only and does not use Pillow's memory.
+    encoder = Image._getencoder("RGB", "raw", ("RGB",))
+    encoder.setimage(colour.im, (0, 0, *colour.size))
+    _, status, pixels = encoder.encode(colour.width * colour.height * 3)
+    assert status == 1  # (finished: the buffer holds exactly the image)
+    return np.frombuffer(pixels, np.uint8).reshape(colour.height, colour.width, 3)
 
 
 def decode_image(
