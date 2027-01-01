@@ -37,7 +37,7 @@ pub struct FolderMedia {
     pub bytes: u64,
     /// Pictures of a kind that cannot be imported.
     pub unsupported: usize,
-    /// Folders that could not be read.
+    /// Folders that could not be read to their end, and names that cannot be passed on.
     pub unreadable: usize,
 }
 
@@ -56,7 +56,11 @@ pub fn media_in(folder: &Path) -> io::Result<FolderMedia> {
             found.unreadable += 1;
             continue;
         };
-        for entry in entries.flatten() {
+        for entry in entries {
+            let Ok(entry) = entry else {
+                found.unreadable += 1; // (a drive that went away, for example)
+                break;
+            };
             let Ok(facts) = entry.metadata() else {
                 continue; // (of the entry itself, never of where a link leads; gone meanwhile)
             };
@@ -74,12 +78,13 @@ pub fn media_in(folder: &Path) -> io::Result<FolderMedia> {
                 .unwrap_or_default();
             let video = VIDEO_EXTENSIONS.contains(&kind.as_str());
             if video || IMAGE_EXTENSIONS.contains(&kind.as_str()) {
-                // (a name that is not Unicode cannot cross to the web view)
-                if let Some(text) = path.to_str() {
-                    found.files.push(text.to_owned());
-                    found.videos += usize::from(video);
-                    found.bytes += facts.len();
-                }
+                let Some(text) = path.to_str() else {
+                    found.unreadable += 1; // (not Unicode: it cannot cross to the web view)
+                    continue;
+                };
+                found.files.push(text.to_owned());
+                found.videos += usize::from(video);
+                found.bytes += facts.len();
             } else if UNSUPPORTED_PICTURES.contains(&kind.as_str()) {
                 found.unsupported += 1;
             }
@@ -749,6 +754,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn a_folder_gives_its_pictures_and_videos_and_never_what_a_link_leads_to() {
+        use std::os::windows::ffi::OsStringExt;
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("photos");
         let put = |path: &str| {
@@ -762,6 +768,8 @@ mod tests {
         let clip = put("trips\\clip.mp4");
         put("notes.txt");
         put("phone.heic");
+        let odd = std::ffi::OsString::from_wide(&[0xD800, 0x2E, 0x6A, 0x70, 0x67]); // (".jpg")
+        fs::write(folder.join(odd), "1234").unwrap();
         put("no extension");
         put("Library\\database\\library.db");
         put("Library\\originals\\already.jpg");
@@ -795,7 +803,7 @@ mod tests {
 
         assert_eq!(found.files, [first, deep, clip]);
         assert_eq!((found.videos, found.bytes), (1, 12));
-        assert_eq!((found.unsupported, found.unreadable), (1, 0));
+        assert_eq!((found.unsupported, found.unreadable), (1, 1));
         assert!(media_in(&folder.join("absent")).is_err());
         assert_eq!(
             media_in(&folder.join("Library")).unwrap(),

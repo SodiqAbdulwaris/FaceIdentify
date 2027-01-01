@@ -30,10 +30,14 @@ export function FolderQuestion({
     unsupported > 0
       ? `${counted(unsupported, 'picture is', 'pictures are')} of a kind FaceIdentify cannot read (HEIC, GIF or TIFF).`
       : '',
-    unreadable > 0 ? `${counted(unreadable, 'folder', 'folders')} could not be read.` : '',
+    unreadable > 0
+      ? `${counted(unreadable, 'folder or file', 'folders or files')} could not be read.`
+      : '',
   ].filter(Boolean)
-  const first = useRef<HTMLButtonElement>(null)
-  useEffect(() => first.current?.focus(), [])
+  // The question takes the focus, not its button: it is read out, and a key pressed meanwhile does
+  // not start an import.
+  const question = useRef<HTMLDivElement>(null)
+  useEffect(() => question.current?.focus(), [])
 
   return (
     <div
@@ -41,21 +45,19 @@ export function FolderQuestion({
       aria-label="Import a folder"
       className="flex flex-col gap-3 rounded-lg border p-4"
     >
-      <p>
-        {empty ? 'No photos or videos to import were found in ' : `Import ${what.join(' and ')} from `}
-        <code className="break-all">{folder}</code>
-        {empty ? '.' : ' and its subfolders?'}
-      </p>
-      {details.length > 0 ? (
-        <p className="text-sm text-muted-foreground">{details.join(' ')}</p>
-      ) : null}
+      <div ref={question} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+        <p>
+          {empty ? 'No photos or videos to import were found in ' : `Import ${what.join(' and ')} from `}
+          <code className="break-all">{folder}</code>
+          {empty ? '.' : ' and its subfolders?'}
+        </p>
+        {details.length > 0 ? (
+          <p className="text-sm text-muted-foreground">{details.join(' ')}</p>
+        ) : null}
+      </div>
       <div className="flex gap-2">
-        {empty ? null : (
-          <Button ref={first} onClick={onImport}>
-            Import
-          </Button>
-        )}
-        <Button ref={empty ? first : undefined} variant="outline" onClick={onCancel}>
+        {empty ? null : <Button onClick={onImport}>Import</Button>}
+        <Button variant="outline" onClick={onCancel}>
           {empty ? 'Close' : 'Cancel'}
         </Button>
       </div>
