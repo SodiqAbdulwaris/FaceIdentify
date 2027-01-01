@@ -23,14 +23,14 @@ export function useObjectUrl(blob: Blob | undefined): string | undefined {
 }
 
 /**
- * A source's original, fetched with the launch token (an `<img src>` cannot send it) and shown
+ * A source's original (or its small preview, for a list), fetched with the launch token (an `<img src>` cannot send it) and shown
  * through an object URL. The bytes of an imported original never change, so they are kept.
  */
-export function useSourceImage(sourceId: string, enabled = true) {
+export function useSourceImage(sourceId: string, enabled = true, small = false) {
   const { endpoints } = useBackend()
   const media = useQuery({
-    queryKey: keys.sourceMedia(sourceId),
-    queryFn: () => endpoints.sourceMedia(sourceId),
+    queryKey: small ? keys.sourcePreview(sourceId) : keys.sourceMedia(sourceId),
+    queryFn: () => (small ? endpoints.sourcePreview(sourceId) : endpoints.sourceMedia(sourceId)),
     staleTime: Infinity,
     gcTime: 5 * 60_000,
     enabled,

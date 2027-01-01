@@ -3,8 +3,8 @@
 What a person sees is what has been made authoritative. An observation, occurrence or identity that
 is still `PENDING` (a run's private output) is never listed or returned, whatever its ids; only
 `ACTIVE` ones are. A representative observation that is not `ACTIVE` is simply absent. Bounding
-boxes are the normalized coordinates the pipeline stored. No face crops exist yet, so `face_crop`
-is always `null` (the field is in the contract so it does not change when they do).
+boxes are the normalized coordinates the pipeline stored. `face_crop` is where the face's own
+picture is served (`face_picture`).
 """
 
 import uuid
@@ -61,7 +61,7 @@ class ObservationBrief(BaseModel):
     id: str
     source_id: str
     bounding_box: BoundingBox
-    face_crop: MediaReference | None
+    face_crop: MediaReference
 
 
 class PersonReference(BaseModel):
@@ -122,16 +122,14 @@ def _representatives(session: Session, ids: list[uuid.UUID | None]) -> dict[uuid
     return {o.id: o for o in session.scalars(select(Observation).where(Observation.id.in_(wanted)))}
 
 
-def face_picture(observation: Observation) -> MediaReference | None:
-    """Where a face's own picture is served. None for a face in an image: the screen cuts it out."""
+def face_picture(observation: Observation) -> MediaReference:
+    """Where a face's own picture is served."""
     if observation.face_crop_artifact_id is not None:  # a camera face: its crop was kept
         picture_id = observation.face_crop_artifact_id
         url = f"/api/v1/cameras/{observation.source_id}/faces/{observation.id}/crop"
-    elif observation.timestamp_ms is not None:  # a video face: cut from its frame when asked for
+    else:  # cut from its picture, or its video's frame, when asked for
         picture_id = observation.id
         url = f"/api/v1/sources/{observation.source_id}/faces/{observation.id}/crop"
-    else:
-        return None
     return MediaReference(id=str(picture_id), kind="FACE_CROP", url=url, content_type="image/jpeg")
 
 

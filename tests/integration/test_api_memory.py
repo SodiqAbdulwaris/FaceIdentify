@@ -87,7 +87,9 @@ async def test_a_processed_image_shows_its_face_and_the_identity_made_for_it(
     assert occurrence["kind"] == "IMAGE"
     box = occurrence["representative_observation"]["bounding_box"]
     assert box == pytest.approx({"x": 0.1, "y": 0.2, "width": 0.4, "height": 0.7})
-    assert occurrence["representative_observation"]["face_crop"] is None  # none exist yet
+    face = occurrence["representative_observation"]
+    assert face["face_crop"]["url"] == f"/api/v1/sources/{source['id']}/faces/{face['id']}/crop"
+    assert (await api.client.get(face["face_crop"]["url"])).status_code == 200
     [identity] = identities["items"]
     assert identity["id"] == occurrence["identity_id"]
     assert identity["state"] == "ACTIVE"

@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { failure, page, renderApp } from '@/test/harness'
-import { detail, identity, occurrence } from '@/test/fixtures'
+import { crop, detail, identity, occurrence } from '@/test/fixtures'
 
 const SOURCE = '/api/v1/sources/s1'
 const RESOLVE = '/api/v1/representations/r1/resolve'
@@ -11,7 +11,7 @@ const unresolved = (over: Record<string, unknown> = {}) => ({
   representation_id: 'r1',
   observation_id: 'ob9',
   bounding_box: { x: 0.2, y: 0.1, width: 0.3, height: 0.4 },
-  face_crop: null,
+  face_crop: crop('s1', 'ob9'),
   likely: [
     { identity_id: 'i7', person: null, similarity: 0.412 },
     { identity_id: 'i8', person: { id: 'p8', display_name: 'Bob', revision: 1 }, similarity: 0.38 },

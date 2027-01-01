@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { failure, page, renderApp, type Handler } from '@/test/harness'
-import { identity } from '@/test/fixtures'
+import { crop, identity } from '@/test/fixtures'
 
 const FACES = '/api/v1/faces-to-name'
 const NAME = `${FACES}/name`
@@ -15,7 +15,7 @@ const face = (n: number, over: Record<string, unknown> = {}) => ({
   representation_id: `r${n}`,
   source_id: `s${n}`,
   bounding_box: { x: 0.2, y: 0.1, width: 0.3, height: 0.4 },
-  face_crop: null,
+  face_crop: crop(`s${n}`, `ob${n}`),
   similarity: null,
   ...over,
 })
@@ -45,7 +45,6 @@ const searched = (people: unknown[] = [], identities: unknown[] = []) => ({
 function open(groups: { faces: unknown[] }[], extra: Handler[] = []) {
   return renderApp('/faces-to-name', [
     { path: FACES, respond: listing(groups) },
-    { path: /\/sources\/s\d+\/media$/, respond: 'bytes' },
     { path: '/api/v1/identities', respond: page([identity({ id: 'i2' })]) },
     { path: /\/identities\/i\d$/, respond: identity({ id: 'i8', person: BOB.person }) },
     { path: '/api/v1/search', respond: searched() },
@@ -529,7 +528,7 @@ describe('faces to name', () => {
     const user = userEvent.setup()
     const { calls } = open(
       [group('g1', [face(1), face(2)])],
-      [{ path: '/api/v1/sources/s2/media', respond: () => failure(404, 'NOT_FOUND', 'Gone.') }],
+      [{ path: crop('s2', 'ob2').url, respond: () => failure(404, 'NOT_FOUND', 'Gone.') }],
     )
 
     const lookalikes = await groupOnScreen({ name: '2 faces that look alike' })
@@ -571,7 +570,7 @@ describe('faces to name', () => {
       [group('g1', [face(1), face(2)])],
       [
         {
-          path: '/api/v1/sources/s2/media',
+          path: crop('s2', 'ob2').url,
           respond: async () => {
             await held // the second picture is still on its way
             return 'bytes'

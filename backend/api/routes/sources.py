@@ -20,6 +20,7 @@ database and file work in a worker thread and the event loop stays free.
 """
 
 import io
+import threading
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import datetime
@@ -27,8 +28,10 @@ from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, BinaryIO, Literal
 
+import numpy as np
 from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from numpy.typing import NDArray
 from PIL import Image
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import Select, select
@@ -45,7 +48,7 @@ from backend.api.pagination import (
     invalid_cursor,
 )
 from backend.api.startup import Backend, MediaLimits
-from backend.app.cameras.encounters import crop_face
+from backend.app.cameras.encounters import CROP_MARGIN, crop_face
 from backend.app.memory.models import Observation, ObservationState
 from backend.app.processing.models import ProcessingRun
 from backend.app.processing.video_chunks import VideoProcessing
@@ -86,8 +89,11 @@ from backend.app.sources.repository import LibraryCursor, SourceRepository
 from backend.infrastructure.media.frames import frame_at
 from backend.infrastructure.media.image import (
     CorruptImageError,
+    ImageError,
     ImageTooLargeError,
     UnsupportedImageError,
+    decode_image,
+    read_at_most,
 )
 from backend.infrastructure.media.video import (
     CorruptVideoError,
@@ -103,6 +109,10 @@ router = APIRouter(prefix="/sources", tags=["sources"])
 
 NOT_PROCESSED = "NOT_PROCESSED"
 _CHUNK = 64 * 1024
+# Photographs decoded at once for the screen: each can take a few hundred MB while it is open.
+DECODING = threading.BoundedSemaphore(4)
+PREVIEW_SIDE = 640  # of a picture in the Library: up to twice the size it is drawn at
+FACE_SIDE = 192  # of a face with its margin: up to twice the size a tile is drawn at
 
 
 # --- schemas --------------------------------------------------------------------------------
@@ -323,6 +333,9 @@ def media_limits(backend: Annotated[Backend, Depends(get_backend)]) -> MediaLimi
     return backend.media_limits
 
 
+Limits = Annotated[MediaLimits, Depends(media_limits)]
+
+
 # --- routes ---------------------------------------------------------------------------------
 
 
@@ -331,7 +344,7 @@ def import_source(
     body: ImportRequest,
     library: Library,
     backend: Annotated[Backend, Depends(get_backend)],
-    limits: Annotated[MediaLimits, Depends(media_limits)],
+    limits: Limits,
 ) -> SourceDetail:
     use_case = ImportSourceUseCase(
         library.unit_of_work,
@@ -609,29 +622,40 @@ def relink(
     return library.unit_of_work.read(lambda session: _source_detail(session, source_id))
 
 
+def _available_original(library: Any, source_id: uuid.UUID) -> tuple[Source, Artifact]:
+    """A visible image or video, and its original, which is there as far as is known."""
+
+    def find(session: Session) -> tuple[Source, Artifact]:
+        row = session.execute(
+            select(Source, Artifact)
+            .join(Artifact, Source.original_artifact_id == Artifact.id)
+            .where(Source.id == source_id, Source.state.not_in(GONE))
+        ).one_or_none()
+        if row is None:
+            raise source_not_found(source_id)
+        session.expunge_all()  # plain, detached rows: nothing lazy is read after the session
+        return row._tuple()
+
+    source, artifact = library.unit_of_work.read(find)
+    if artifact.state != ArtifactState.AVAILABLE:
+        raise _original_missing(artifact.state)
+    return source, artifact
+
+
+def _original_missing(availability: str) -> ApiError:
+    return ApiError(
+        404, "SOURCE_FILE_MISSING", "The original file is not available.",
+        details={"availability": availability},
+    )  # fmt: skip
+
+
 @router.get("/{source_id}/media", response_model=None)
 def source_media(
     source_id: uuid.UUID,
     library: Library,
     if_none_match: Annotated[str | None, Header()] = None,
 ) -> Response:
-    def find(session: Session) -> Artifact:
-        artifact = session.execute(
-            select(Artifact)
-            .join(Source, Source.original_artifact_id == Artifact.id)
-            .where(Source.id == source_id, Source.state.not_in(GONE))
-        ).scalar_one_or_none()
-        if artifact is None:
-            raise source_not_found(source_id)
-        session.expunge(artifact)  # a plain, detached row: nothing lazy is read after the session
-        return artifact
-
-    artifact = library.unit_of_work.read(find)
-    if artifact.state != ArtifactState.AVAILABLE:
-        raise ApiError(
-            404, "SOURCE_FILE_MISSING", "The original file is not available.",
-            details={"availability": artifact.state},
-        )  # fmt: skip
+    _, artifact = _available_original(library, source_id)
     etag = f'"{artifact.sha256.hex()}"' if artifact.sha256 is not None else None
     headers = {"Cache-Control": "private, no-cache"}
     if etag is not None:
@@ -641,10 +665,7 @@ def source_media(
     try:
         stream = _original_path(library, artifact).open("rb")
     except OSError:
-        raise ApiError(
-            404, "SOURCE_FILE_MISSING", "The original file is not available.",
-            details={"availability": "MISSING"},
-        ) from None  # fmt: skip
+        raise _original_missing("MISSING") from None
     return StreamingResponse(
         _chunks(stream),
         media_type=artifact.mime_type or "application/octet-stream",
@@ -653,13 +674,38 @@ def source_media(
 
 
 @router.get(
+    "/{source_id}/preview",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+)
+def source_preview(source_id: uuid.UUID, library: Library, limits: Limits) -> Response:
+    """An image, small enough for a list of many. Like a face's picture it is made when asked for
+    and never stored, so there is no second copy to keep in step or to delete."""
+    source, artifact = _available_original(library, source_id)
+    if source.kind != SourceKind.IMAGE:
+        raise ApiError(404, "MEDIA_NOT_FOUND", "Only images have a preview.")
+    longest = max(source.width or 0, source.height or 0)
+    try:
+        pixels = _image_pixels(library, artifact, limits, longest, PREVIEW_SIDE)
+    except OSError:
+        raise _original_missing("MISSING") from None
+    return _small_jpeg(pixels, PREVIEW_SIDE)
+
+
+@router.get(
     "/{source_id}/faces/{observation_id}/crop",
     response_class=Response,
     responses={200: {"content": {"image/jpeg": {}}}},
 )
-def video_face(source_id: uuid.UUID, observation_id: uuid.UUID, library: Library) -> Response:
-    """A video's face, cut from the frame it was seen in. It is decoded when asked for and never
-    stored, so forgetting a person or deleting the video leaves no copy behind."""
+def source_face_crop(
+    source_id: uuid.UUID,
+    observation_id: uuid.UUID,
+    library: Library,
+    backend: Annotated[Backend, Depends(get_backend)],
+) -> Response:
+    """A face, cut from its picture or from the video frame it was seen in. It is decoded when
+    asked for and never stored, so forgetting a person or deleting the source leaves no copy (the
+    picture itself stays in the library when a person in it is forgotten)."""
 
     def find(session: Session) -> tuple[Source, Artifact, Observation] | None:
         row = session.execute(
@@ -668,7 +714,6 @@ def video_face(source_id: uuid.UUID, observation_id: uuid.UUID, library: Library
             .join(Observation, Observation.source_id == Source.id)
             .where(
                 Source.id == source_id,
-                Source.kind == SourceKind.VIDEO,
                 Source.state.not_in(GONE),
                 Artifact.state == ArtifactState.AVAILABLE,
                 Observation.id == observation_id,
@@ -682,6 +727,64 @@ def video_face(source_id: uuid.UUID, observation_id: uuid.UUID, library: Library
     if found is None:
         raise _no_face_picture()
     source, artifact, face = found
+    x, y, wide, high = face.bbox_x, face.bbox_y, face.bbox_width, face.bbox_height
+    if source.kind == SourceKind.VIDEO:
+        frame = _video_frame(library, source, artifact, face)
+        crop, _ = crop_face(frame, Detection(0, 0, (x, y, x + wide, y + high), 1.0, None))
+        return _small_jpeg(crop, FACE_SIDE)
+    left, top = max(0.0, x - CROP_MARGIN * wide), max(0.0, y - CROP_MARGIN * high)
+    right = min(1.0, x + (1 + CROP_MARGIN) * wide)
+    bottom = min(1.0, y + (1 + CROP_MARGIN) * high)
+    longest = max((right - left) * (source.width or 0), (bottom - top) * (source.height or 0))
+    try:
+        crop = _image_pixels(
+            library,
+            artifact,
+            media_limits(backend),
+            longest,
+            FACE_SIDE,
+            part=(left, top, right, bottom),
+        )
+    except OSError:
+        raise _no_face_picture() from None
+    return _small_jpeg(crop, FACE_SIDE)
+
+
+def _image_pixels(
+    library: Any,
+    artifact: Artifact,
+    limits: MediaLimits,
+    longest: float,
+    wanted: int,
+    part: tuple[float, float, float, float] = (0, 0, 1, 1),
+) -> NDArray[np.uint8]:
+    """A part of an image, decoded no larger than it takes to show its longest side (`longest`
+    pixels in the image; 0: not known) `wanted` pixels long."""
+    scale = min(1.0, wanted / max(longest, wanted))
+    with DECODING:
+        with _original_path(library, artifact).open("rb") as stream:
+            data = read_at_most(stream, limits.max_bytes)
+        try:
+            if len(data) > limits.max_bytes:  # (a file kept in place can have been replaced)
+                raise CorruptImageError("more bytes than an image may have")
+            return decode_image(data, max_pixels=limits.max_pixels, scale=scale, part=part).pixels
+        except ImageError:
+            raise ApiError(422, "MEDIA_CORRUPT", "The image could not be read.") from None
+
+
+def _small_jpeg(pixels: NDArray[np.uint8], side: int) -> Response:
+    image = Image.fromarray(pixels, "RGB")
+    image.thumbnail((side, side), Image.Resampling.LANCZOS)  # (never made larger)
+    picture = io.BytesIO()
+    image.save(picture, format="JPEG", quality=85)
+    return Response(
+        picture.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"}
+    )
+
+
+def _video_frame(
+    library: Any, source: Source, artifact: Artifact, face: Observation
+) -> NDArray[np.uint8]:
     assert source.width is not None  # (a video import records its size)
     assert source.height is not None
     assert face.timestamp_ms is not None  # (as a video run does for each face)
@@ -705,13 +808,7 @@ def video_face(source_id: uuid.UUID, observation_id: uuid.UUID, library: Library
         raise ApiError(422, "MEDIA_CORRUPT", "The video could not be read.") from None
     if frame is None:
         raise _no_face_picture()
-    box = (face.bbox_x, face.bbox_y, face.bbox_x + face.bbox_width, face.bbox_y + face.bbox_height)
-    crop, _ = crop_face(frame.pixels, Detection(0, 0, box, 1.0, None))
-    picture = io.BytesIO()
-    Image.fromarray(crop, "RGB").save(picture, format="JPEG", quality=90)
-    return Response(
-        picture.getvalue(), media_type="image/jpeg", headers={"Cache-Control": "no-store"}
-    )
+    return frame.pixels
 
 
 def _no_face_picture() -> ApiError:

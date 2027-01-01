@@ -532,14 +532,7 @@
             "type": "boolean"
           },
           "face_crop": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MediaReference"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/MediaReference"
           },
           "representation_id": {
             "title": "Representation Id",
@@ -1490,14 +1483,7 @@
             "$ref": "#/components/schemas/BoundingBox"
           },
           "face_crop": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MediaReference"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/MediaReference"
           },
           "id": {
             "title": "Id",
@@ -2887,14 +2873,7 @@
             "$ref": "#/components/schemas/BoundingBox"
           },
           "face_crop": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MediaReference"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/MediaReference"
           },
           "likely": {
             "items": {
@@ -5828,8 +5807,8 @@
     },
     "/api/v1/sources/{source_id}/faces/{observation_id}/crop": {
       "get": {
-        "description": "A video's face, cut from the frame it was seen in. It is decoded when asked for and never\nstored, so forgetting a person or deleting the video leaves no copy behind.",
-        "operationId": "video_face",
+        "description": "A face, cut from its picture or from the video frame it was seen in. It is decoded when\nasked for and never stored, so forgetting a person or deleting the source leaves no copy (the\npicture itself stays in the library when a person in it is forgotten).",
+        "operationId": "source_face_crop",
         "parameters": [
           {
             "in": "path",
@@ -5870,7 +5849,7 @@
             "description": "The one error shape."
           }
         },
-        "summary": "Video Face",
+        "summary": "Source Face Crop",
         "tags": [
           "sources"
         ]
@@ -6047,6 +6026,46 @@
           }
         },
         "summary": "Permanent Delete",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/api/v1/sources/{source_id}/preview": {
+      "get": {
+        "description": "An image, small enough for a list of many. Like a face's picture it is made when asked for\nand never stored, so there is no second copy to keep in step or to delete.",
+        "operationId": "source_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Source Preview",
         "tags": [
           "sources"
         ]

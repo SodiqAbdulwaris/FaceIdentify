@@ -20,7 +20,7 @@ from sqlalchemy import select
 
 from backend.api.pagination import encode_cursor
 from backend.api.routes import sources as source_routes
-from backend.api.startup import Backend, create_backend_app
+from backend.api.startup import Backend, MediaLimits, create_backend_app
 from backend.app.sources.models import Artifact, ArtifactState, Source
 from backend.infrastructure.media.video import MediaToolsMissingError
 from tests.factories.models import ModelFactory
@@ -490,6 +490,98 @@ async def test_a_video_face_says_why_it_cannot_be_read(
     error(await api.client.get(url), 404, "MEDIA_NOT_FOUND")
 
 
+async def image_with_face(
+    api: Api, new_id: SeededUUIDs, *, turned: bool = False
+) -> tuple[str, str]:
+    """A 1600 x 1200 photograph, green where its face is (800 to 1200, 300 to 600) and red
+    elsewhere. `turned`: stored on its side, with the camera's note to turn it back."""
+    picture = Image.new("RGB", (1600, 1200), (220, 0, 0))
+    picture.paste((0, 220, 0), (800, 300, 1200, 600))
+    path, exif = api.folder / "photo.jpg", Image.Exif()
+    if turned:
+        picture, exif[0x0112] = picture.transpose(Image.Transpose.ROTATE_90), 6
+    picture.save(path, quality=95, exif=exif)
+    api.backend.media_limits = MediaLimits(max_pixels=1600 * 1200, max_bytes=100_000)
+    source = await imported(api, path=str(path))
+    assert (source["width"], source["height"]) == (1600, 1200)
+    assert api.backend.library is not None
+    with api.backend.library.session_factory() as session:
+        build = ModelFactory(session, api.clock, new_id)
+        face = build.observation(
+            build.run(source_id=uuid.UUID(source["id"])),
+            state="ACTIVE",
+            bbox_x=0.5,
+            bbox_y=0.25,
+            bbox_width=0.25,
+            bbox_height=0.25,
+        )
+        session.commit()
+        return f"/api/v1/sources/{source['id']}", f"faces/{face.id}/crop"
+
+
+def drawn(response: Any) -> Image.Image:
+    assert response.status_code == 200, response.text
+    assert response.headers["content-type"] == "image/jpeg"
+    assert response.headers["cache-control"] == "no-store"  # no copy is left behind
+    return Image.open(io.BytesIO(response.content)).convert("RGB")
+
+
+@pytest.mark.parametrize("turned", [False, True])
+async def test_a_picture_and_its_face_are_served_small_and_the_right_way_up(
+    api: Api, new_id: SeededUUIDs, turned: bool
+) -> None:
+    base, crop = await image_with_face(api, new_id, turned=turned)
+
+    whole = drawn(await api.client.get(f"{base}/preview"))
+    face = drawn(await api.client.get(f"{base}/{crop}"))
+
+    def green(picture: Image.Image, x: float, y: float) -> bool:
+        r, g, _ = picture.getpixel((int(x * picture.width), int(y * picture.height)))  # type: ignore[misc]
+        return bool(g > 150 and r < 80)
+
+    assert whole.size == (640, 480)
+    assert (green(whole, 0.6, 0.35), green(whole, 0.1, 0.35), green(whole, 0.6, 0.8)) == (
+        True, False, False,
+    )  # fmt: skip
+    assert face.size in (
+        (192, 144),
+        (192, 145),
+    )  # the 400 x 300 face with half as much again on every side
+    assert green(face, 0.5, 0.5)
+    assert not any(green(face, x, y) for x, y in ((0.1, 0.5), (0.9, 0.5), (0.5, 0.1), (0.5, 0.9)))
+
+
+async def test_a_small_picture_is_never_made_larger(api: Api) -> None:
+    path = api.folder / "small.png"
+    Image.new("RGB", (120, 80), (10, 20, 30)).save(path)
+    source = await imported(api, path=str(path))
+
+    assert drawn(await api.client.get(f"/api/v1/sources/{source['id']}/preview")).size == (120, 80)
+
+
+async def test_a_small_picture_says_why_it_cannot_be_made(api: Api, new_id: SeededUUIDs) -> None:
+    base, crop = await image_with_face(api, new_id)
+    source_id = uuid.UUID(base.rsplit("/", 1)[1])
+    assert api.backend.library is not None
+    assert api.backend.media_limits is not None
+    with api.backend.library.session_factory() as session:
+        artifact = session.get_one(
+            Artifact, session.get_one(Source, source_id).original_artifact_id
+        )
+    assert artifact.storage_key is not None
+    original = api.backend.library.store.roots.path_for(artifact.storage_key)
+
+    for damaged in (b"not a picture", bytes(api.backend.media_limits.max_bytes + 1)):
+        original.write_bytes(damaged)
+        for path in ("preview", crop):
+            error(await api.client.get(f"{base}/{path}"), 422, "MEDIA_CORRUPT")
+    original.unlink()
+    error(await api.client.get(f"{base}/preview"), 404, "SOURCE_FILE_MISSING")
+    error(await api.client.get(f"{base}/{crop}"), 404, "MEDIA_NOT_FOUND")
+    video, _ = await video_with_face(api, new_id)
+    error(await api.client.get(f"{video.split('/faces/')[0]}/preview"), 404, "MEDIA_NOT_FOUND")
+
+
 async def test_a_camera_is_not_served_by_the_source_routes(
     api: Api, clock: FrozenClock, new_id: SeededUUIDs
 ) -> None:
@@ -503,6 +595,7 @@ async def test_a_camera_is_not_served_by_the_source_routes(
     for response in (
         await api.client.get(base),
         await api.client.get(f"{base}/media"),
+        await api.client.get(f"{base}/preview"),
         await api.client.delete(base),
         await api.client.post(f"{base}/restore"),
         await api.client.post(f"{base}/recheck"),

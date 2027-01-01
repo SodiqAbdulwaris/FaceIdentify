@@ -1,6 +1,7 @@
 """TST-037: decoding still images into the canonical RGB form (API and Contracts.md section 38)."""
 
 import io
+import math
 import struct
 import zlib
 from collections.abc import Callable
@@ -8,7 +9,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from PIL import AvifImagePlugin, Image, ImageFile
+from PIL import AvifImagePlugin, Image, ImageFile, ImageOps
 
 from backend.infrastructure.media.image import (
     CorruptImageError,
@@ -535,3 +536,65 @@ def test_a_file_is_read_up_to_one_byte_past_the_limit() -> None:
     assert read_at_most(Stream(long), len(long)) == long
     assert read_at_most(Stream(long), 1_500_000) == long[:1_500_001]
     assert read_at_most(Stream(b""), 0) == b""
+
+
+@pytest.mark.parametrize("orientation", [1, 6])
+def test_a_part_of_an_image_is_kept_the_right_way_up(orientation: int) -> None:
+    picture = Image.new("RGB", (400, 200), (0, 0, 255))
+    picture.paste((255, 0, 0), (200, 50, 300, 100))
+    exif = Image.Exif()
+    if orientation == 6:  # stored on its side: turned a quarter clockwise to be shown
+        picture, exif[0x0112] = picture.transpose(Image.Transpose.ROTATE_90), 6
+    out = io.BytesIO()
+    picture.save(out, format="PNG", exif=exif)
+
+    kept = decode_image(out.getvalue(), max_pixels=LIMIT * 100, part=(0.5, 0.25, 0.75, 0.5))
+
+    assert (kept.width, kept.height) == (100, 50)
+    assert (kept.pixels == (255, 0, 0)).all()
+
+
+def test_a_part_with_no_size_still_has_a_pixel() -> None:
+    kept = decode_image(encoded("PNG"), max_pixels=LIMIT, part=(1.0, 1.0, 1.0, 1.0))
+    assert (kept.width, kept.height) == (1, 1)
+
+
+def test_a_jpeg_can_be_decoded_smaller_but_not_under_the_share_asked_for() -> None:
+    out = io.BytesIO()
+    Image.new("RGB", (800, 400)).save(out, format="JPEG")
+
+    def size(scale: float) -> tuple[int, int]:
+        decoded = decode_image(out.getvalue(), max_pixels=800 * 400, scale=scale)
+        assert (decoded.header.width, decoded.header.height) == (800, 400)  # as stored
+        return decoded.width, decoded.height
+
+    assert (size(1.0), size(0.6), size(0.5), size(0.3)) == (
+        (800, 400), (800, 400), (400, 200), (400, 200),
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("mode", ["1", "L", "LA", "P", "RGBA", "I;16", "CMYK"])
+@pytest.mark.parametrize("orientation", [1, 6])
+def test_every_mode_is_turned_and_cut_as_before(mode: str, orientation: int) -> None:
+    """Turning in place, and cutting before converting, give what turning a copy gave."""
+    colour = Image.fromarray(picture())
+    drawn = colour.convert("L" if mode == "I;16" else mode)
+    if mode == "I;16":
+        drawn = Image.fromarray(np.asarray(drawn).astype(np.uint16) * 257)
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    out = io.BytesIO()
+    drawn.save(out, format="JPEG" if mode == "CMYK" else "PNG", exif=exif)
+    upright = ImageOps.exif_transpose(Image.open(io.BytesIO(out.getvalue())))
+    expected = (
+        np.repeat((np.asarray(upright).astype(np.uint32) // 257).astype(np.uint8)[..., None], 3, 2)
+        if mode == "I;16"
+        else np.asarray(upright.convert("RGB"))
+    )
+    high, wide = expected.shape[:2]
+
+    whole = decode_image(out.getvalue(), max_pixels=LIMIT).pixels
+    half = decode_image(out.getvalue(), max_pixels=LIMIT, part=(0.5, 0, 1, 0.5)).pixels
+
+    assert np.array_equal(whole, expected)
+    assert np.array_equal(half, expected[: math.ceil(high / 2), wide // 2 :])
