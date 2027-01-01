@@ -53,7 +53,9 @@ Model download progress is implemented: [implementation and verification](../imp
 **Search face tiles:** Picture and camera searches support opt-in in-memory crops; synthetic tests passed and the owner confirmed both display correctly. [Details](../implementations/2026-12-10-search-preview-investigation.md).
 **Folder import:** A whole folder can be imported from the Library, with the practical safety the owner chose on 2026-12-29. [Details](../implementations/2027-01-01-folder-import.md).
 
-**Workflow safety:** Photo export and automatic backfill fail closed, and so do the unused folder routes. Export publication has a candidate design but no implemented or validated boundary. A bounded recognition shortlist does not establish full competitor coverage. [Guard details](../implementations/2026-12-10-workflow-safety-guards.md); [remediation plan](FOLDER_BACKFILL_REMEDIATION.md).
+**Photo export:** The photos of a person, or one photo or video, can be copied to a folder; a file that is there is never replaced. [Details](../implementations/2027-01-01-photo-export.md).
+
+**Workflow safety:** Automatic backfill fails closed, and so do the unused folder and export routes. Export publication has a candidate design but no implemented or validated boundary. A bounded recognition shortlist does not establish full competitor coverage. [Guard details](../implementations/2026-12-10-workflow-safety-guards.md); [remediation plan](FOLDER_BACKFILL_REMEDIATION.md).
 **Calibration readiness:** A local audit counts usable explicit corrections without certifying calibration. [Details](../implementations/2026-12-09-calibration-readiness-tool.md).
 
 **Pairwise diagnostics:** A local pair report is diagnostic only and cannot validate calibration. [Details](../implementations/2026-12-09-pairwise-diagnostic.md).
