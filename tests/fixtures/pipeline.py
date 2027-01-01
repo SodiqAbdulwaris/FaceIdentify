@@ -175,6 +175,7 @@ class Pipeline:
             artifact = build.artifact()
             artifact.storage_key = f"originals/{artifact.id.hex}"
             source = build.source(original_artifact_id=artifact.id)
+            source.width, source.height = 3, 2
             encoded = io.BytesIO()
             Image.new("RGB", (3, 2), "white").save(encoded, format="PNG")
             self.lib.store.store(f"originals/{artifact.id.hex}", io.BytesIO(encoded.getvalue()))
