@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from backend.infrastructure.storage.files import digest_path
+from backend.infrastructure.storage.files import StoredBytes, digest_path
 
 SCHEMA_VERSION = 1
 _SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
@@ -342,6 +342,28 @@ def incompatibilities(manifest: PackageManifest, facts: Mapping[str, str]) -> li
     return problems
 
 
+# What was read of each file, and what the file was like then. A package is checked for every
+# picture, and reading its 280 MB took a third of a picture's time. A file with the same size,
+# times and identity is not read again. Whatever loads one still checks the very bytes it loads
+# (`load_session` in the worker), so nothing runs on the strength of this.
+_digests: dict[Path, tuple[tuple[int, ...], StoredBytes]] = {}
+
+
+def _digest(path: Path) -> StoredBytes:
+    def like() -> tuple[int, ...]:
+        found = path.stat()
+        return (found.st_size, found.st_mtime_ns, found.st_ctime_ns, found.st_dev, found.st_ino)
+
+    before = like()
+    known = _digests.get(path)
+    if known is not None and known[0] == before:
+        return known[1]
+    stored = digest_path(path)
+    if like() == before:  # (else it changed while it was read)
+        _digests[path] = (before, stored)
+    return stored
+
+
 def file_problems(root: Path, manifest: PackageManifest) -> list[str]:
     """Check every declared file in the package directory `root`: present, a regular file inside
     `root` (a symlink out of it is refused), the declared size, the declared hash. Files that are
@@ -361,7 +383,7 @@ def file_problems(root: Path, manifest: PackageManifest) -> list[str]:
         elif not path.is_file():
             problems.append(f"{export.file}: missing")
         else:
-            stored = digest_path(path)
+            stored = _digest(path)
             if stored.size_bytes != export.size_bytes:
                 problems.append(
                     f"{export.file}: size {stored.size_bytes}, manifest says {export.size_bytes}"
