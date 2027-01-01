@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client'
 import { keys } from '@/api/keys'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
+import { CopyOut } from '../CopyOut'
 import { StatusBadge } from '../StatusBadge'
 import {
   ACTIVE_REFETCH_MS,
@@ -188,6 +189,13 @@ export function SourcePage() {
           </div>
 
           {missing ? <MissingOriginal source={detail} onNotice={setNotice} /> : null}
+
+          {missing ? null : (
+            <CopyOut
+              label="Copy to a folder"
+              find={async () => ({ items: [{ id: detail.id, name: detail.display_name }], videos: 0 })}
+            />
+          )}
 
           <RecycleControl source={detail} onNotice={setNotice} />
 

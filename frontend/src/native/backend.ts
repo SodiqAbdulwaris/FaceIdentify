@@ -76,6 +76,9 @@ export async function chooseModels(kind: 'zip' | 'folder'): Promise<string | nul
   return inShell() ? invoke<string | null>('choose_models', { kind }) : null
 }
 
+/** A folder of the user's to copy photos to (null if they cancel): the same plain folder dialog. */
+export const chooseExportFolder = () => chooseModels('folder')
+
 export interface LibraryChoice {
   library_root: string
   /** OneDrive would upload it: the shell has saved nothing and waits for `keepPickedLibrary`. */
