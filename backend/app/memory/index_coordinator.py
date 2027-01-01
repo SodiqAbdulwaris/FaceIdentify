@@ -166,8 +166,9 @@ class IndexCoordinator:
             opened = RepresentationIndex.open(
                 directory, representation_space_id=space_id, ndim=ndim, metric=metric
             )
-            if opened.is_live():  # (else a pass has just replaced it, and keeps its own)
-                self._live[space_id] = opened
+            self._live[space_id] = opened
+            if not opened.is_live():  # (a pass has just replaced it: it may hold an erased face)
+                self._live.pop(space_id, None)
             return opened
         if any(True for _ in self._active_keys(space_id)):
             raise IndexUnusableError("the index is missing but the space holds memory")
@@ -347,7 +348,7 @@ class IndexCoordinator:
         self, space_id: uuid.UUID, operations: list[DueOperation], report: CoordinatorReport
     ) -> None:
         outcomes: dict[uuid.UUID, str | None] = {}  # operation id -> error, or None if applied
-        live = self._live.pop(space_id, None)  # (kept again only once the pass has succeeded)
+        live = self._live.get(space_id)  # (searched by others until the pass has replaced it)
         try:
             ndim, metric = self._space(space_id)
             if live is not None and live.is_live():
@@ -382,6 +383,7 @@ class IndexCoordinator:
                 self._require_retired(index, operations, outcomes, report)
                 self._live[space_id] = index
         except Exception as error:  # noqa: BLE001 - the whole space's batch is retried
+            self._live.pop(space_id, None)
             message = f"{type(error).__name__}: {error}"
             outcomes = {operation.id: message for operation in operations}
         self._settle(outcomes, report)

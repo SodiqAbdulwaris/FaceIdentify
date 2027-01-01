@@ -21,7 +21,7 @@ Found with flame graphs of the running backend (py-spy). Recognition itself was 
   the worker: a second time would stop it for everything else.
 - **A photograph is sent to the worker once**, not for each of its two requests (`shared_image`). Its pixels leave Pillow in one piece: 20 ms, not 74, for 12 MP.
   The array is now read-only.
-- **DirectML is told the input sizes** the two reference models leave open (`load_sized`). The
+- **DirectML is told the input sizes** the two reference models leave open (`SIZES`). The
   results are the same bits, a third sooner, with no slow first run.
 - **The live face index stays in memory** (`IndexCoordinator._live`). It was read and hashed twice
   for each photograph and written slowly. A pass changes a copy, and the files are read again when

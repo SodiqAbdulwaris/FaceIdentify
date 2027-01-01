@@ -585,17 +585,22 @@ class ExecuteProcessingJob:
         following = self._uow.read(queued)
         self._ahead = {
             run.run_id: self._ahead.get(run.run_id) or self._helpers.submit(self._see, run)
-            for run in following
+            for run in ([] if self._closing else following)
         }
+
+    def leave(self) -> None:
+        """The library is closing: look no further ahead. What waits for the worker gives its turn
+        up, except for the run in hand, which is settled."""
+        self._closing = True
 
     def _see(self, source: "_Next") -> "_Seen":
         def unwanted() -> bool:
-            """Cancelled (its image may then be deleted too), or the library is closing: asked at
-            each turn of the worker, like a run's own requests."""
+            """Cancelled (its image may then be deleted too), or not begun when the library closes:
+            asked at each turn of the worker, like a run's own requests."""
             state = self._uow.read(
                 lambda session: session.scalar(select(Job.state).where(Job.id == source.job_id))
             )
-            return self._closing or state not in (JobState.QUEUED, JobState.RUNNING)
+            return state != JobState.RUNNING and (self._closing or state != JobState.QUEUED)
 
         frozen = _frozen(source.snapshot)
         plan = self._uow.read(lambda session: self._plan(session, frozen))
@@ -622,9 +627,8 @@ class ExecuteProcessingJob:
         self._ahead = {}
 
     def close(self) -> None:
-        """Wait for what runs ahead, so the library is not closed under it. What waits for the
-        worker gives its turn up."""
-        self._closing = True
+        """Wait for what runs ahead, so the library is not closed under it."""
+        self.leave()
         self._helpers.shutdown(cancel_futures=True)
 
     def _decode(self, source: "_Input | _Next") -> NDArray[np.uint8]:

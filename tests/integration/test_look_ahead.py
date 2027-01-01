@@ -1,5 +1,6 @@
 """The faces of the next queued images are found before their turn; everything else waits for it."""
 
+import threading
 import uuid
 from concurrent.futures import Future
 from dataclasses import replace
@@ -152,6 +153,31 @@ def test_an_image_cancelled_meanwhile_never_reaches_the_worker(
     (ahead,) = executor._ahead.values()
     assert isinstance(ahead.exception(), RequestCancelledError)
     assert pipeline.perception.calls == 2  # (the first image's own two)
+
+
+def test_closing_keeps_the_run_in_hand_and_looks_no_further(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue(pipeline, 4)
+    executor = pipeline.executor()
+    lease, detect, closing = WorkerLease(), pipeline.perception.detect, threading.Event()
+
+    def at_its_turn(pixels: Any) -> Any:
+        if threading.current_thread() is not threading.main_thread():
+            assert closing.wait(30)
+        with lease.held():
+            return detect(pixels)
+
+    monkeypatch.setattr(pipeline.perception, "detect", at_its_turn)
+    executor.execute(claim(pipeline))
+    second = claim(pipeline)
+    executor.leave()
+    closing.set()
+
+    assert len(executor.execute(second).observation_ids) == 1
+    assert pipeline.perception.calls == 2 * 2  # the two runs, each once; the third gave up
+    assert executor._ahead == {}
+    executor.close()
 
 
 def test_a_file_that_is_not_the_librarys_own_waits_for_its_turn(pipeline: Pipeline) -> None:

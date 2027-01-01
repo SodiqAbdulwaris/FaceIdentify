@@ -432,6 +432,8 @@ class Backend:
             try:
                 if self.cameras is not None:  # (records the open encounters, then ends)
                     await anyio.to_thread.run_sync(self.cameras.close)
+                for executor in self._executors:
+                    executor.leave()
                 for scheduler in (self.scheduler, self.video_scheduler):
                     if scheduler is not None:
                         await scheduler.stop()

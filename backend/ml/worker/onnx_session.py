@@ -101,25 +101,12 @@ def adapter_of(session: ort.InferenceSession) -> str:
         return ""
 
 
-def load_sized(
-    path: Path, sha256: bytes, provider: str, sizes: Mapping[str, int], shape: tuple[int, ...]
-) -> ort.InferenceSession:
-    """`load_session` for DirectML with the sizes the model's input leaves open, by the names the
-    file gives them, fixed to what is always sent. DirectML can then prepare the whole graph when it
-    loads: the same results, a third sooner, and no slow first run. A model that is not one of
-    those (its input is then not `shape`, or it does not load so) is loaded as it is."""
-    if provider == DIRECTML:
-        with contextlib.suppress(WorkerError):  # (a failure of its own is met again below)
-            session = load_session(path, sha256, provider, sizes)
-            if tuple(session.get_inputs()[0].shape) == shape:
-                return session
-            del session  # (not two at a time)
-    return load_session(path, sha256, provider)
-
-
 def load_session(
     path: Path, sha256: bytes, provider: str, sizes: Mapping[str, int] = MappingProxyType({})
 ) -> ort.InferenceSession:
+    """`sizes`: what the model's input leaves open, by the names its file gives them, fixed to what
+    is always sent. DirectML can then prepare the whole graph when it loads: the same results, a
+    third sooner, and no slow first run. Other providers are not told."""
     ort.disable_telemetry_events()  # the app is offline and local; no trace events (M8 R4)
     try:
         data = path.read_bytes()
@@ -141,8 +128,8 @@ def load_session(
     if provider == DIRECTML:  # DirectML supports neither memory patterns nor parallel execution
         options.enable_mem_pattern = False
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-    for name, size in sizes.items():
-        options.add_free_dimension_override_by_name(name, size)
+        for name, size in sizes.items():
+            options.add_free_dimension_override_by_name(name, size)
     choices = directml_choices(os.environ.get(ADAPTER_ENV)) if provider == DIRECTML else [{}]
     failure = ""
     for adapter in choices:
