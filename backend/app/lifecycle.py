@@ -176,13 +176,17 @@ def open_library(
     transaction_retry: TransactionRetry,
     index_batch: int,
     max_index_passes: int,
+    lock_wait: float = 0,
 ) -> Iterator[OpenLibrary]:
-    """Open the library for the life of the `with` block (see the module docstring)."""
+    """Open the library for the life of the `with` block (see the module docstring). `lock_wait` is
+    how many seconds another process has to let go of it."""
     library_root = validate_library_root(library_root)
     local_state_root = resolve_local_state_root(explicit=local_state_root)
     validate_distinct_roots(library_root, local_state_root)
     with ExitStack() as cleanup:
-        cleanup.enter_context(LibraryLock(library_root))  # before anything else is changed
+        cleanup.enter_context(
+            LibraryLock(library_root, wait=lock_wait)
+        )  # before anything else is changed
         roots = StorageRoots(library_root=library_root, local_state_root=local_state_root)
         migrate(roots.database_path, backups=library_root / "backups", clock=clock)
         roots.ensure_layout()

@@ -62,6 +62,9 @@ PROVISIONAL_INDEX_RETRY: Final = RetryPolicy(max_attempts=3, backoff=lambda n: t
 PROVISIONAL_TRANSACTION_RETRY: Final = TransactionRetry(max_attempts=3, backoff=lambda n: 0.1 * n)
 PROVISIONAL_INDEX_BATCH: Final = 100
 PROVISIONAL_INDEX_PASSES: Final = 10
+# Longer than the shell gives a closing backend (`STOP_GRACE`, 10 s): an application closed and
+# opened again at once finds the one before still holding the library.
+PROVISIONAL_LOCK_WAIT: Final = 12.0
 
 
 @dataclass(frozen=True)
@@ -269,6 +272,7 @@ async def serve(
         transaction_retry=PROVISIONAL_TRANSACTION_RETRY,
         index_batch=PROVISIONAL_INDEX_BATCH,
         max_index_passes=PROVISIONAL_INDEX_PASSES,
+        lock_wait=PROVISIONAL_LOCK_WAIT,
     )
     app = create_backend_app(
         token,

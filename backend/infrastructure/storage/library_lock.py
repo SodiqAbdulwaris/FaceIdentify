@@ -5,7 +5,8 @@ the second would then mark the first one's live `PENDING` artifact `MISSING`. So
 an exclusive lock on `<library>/database/.lock` for its whole life, after the library root is
 resolved and validated and before migrations, recovery, workers or any other mutation; if another
 live process holds it, startup for that library fails (`LibraryLockedError`) and never falls back to
-another library.
+another library. An application opened again at once finds the one before still closing, so the
+opener can `wait` a while for the lock.
 
 It is an *operating-system* lock on an open file (`msvcrt.locking` on Windows, `flock` elsewhere),
 not the existence of a file, so it is released when the process ends however it ends: a crash or a
@@ -26,6 +27,7 @@ refused (the lifecycle, issue 33, migrates under the lock).
 import contextlib
 import errno
 import sys
+import time
 from pathlib import Path
 from types import TracebackType
 from typing import IO, Self
@@ -40,17 +42,22 @@ LOCK_FILE_NAME = ".lock"
 _HELD_BY_SOMEONE_ELSE = {errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK}
 
 
+RETRY_SECONDS = 0.1  # between two looks at a lock that somebody else holds
+
+
 class LibraryLockedError(RuntimeError):
     """Another live process holds this library."""
 
 
 class LibraryLock:
     """Hold the lock with `with LibraryLock(root):` or `acquire()` / `release()`. Not reentrant: a
-    second lock on the same library, even in this process, fails."""
+    second lock on the same library, even in this process, fails. `wait` is how many seconds to give
+    another holder to let go."""
 
-    def __init__(self, library_root: Path) -> None:
+    def __init__(self, library_root: Path, *, wait: float = 0) -> None:
         self.root = validate_library_root(library_root)
         self.path = self.root / "database" / LOCK_FILE_NAME
+        self._wait = wait
         self._file: IO[bytes] | None = None
 
     @property
@@ -62,6 +69,17 @@ class LibraryLock:
         it is missing: the lock file must live somewhere before the layout exists."""
         if self._file is not None:
             raise LibraryLockedError(f"this process already holds the library {self.root}")
+        deadline = time.monotonic() + self._wait
+        while True:
+            try:
+                self._file = self._take()
+                return
+            except LibraryLockedError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(RETRY_SECONDS)
+
+    def _take(self) -> IO[bytes]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         handle = self.path.open("a+b")
         try:
@@ -81,7 +99,7 @@ class LibraryLock:
                 _unlock(handle)
             handle.close()
             raise
-        self._file = handle
+        return handle
 
     def release(self) -> None:
         """Release the lock. Safe to call twice."""
