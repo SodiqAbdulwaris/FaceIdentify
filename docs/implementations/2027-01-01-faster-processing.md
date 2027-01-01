@@ -31,12 +31,12 @@ Found with flame graphs of the running backend (py-spy). Recognition itself was 
 
 ## Measured
 
-An RTX 4070 laptop, 80 phone photographs with 404 faces, one run each:
+An RTX 4070 laptop, 80 phone photographs with 404 faces:
 
 | | Before | After |
 | --- | --- | --- |
-| One photograph, once warm | 832 ms | 216 ms |
-| A face search after the first | 640 ms (installed app) | 195 ms |
+| One photograph, once warm | 832 ms | about 240 ms (216 to 246) |
+| A face search after the first | 640 ms (installed app) | 190 ms |
 | Closing after recognition ran | 5.5 s (installed app) | 0.8 s |
 | Index work per photograph, 50,000 faces (calculated from its steps) | about 720 ms | about 165 ms |
 
@@ -47,5 +47,5 @@ made from them.
 
 - The first search or photograph after opening still waits for the worker to start and load the
   models (about 3.6 s in the installed app).
-- A video still finds and settles faces in turn: 120 s of 1080p takes about 28 s.
+- A video still finds and settles faces in turn: 120 s of 1080p takes about 26 s.
 - Up to two more decoded photographs are in memory while a batch runs.
