@@ -75,6 +75,11 @@ export async function keepPickedLibrary(folder: string): Promise<string> {
   return invoke<string>('use_picked_library', { folder })
 }
 
+/** Close the app and start it again (nothing happens outside the shell). */
+export async function restartApp(): Promise<void> {
+  if (inShell()) await invoke('restart')
+}
+
 /** Where the library is kept (empty outside the shell). */
 export async function libraryRoot(): Promise<string> {
   if (!inShell()) return ''

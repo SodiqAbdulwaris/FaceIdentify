@@ -7,12 +7,15 @@ import { BackendGate } from './BackendGate'
 
 const status = vi.hoisted(() => ({ current: { state: 'starting' } as unknown }))
 const libraryDialog = vi.hoisted(() => vi.fn<() => Promise<LibraryChoice | null>>())
+const restart = vi.hoisted(() => vi.fn<() => Promise<void>>())
 const keepPicked = vi.hoisted(() => vi.fn<() => Promise<string>>())
 vi.mock('@/native/backend', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/native/backend')>()),
   backendStatus: vi.fn(async () => status.current as BackendStatus),
   chooseLibrary: libraryDialog,
   keepPickedLibrary: keepPicked,
+  libraryRoot: async () => 'C:\\pictures\\FaceIdentify',
+  restartApp: restart,
   inShell: () => true,
 }))
 
@@ -62,6 +65,7 @@ describe('BackendGate', () => {
   beforeEach(() => {
     libraryDialog.mockReset()
     keepPicked.mockReset()
+    restart.mockReset()
     vi.stubGlobal('WebSocket', QuietSocket)
   })
   afterEach(() => {
@@ -147,17 +151,25 @@ describe('BackendGate', () => {
     expect(await screen.findByText('the library', {}, { timeout: 3000 })).toBeInTheDocument()
   })
 
-  it('tells the user when the library could not be opened, and why', async () => {
+  it.each([
+    ['LibraryLockedError', 'Your library is already open', /Close it, then try again/],
+    ['InvalidLibraryRootError', 'Your library folder cannot be found', /not connected/],
+    ['DatabaseNewerThanApplicationError', 'This library needs a newer FaceIdentify', /not changed it/],
+    ['ForeignDatabaseError', 'This folder is not a FaceIdentify library', /another program/],
+    ['OperationalError', 'Your library could not be opened', /the reason is: OperationalError/],
+  ])('says what is wrong with the library and what to do: %s', async (failure, title, detail) => {
     status.current = { state: 'ready', connection }
-    readinessIs({ state: 'FAILED', failure: 'LibraryLockedError' })
+    readinessIs({ state: 'FAILED', failure })
 
     renderGate()
 
-    expect(
-      await screen.findByRole('heading', { name: 'Your library could not be opened' }),
-    ).toBeInTheDocument()
-    expect(screen.getByText('Reason: LibraryLockedError')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
+    expect(screen.getByText(detail)).toBeInTheDocument()
+    expect(await screen.findByText('C:\\pictures\\FaceIdentify')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Choose another library folder' })).toBeEnabled()
     expect(screen.queryByText('the library')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(restart).toHaveBeenCalledOnce()
   })
 
   it('offers a different library when development and real profiles do not match', async () => {
@@ -172,6 +184,8 @@ describe('BackendGate', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Choose another library folder' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Restart FaceIdentify')
     expect(screen.getByRole('status')).toHaveTextContent('FACEIDENTIFY_LIBRARY_ROOT')
+    await userEvent.click(screen.getByRole('button', { name: 'Restart FaceIdentify' }))
+    expect(restart).toHaveBeenCalledOnce()
     expect(libraryDialog).toHaveBeenCalledOnce()
   })
 
