@@ -196,6 +196,18 @@ async def test_a_library_held_by_another_backend_fails_without_taking_it(
     assert lock_is_free(settings.library_root)
 
 
+class AtTheWait(threading.Event):
+    """Does something when the wait for the lock begins."""
+
+    def __init__(self, then: Callable[[], None]) -> None:
+        super().__init__()
+        self._then = then
+
+    def wait(self, timeout: float | None = None) -> bool:
+        self._then()
+        return super().wait(timeout)
+
+
 async def test_a_library_that_is_still_closing_is_waited_for(
     tmp_path: Path, clock: FrozenClock, new_id: SeededUUIDs
 ) -> None:
@@ -204,13 +216,27 @@ async def test_a_library_that_is_still_closing_is_waited_for(
     app, backend = app_and_backend(settings, token())
     before = LibraryLock(settings.library_root)
     before.acquire()
-    closing = threading.Timer(0.3, before.release)
-    closing.start()
+    backend.leaving = AtTheWait(before.release)
 
     async with app.router.lifespan_context(app):
         assert await settled(backend)
         assert backend.state is LifecycleState.READY
-    closing.join()
+
+
+async def test_closing_ends_the_wait_for_a_library(
+    tmp_path: Path, clock: FrozenClock, new_id: SeededUUIDs
+) -> None:
+    settings = replace(settings_for(tmp_path, clock, new_id), lock_wait=3600)
+    app, backend = app_and_backend(settings, token())
+    waiting = threading.Event()
+    backend.leaving = AtTheWait(waiting.set)
+
+    with LibraryLock(settings.library_root):
+        async with app.router.lifespan_context(app):
+            assert await anyio.to_thread.run_sync(waiting.wait, 30)
+            assert backend.state is LifecycleState.INITIALIZING
+        assert backend.failure == "LibraryLockedError"
+    assert lock_is_free(settings.library_root)
 
 
 async def test_recovery_runs_before_the_application_reports_ready(

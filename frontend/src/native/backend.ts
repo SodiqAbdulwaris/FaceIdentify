@@ -17,6 +17,8 @@ export type BackendStatus =
   | { state: 'starting' }
   | { state: 'ready'; connection: Connection }
   | { state: 'failed'; error: string }
+  /** The folder the user chose is not there; no new library was made in its place. */
+  | { state: 'library_missing' }
 
 export const NO_SHELL_MESSAGE =
   'FaceIdentify has to be opened through the desktop app. For browser development, set ' +

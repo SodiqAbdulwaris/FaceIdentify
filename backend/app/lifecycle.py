@@ -28,6 +28,7 @@ persisted library setting (the shell passes the resolved root in).
 """
 
 import sqlite3
+import threading
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, closing, contextmanager
@@ -177,15 +178,16 @@ def open_library(
     index_batch: int,
     max_index_passes: int,
     lock_wait: float = 0,
+    stop: threading.Event | None = None,
 ) -> Iterator[OpenLibrary]:
     """Open the library for the life of the `with` block (see the module docstring). `lock_wait` is
-    how many seconds another process has to let go of it."""
+    how many seconds another process has to let go of it, and `stop` ends that wait."""
     library_root = validate_library_root(library_root)
     local_state_root = resolve_local_state_root(explicit=local_state_root)
     validate_distinct_roots(library_root, local_state_root)
     with ExitStack() as cleanup:
         cleanup.enter_context(
-            LibraryLock(library_root, wait=lock_wait)
+            LibraryLock(library_root, wait=lock_wait, stop=stop)
         )  # before anything else is changed
         roots = StorageRoots(library_root=library_root, local_state_root=local_state_root)
         migrate(roots.database_path, backups=library_root / "backups", clock=clock)

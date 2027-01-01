@@ -27,6 +27,7 @@ refused (the lifecycle, issue 33, migrates under the lock).
 import contextlib
 import errno
 import sys
+import threading
 import time
 from pathlib import Path
 from types import TracebackType
@@ -52,12 +53,15 @@ class LibraryLockedError(RuntimeError):
 class LibraryLock:
     """Hold the lock with `with LibraryLock(root):` or `acquire()` / `release()`. Not reentrant: a
     second lock on the same library, even in this process, fails. `wait` is how many seconds to give
-    another holder to let go."""
+    another holder to let go; setting `stop` ends the wait, and then the lock is not taken."""
 
-    def __init__(self, library_root: Path, *, wait: float = 0) -> None:
+    def __init__(
+        self, library_root: Path, *, wait: float = 0, stop: threading.Event | None = None
+    ) -> None:
         self.root = validate_library_root(library_root)
         self.path = self.root / "database" / LOCK_FILE_NAME
         self._wait = wait
+        self._stop = stop or threading.Event()
         self._file: IO[bytes] | None = None
 
     @property
@@ -75,9 +79,8 @@ class LibraryLock:
                 self._file = self._take()
                 return
             except LibraryLockedError:
-                if time.monotonic() >= deadline:
+                if time.monotonic() >= deadline or self._stop.wait(RETRY_SECONDS):
                     raise
-                time.sleep(RETRY_SECONDS)
 
     def _take(self) -> IO[bytes]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
