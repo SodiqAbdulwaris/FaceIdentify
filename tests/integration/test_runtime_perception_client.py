@@ -19,6 +19,7 @@ import numpy as np
 import pytest
 
 from backend.api.real import ClientPool
+from backend.app.runtime import perception_client
 from backend.app.runtime.perception_client import (
     PROVIDER_UNAVAILABLE,
     WORKER_FACTORY,
@@ -26,6 +27,7 @@ from backend.app.runtime.perception_client import (
     PerceptionError,
     ProviderFallback,
     ProviderUnavailable,
+    shared_image,
     supervisor_for,
 )
 from backend.app.runtime.worker_config import (
@@ -166,6 +168,34 @@ def test_detect_then_represent_runs_the_variant_whose_provider_exists(
         picture(), found.detections
     )  # (deterministic, and the worker is reused)
     assert np.array_equal(again.vectors[0].vector, vector.vector)
+
+
+def test_an_image_is_sent_once_for_the_requests_that_share_it(
+    two_providers: PerceptionPlan, supervisor: MLSupervisor, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = PerceptionClient(supervisor, two_providers, new_id=uuid.uuid4)
+    pixels = picture()
+    alone = client.represent(pixels, client.detect(pixels).detections)
+    sent: list[int] = []
+    put = perception_client._put
+
+    def counted(ledger: SegmentLedger, image: np.ndarray[Any, Any]) -> Any:
+        sent.append(1)
+        return put(ledger, image)
+
+    monkeypatch.setattr(perception_client, "_put", counted)
+
+    with shared_image(client, pixels):
+        found = client.detect(pixels)
+        shared = client.represent(pixels, found.detections)
+        again = client.represent(pixels, found.detections)  # (the worker no longer keeps it)
+        assert sent == [1]
+        client.detect(picture(320, 240))  # another image is sent for itself
+    client.detect(pixels)  # and so is this one, afterwards
+
+    assert sent == [1, 1, 1]
+    for result in (shared, again):
+        assert np.array_equal(result.vectors[0].vector, alone.vectors[0].vector)
 
 
 def test_directml_that_cannot_start_falls_back_to_the_cpu_visibly(
