@@ -1,13 +1,11 @@
 """Starting and stopping the real worker process.
 
-On Windows the interpreter a virtual environment starts may itself start the real one, so a worker
-is killed with its whole process tree (the lesson of the library-lock tests); elsewhere killing the
-process is enough.
+The worker is one process with no children: in a virtual environment `multiprocessing` starts the
+real interpreter itself, not the redirector that would start it as a child. So ending that process
+ends the worker. (`taskkill /T` did the same in about five seconds, and closing the app waited.)
 """
 
 import multiprocessing
-import subprocess
-import sys
 from typing import Any, Protocol
 
 from backend.ml.worker.main import worker_entry
@@ -39,20 +37,6 @@ class WorkerHandle(Protocol):
     def kill(self) -> None: ...
 
 
-def kill_process_tree(pid: int) -> None:
-    """End a process and everything it started; a process that is already gone is fine."""
-    if sys.platform == "win32":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, check=False)
-    else:  # pragma: no cover - the suite runs on Windows
-        import os
-        import signal
-
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-
-
 class ProcessWorker:
     """A worker running in its own process, reached over a pipe."""
 
@@ -76,12 +60,10 @@ class ProcessWorker:
         return self._process.is_alive()
 
     def kill(self) -> None:
-        pid = self._process.pid
-        assert pid is not None  # (the process is started in __init__)
-        kill_process_tree(pid)
-        # taskkill can return before the process has been reaped: wait for it, and never report a
-        # worker that is still alive as gone, so no second worker is started beside it (#221).
+        self._process.kill()
+        # It ends a moment later: wait for it, and never report a worker that is still alive as
+        # gone, so no second worker is started beside it (#221).
         self._process.join(KILL_WAIT)
         if self._process.is_alive():
-            raise OSError(f"the worker process {pid} did not end")
+            raise OSError(f"the worker process {self._process.pid} did not end")
         self.connection.close()

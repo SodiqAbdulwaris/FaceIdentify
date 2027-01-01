@@ -5,6 +5,8 @@ worker a bounded number of times, a crash loop ends in FAILED instead of restart
 worker whose parent has gone ends itself and frees what it made.
 """
 
+import os
+import signal
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -261,7 +263,7 @@ def test_a_worker_that_died_between_requests_is_replaced_by_the_next_call(
     s = supervised()
     s.supervisor.start()
     first = s.last_pid
-    kill_tree_of(s.workers[0])
+    kill_outside(s.workers[0])
     assert wait_until_gone(first)
 
     response = s.supervisor.execute(detect(lit))
@@ -364,7 +366,7 @@ def test_a_worker_found_dead_that_makes_a_crash_loop_is_refused_not_restarted(
     no_restarts = SupervisorPolicy(60, 60, 10, 10, 0, 600)
     s = supervised(policy=no_restarts)
     s.supervisor.start()
-    kill_tree_of(s.workers[0])
+    kill_outside(s.workers[0])
     assert wait_until_gone(s.last_pid)
 
     with pytest.raises(MLUnavailableError, match="has failed") as raised:
@@ -407,7 +409,7 @@ def test_a_worker_that_does_not_answer_a_ping_is_killed(
 ) -> None:
     s = supervised()
     s.supervisor.start()
-    kill_tree_of(s.workers[0])
+    kill_outside(s.workers[0])
     assert wait_until_gone(s.last_pid)
 
     assert s.supervisor.ping() is False
@@ -424,7 +426,7 @@ def test_releasing_an_output_after_the_worker_died_costs_nothing(
 ) -> None:
     s = supervised()
     s.supervisor.start()
-    kill_tree_of(s.workers[0])
+    kill_outside(s.workers[0])
     assert wait_until_gone(s.last_pid)
 
     s.supervisor.release_output("r-1")  # the segments went with the process
@@ -437,7 +439,7 @@ def test_stopping_a_worker_that_is_already_dead_just_stops(
 ) -> None:
     s = supervised()
     s.supervisor.start()
-    kill_tree_of(s.workers[0])
+    kill_outside(s.workers[0])
     assert wait_until_gone(s.last_pid)
 
     s.supervisor.stop()
@@ -445,12 +447,10 @@ def test_stopping_a_worker_that_is_already_dead_just_stops(
     assert state_of(s.supervisor) is WorkerState.STOPPED
 
 
-def kill_tree_of(worker: ProcessWorker) -> None:
+def kill_outside(worker: ProcessWorker) -> None:
     """Kill a worker from outside, as a crash would (the supervisor is not told)."""
     assert worker.pid is not None
-    from backend.ml.supervisor.process import kill_process_tree
-
-    kill_process_tree(worker.pid)
+    os.kill(worker.pid, signal.SIGTERM)  # (on Windows: ended at once)
 
 
 # --- a worker whose parent has gone -----------------------------------------------------------
@@ -751,7 +751,7 @@ def test_a_killed_process_that_does_not_end_is_reported_and_its_pipe_kept(
     from backend.ml.supervisor import process
 
     worker = ProcessWorker(HANDLERS)
-    monkeypatch.setattr(process, "kill_process_tree", lambda pid: None)  # taskkill does nothing
+    monkeypatch.setattr(worker._process, "kill", lambda: None)  # asked to end, and does not
     monkeypatch.setattr(process, "KILL_WAIT", 0.1)
     try:
         with pytest.raises(OSError, match="did not end"):

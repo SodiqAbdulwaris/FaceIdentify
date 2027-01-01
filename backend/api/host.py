@@ -54,7 +54,7 @@ from backend.infrastructure.media import ffmpeg_install
 LAUNCH_TOKEN_ENV: Final = "FACEIDENTIFY_LAUNCH_TOKEN"
 LOOPBACK: Final = "127.0.0.1"  # the only address this host ever binds
 HANDSHAKE_SCHEMA_VERSION: Final = 1
-PARENT_POLL_SECONDS: Final = 1.0
+PARENT_POLL_SECONDS: Final = 0.1  # how soon closing the window starts the stop
 CLOSE_SECONDS: Final = 5  # how long a stop waits for the closed listener to say so (`_Listener`)
 
 # Provisional operational limits (see the module docstring): not measured, not product defaults.
