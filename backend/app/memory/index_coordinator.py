@@ -139,6 +139,10 @@ class IndexCoordinator:
         self._new_id = new_id
         self._retry = retry
         self._lock = threading.Lock()
+        # Each space's live index, read or written last. It is searched by anyone and never changed:
+        # a pass changes a copy. Reading it from disk for every photograph took 0.5 s in a library
+        # of 50,000 faces.
+        self._live: dict[uuid.UUID, RepresentationIndex] = {}
 
     def index_directory(self, space_id: uuid.UUID) -> Path:
         return self._root / space_id.hex
@@ -153,12 +157,18 @@ class IndexCoordinator:
         present but unusable (corrupt, another space or dimension, a missing file). Pending `ADD`s
         are not an error: an index that lags is reported by retrieval as not converged.
         """
+        live = self._live.get(space_id)
+        if live is not None and live.is_live():
+            return live
         ndim, metric = self._space(space_id)
         directory = self.index_directory(space_id)
         if (directory / MANIFEST_NAME).exists():
-            return RepresentationIndex.open(
+            opened = RepresentationIndex.open(
                 directory, representation_space_id=space_id, ndim=ndim, metric=metric
             )
+            if opened.is_live():  # (else a pass has just replaced it, and keeps its own)
+                self._live[space_id] = opened
+            return opened
         if any(True for _ in self._active_keys(space_id)):
             raise IndexUnusableError("the index is missing but the space holds memory")
         return RepresentationIndex.empty(
@@ -263,6 +273,7 @@ class IndexCoordinator:
                     )
                     rebuilt.append(space_id)
                 report.leftover_files += [str(path) for path in index.stale_files()]
+                self._live[space_id] = index
         return rebuilt
 
     def _is_stale(self, index: RepresentationIndex, space_id: uuid.UUID) -> bool:
@@ -336,20 +347,25 @@ class IndexCoordinator:
         self, space_id: uuid.UUID, operations: list[DueOperation], report: CoordinatorReport
     ) -> None:
         outcomes: dict[uuid.UUID, str | None] = {}  # operation id -> error, or None if applied
+        live = self._live.pop(space_id, None)  # (kept again only once the pass has succeeded)
         try:
             ndim, metric = self._space(space_id)
-            opened = open_or_rebuild(
-                self.index_directory(space_id),
-                representation_space_id=space_id,
-                ndim=ndim,
-                metric=metric,
-                entries=lambda: self._active_entries(space_id, ndim, report.unindexable),
-                clock=self._clock,
-                new_id=self._new_id,
-            )
-            if opened.rebuilt:
-                report.rebuilt_spaces.append(space_id)
-            index = opened.index
+            if live is not None and live.is_live():
+                index = live.copy()
+                index.remove_leftovers()  # (one that was locked before, as opening it does)
+            else:
+                opened = open_or_rebuild(
+                    self.index_directory(space_id),
+                    representation_space_id=space_id,
+                    ndim=ndim,
+                    metric=metric,
+                    entries=lambda: self._active_entries(space_id, ndim, report.unindexable),
+                    clock=self._clock,
+                    new_id=self._new_id,
+                )
+                if opened.rebuilt:
+                    report.rebuilt_spaces.append(space_id)
+                index = opened.index
             effects: dict[uuid.UUID, _Effect] = {}
             for operation in operations:
                 try:
@@ -364,6 +380,7 @@ class IndexCoordinator:
                     # Persisted before anything is marked APPLIED (§17).
                     index.persist(clock=self._clock, new_id=self._new_id)
                 self._require_retired(index, operations, outcomes, report)
+                self._live[space_id] = index
         except Exception as error:  # noqa: BLE001 - the whole space's batch is retried
             message = f"{type(error).__name__}: {error}"
             outcomes = {operation.id: message for operation in operations}
@@ -424,6 +441,7 @@ class IndexCoordinator:
         if stale:
             raise OSError(f"the superseded index file {stale[0].name} could not be removed")
         report.purged_spaces.append(space_id)
+        self._live[space_id] = rebuilt
 
     def _space(self, space_id: uuid.UUID) -> tuple[int, str]:
         with self._sessions() as session:

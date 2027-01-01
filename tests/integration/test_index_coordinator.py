@@ -25,6 +25,7 @@ from backend.app.memory.index_coordinator import (
 from backend.app.memory.models import IndexOperation, Representation, RepresentationSpace
 from backend.infrastructure.db.engine import create_session_factory
 from backend.infrastructure.db.unit_of_work import TransactionRetry, UnitOfWork
+from backend.infrastructure.indexing import representation_index
 from backend.infrastructure.indexing.representation_index import (
     IndexUnusableError,
     RepresentationIndex,
@@ -960,3 +961,50 @@ def test_a_representation_that_lost_its_identity_row_state_is_still_not_indexed_
 
     index = open_index(coordinator, space)
     assert (index.contains(1), index.contains(2)) == (False, True)
+
+
+def test_the_live_index_is_not_read_again_until_its_files_change(
+    coordinator: IndexCoordinator, space: RepresentationSpace, build: ModelFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    queue(build, active(build, space, 1), "ADD")
+    run(coordinator, build)
+    before = coordinator.open_for_recognition(space.id)
+    reads: list[Path] = []
+    original = representation_index._sha256
+
+    def counted(path: Path) -> str:
+        reads.append(path)
+        return original(path)
+
+    monkeypatch.setattr(representation_index, "_sha256", counted)
+
+    queue(build, active(build, space, 2), "ADD")
+    run(coordinator, build)
+    after = coordinator.open_for_recognition(space.id)
+
+    assert reads == []
+    assert (len(before), len(after)) == (1, 2)  # one being searched is never changed
+    assert coordinator.open_for_recognition(space.id) is after
+
+    manifest = coordinator.index_directory(space.id) / "manifest.json"
+    manifest.write_bytes(manifest.read_bytes())  # the same bytes, but written by someone
+    assert len(coordinator.open_for_recognition(space.id)) == 2
+    assert len(reads) == 1
+
+
+def test_a_damaged_index_is_noticed_although_it_was_read_before(
+    coordinator: IndexCoordinator, space: RepresentationSpace, build: ModelFactory,
+) -> None:  # fmt: skip
+    queue(build, active(build, space, 1), "ADD")
+    run(coordinator, build)
+    coordinator.open_for_recognition(space.id)
+    (live,) = coordinator.index_directory(space.id).glob("index.*.usearch")
+    live.write_bytes(b"damaged")
+
+    with pytest.raises(IndexUnusableError):
+        coordinator.open_for_recognition(space.id)
+
+    live.unlink()
+    with pytest.raises(IndexUnusableError):
+        coordinator.open_for_recognition(space.id)
