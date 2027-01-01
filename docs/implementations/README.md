@@ -1,5 +1,6 @@
 # Implementation log
 
+- [2027-01-01: Small pictures for the screen, and a quicker import](2027-01-01-small-pictures.md)
 - [2026-12-31: Faces to name, made quicker](2026-12-31-quicker-naming.md)
 - [2026-12-31: Ask when a name is already used](2026-12-31-ask-when-name-exists.md)
 - [2026-12-31: Faces found in videos can be seen and named](2026-12-31-video-face-pictures.md)
