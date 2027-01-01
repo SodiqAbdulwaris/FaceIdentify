@@ -43,6 +43,7 @@ from backend.infrastructure.media.image import (
     CorruptImageError,
     ImageTooLargeError,
     UnsupportedImageError,
+    read_at_most,
 )
 from backend.infrastructure.storage.local_path import open_local
 from backend.ml.contracts.protocol import ContractError
@@ -128,7 +129,7 @@ def _read_query(raw: bytes, content_type: str, limits: MediaLimits) -> bytes:
                 "Copy it to this computer, or choose it again so it is sent as bytes.",
             )  # fmt: skip
         with handle:
-            data = handle.read(limits.max_bytes + 1)
+            data = read_at_most(handle, limits.max_bytes)
     except (ValueError, KeyError, TypeError, OSError):
         raise ApiError(400, "QUERY_IMAGE_UNREADABLE", "The image could not be read.") from None
     if len(data) > limits.max_bytes:

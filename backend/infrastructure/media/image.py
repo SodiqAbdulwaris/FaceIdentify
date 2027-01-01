@@ -26,6 +26,7 @@ import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import BinaryIO
 
 import numpy as np
 from numpy.typing import NDArray
@@ -119,6 +120,16 @@ def _pillow_warnings_that_are_not_ours() -> Iterator[None]:
         yield
 
 
+def read_at_most(stream: BinaryIO, limit: int) -> bytes:
+    """All of `stream`, or one byte more than `limit` if it is longer, so the caller can tell. Read
+    a part at a time: `read(limit + 1)` would reserve room for the whole limit, however small the
+    file is (about 125 ms for the 500 MB an image may have)."""
+    data = bytearray()
+    while chunk := stream.read(min(1024 * 1024, limit + 1 - len(data))):
+        data += chunk
+    return bytes(data)
+
+
 def _open(data: bytes) -> Image.Image:
     """Open lazily: this reads the header and nothing else."""
     try:
@@ -155,7 +166,8 @@ def _to_rgb(image: Image.Image) -> NDArray[np.uint8]:
         scaled = ((grey * 255 + 32767) // 65535).astype(np.uint8)  # (rounded, not clipped)
         return np.stack([scaled] * 3, axis=-1)
     # A copy, so the array owns its memory, is writable and does not depend on Pillow's buffer.
-    return np.array(image.convert("RGB"), dtype=np.uint8, order="C")
+    colour = image if image.mode == "RGB" else image.convert("RGB")
+    return np.array(colour, dtype=np.uint8, order="C")
 
 
 def decode_image(data: bytes, *, max_pixels: int) -> DecodedImage:
@@ -170,8 +182,8 @@ def decode_image(data: bytes, *, max_pixels: int) -> DecodedImage:
         )
     try:
         with _pillow_warnings_that_are_not_ours():
-            upright = ImageOps.exif_transpose(image)
-            return DecodedImage(_to_rgb(upright), header)
+            ImageOps.exif_transpose(image, in_place=True)  # (else it copies one that is upright)
+            return DecodedImage(_to_rgb(image), header)
     except _DECODER_ERRORS as error:
         raise CorruptImageError(
             f"the {header.format} cannot be decoded ({type(error).__name__})"

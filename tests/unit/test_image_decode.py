@@ -15,6 +15,7 @@ from backend.infrastructure.media.image import (
     ImageTooLargeError,
     UnsupportedImageError,
     decode_image,
+    read_at_most,
     read_header,
 )
 
@@ -517,3 +518,20 @@ def test_an_error_message_does_not_pass_on_the_decoders_own_words() -> None:
 def test_a_png_naming_a_zero_size_is_corrupt() -> None:
     with pytest.raises(CorruptImageError):
         read_header(png_header_claiming(0, 10))
+
+
+def test_a_file_is_read_up_to_one_byte_past_the_limit() -> None:
+    sizes: list[int] = []
+
+    class Stream(io.BytesIO):
+        def read(self, size: int | None = -1) -> bytes:
+            assert size is not None
+            sizes.append(size)
+            return super().read(size)
+
+    assert read_at_most(Stream(b"abc"), 500_000_000) == b"abc"
+    assert max(sizes) <= 1024 * 1024  # never room for the whole limit (it cost 125 ms a file)
+    long = bytes(range(256)) * 8192  # (2 MB: more than is read at a time)
+    assert read_at_most(Stream(long), len(long)) == long
+    assert read_at_most(Stream(long), 1_500_000) == long[:1_500_001]
+    assert read_at_most(Stream(b""), 0) == b""
