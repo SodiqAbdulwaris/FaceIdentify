@@ -171,8 +171,10 @@ class ImportSourceUseCase:
         if is_video_name(path):
             video = self._video_import()
             before = self._check_size(path, video.max_bytes)
-            if skip_existing:
-                self._refuse_known(path, before.st_size, lambda: self._digest(path))
+            if skip_existing and self._uow.read(
+                lambda session: SourceRepository(session).holds_size(before.st_size)
+            ):
+                self._refuse_known(path, self._digest(path))
             facts = self._video_facts(video, path, before)
             try:
                 stream = path.open("rb")
@@ -186,7 +188,7 @@ class ImportSourceUseCase:
                 )
         data = self._read(path)
         if skip_existing:
-            self._refuse_known(path, len(data), lambda: hashlib.sha256(data).digest())
+            self._refuse_known(path, hashlib.sha256(data).digest())
         return self._store_managed(io.BytesIO(data), path.name, name, self._image_facts(data))
 
     def _store_managed(
@@ -280,8 +282,8 @@ class ImportSourceUseCase:
             raise ValueError("a source needs a name")
         return name
 
-    def _refuse_known(self, path: Path, size: int, sha256: Callable[[], bytes]) -> None:
-        if self._uow.read(lambda session: SourceRepository(session).holds_copy_of(size, sha256)):
+    def _refuse_known(self, path: Path, sha256: bytes) -> None:
+        if self._uow.read(lambda session: SourceRepository(session).holds(sha256)):
             raise AlreadyImportedError(f"{path.name} is in the library already")
 
     @staticmethod
