@@ -53,6 +53,7 @@ from backend.app.memory.models import Observation, ObservationState
 from backend.app.processing.models import ProcessingRun
 from backend.app.processing.video_chunks import VideoProcessing
 from backend.app.sources.artifact_storage import ArtifactStateError, ArtifactStorageError
+from backend.app.sources.export_source import OriginalChangedError, export_copy, file_name
 from backend.app.sources.import_source import (
     AlreadyImportedError,
     ImportedSource,
@@ -167,6 +168,22 @@ class DeletionPending(BaseModel):
 
     state: str
     outstanding: list[str]
+
+
+class ExportRequest(BaseModel):
+    folder: str = Field(min_length=1)
+
+    @field_validator("folder")
+    @classmethod
+    def _absolute(cls, value: str) -> str:
+        if not Path(value).is_absolute():
+            raise ValueError("an export folder must be absolute")
+        return value
+
+
+class ExportResult(BaseModel):
+    file_name: str  # what the copy is called in the folder
+    already_there: bool  # the folder had this very file: nothing was written
 
 
 class RelinkRequest(BaseModel):
@@ -663,6 +680,37 @@ def _original_missing(availability: str) -> ApiError:
         404, "SOURCE_FILE_MISSING", "The original file is not available.",
         details={"availability": availability},
     )  # fmt: skip
+
+
+@router.post("/{source_id}/export")
+def export_source(
+    source_id: uuid.UUID,
+    body: ExportRequest,
+    library: Library,
+    backend: Annotated[Backend, Depends(get_backend)],
+) -> ExportResult:
+    """Copy the original, as it was imported, into a folder the person picked. A file in the folder
+    is never replaced; the library is not changed."""
+    source, artifact = _available_original(library, source_id)
+    folder = Path(body.folder)
+    if not folder.is_dir() or folder.resolve().is_relative_to(library.roots.library_root.resolve()):
+        raise ApiError(400, "EXPORT_FOLDER_INVALID", "Photos cannot be copied to this folder.")
+    try:
+        copied = export_copy(
+            _original_path(library, artifact),
+            artifact.sha256,
+            folder,
+            file_name(artifact.original_filename or source.display_name),
+            copy_id=backend.settings.new_id(),
+        )
+    except OriginalChangedError:
+        raise _original_missing("MISSING") from None
+    except OSError as error:
+        raise ApiError(
+            409, "EXPORT_FAILED", "The copy could not be written to this folder.",
+            details={"reason": type(error).__name__},
+        ) from None  # fmt: skip
+    return ExportResult(file_name=copied.name, already_there=copied.already_there)
 
 
 @router.get("/{source_id}/media", response_model=None)
