@@ -29,7 +29,6 @@ must.
 """
 
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -81,22 +80,25 @@ class SourceRepository:
         """The row as the database has it now, not as this session last saw it."""
         return self._session.get(Source, source_id, populate_existing=True)
 
-    def holds_copy_of(self, size_bytes: int, sha256: Callable[[], bytes]) -> bool:
+    def holds(self, sha256: bytes) -> bool:
         """Whether the library, or its recycle bin, has a source of exactly these bytes that can
-        still be opened. The hash is asked for only when a file of that size is there."""
-        found = (
-            select(Source.id)
+        still be opened."""
+        found = self._session.execute(
+            select(Source.state, Artifact.state)
             .join(Artifact, Artifact.id == Source.original_artifact_id)
-            .where(
-                Source.state.in_((SourceState.ACTIVE, SourceState.RECYCLED)),
-                Artifact.state == ArtifactState.AVAILABLE,
-                Artifact.size_bytes == size_bytes,
-            )
-            .limit(1)
+            .where(Artifact.sha256 == sha256)
         )
+        # (The states are not asked for in SQL: SQLite then walks every source instead of using the
+        # index on the hash, for each file of a folder.)
+        return any(
+            state in (SourceState.ACTIVE, SourceState.RECYCLED) and file == ArtifactState.AVAILABLE
+            for state, file in found
+        )
+
+    def holds_size(self, size_bytes: int) -> bool:
+        """Whether any file of the library has this size: a video is only hashed if one has."""
         return (
-            self._session.scalar(found) is not None
-            and self._session.scalar(found.where(Artifact.sha256 == sha256())) is not None
+            self._session.scalar(select(exists().where(Artifact.size_bytes == size_bytes))) is True
         )
 
     def library_page(

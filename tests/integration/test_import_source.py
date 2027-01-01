@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 import pytest
 from PIL import Image
-from sqlalchemy import Engine, event, func, select
+from sqlalchemy import Engine, event, func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -43,6 +43,7 @@ from backend.app.sources.models import (
     SourceState,
     StorageMode,
 )
+from backend.app.sources.repository import SourceRepository
 from backend.infrastructure.db.engine import create_session_factory
 from backend.infrastructure.db.unit_of_work import TransactionRetry, UnitOfWork
 from backend.infrastructure.media.image import (
@@ -303,6 +304,34 @@ def test_a_file_the_library_has_is_left_out_when_asked(world: World) -> None:
         session.commit()
     importer.import_managed(first, skip_existing=True)  # the library's own copy is gone
     assert world.count(Source) == 3
+    with world.factory() as session:
+        for source in session.scalars(select(Source)):
+            source.state = "DELETING"
+        session.commit()
+    importer.import_managed(first, skip_existing=True)  # so is a source that is being deleted
+    assert world.count(Source) == 4
+
+
+def test_a_file_the_library_refers_to_is_one_it_has(world: World) -> None:
+    path = world.file("a.png", png_bytes())
+    importer = world.importer()
+    importer.import_referenced(path)
+
+    with pytest.raises(AlreadyImportedError):
+        importer.import_managed(path, skip_existing=True)
+
+
+def test_finding_a_copy_uses_the_index_on_the_hash(world: World) -> None:
+    """Asked for every file of a folder: without it each asks the whole library."""
+    asked: list[str] = []
+    event.listen(world.engine, "before_cursor_execute", lambda *args: asked.append(args[2]))
+    with world.factory() as session:
+        SourceRepository(session).holds(bytes(32))
+        plan = session.execute(
+            text(f"EXPLAIN QUERY PLAN {asked[-1].replace('?', ':hash')}"), {"hash": bytes(32)}
+        ).all()
+
+    assert any("ix_artifacts_sha256" in row[-1] for row in plan), plan
 
 
 def test_imports_made_at_the_same_time_all_succeed(world: World) -> None:
