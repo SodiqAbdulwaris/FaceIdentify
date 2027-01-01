@@ -1,5 +1,6 @@
 # Implementation log
 
+- [2027-01-01: Import a whole folder](2027-01-01-folder-import.md)
 - [2027-01-01: Faster processing, face search and closing](2027-01-01-faster-processing.md)
 - [2027-01-01: A library that could not be opened at the start](2027-01-01-library-start-message.md)
 - [2027-01-01: Small pictures for the screen, and a quicker import](2027-01-01-small-pictures.md)
