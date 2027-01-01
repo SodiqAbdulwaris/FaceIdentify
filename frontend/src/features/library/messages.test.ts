@@ -6,6 +6,7 @@ const told = (imported: number, videos: number) =>
     imported,
     videos,
     failed: [],
+    already: 0,
     skipped: 0,
     processingUnavailable: false,
     notStarted: 0,

@@ -217,6 +217,32 @@ async fn choose_images(app: AppHandle) -> Result<Vec<String>, String> {
         .collect())
 }
 
+#[derive(Serialize)]
+struct FolderChoice {
+    folder: String,
+    #[serde(flatten)]
+    media: config::FolderMedia,
+}
+
+/// Let the user pick a folder to import, and say what it holds. Nothing is read but names and
+/// sizes: the web view asks first, then imports the files as if they had been picked one by one.
+#[tauri::command]
+async fn choose_folder(app: AppHandle) -> Result<Option<FolderChoice>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let folder = picked.into_path().map_err(|error| error.to_string())?;
+        let media = config::media_in(&folder).map_err(|error| error.to_string())?;
+        Ok(Some(FolderChoice {
+            folder: folder.display().to_string(),
+            media,
+        }))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 fn repository_root() -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     manifest
@@ -305,6 +331,7 @@ pub fn run() {
             choose_library,
             use_picked_library,
             choose_images,
+            choose_folder,
             choose_picture,
             choose_models
         ])

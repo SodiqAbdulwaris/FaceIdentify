@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   NO_SHELL_MESSAGE,
   backendStatus,
+  chooseFolder,
   chooseImages,
   chooseLibrary,
   keepPickedLibrary,
@@ -26,6 +27,7 @@ describe('outside the desktop shell', () => {
   it('has no shell, no files to pick and no library folder', async () => {
     expect(inShell()).toBe(false)
     expect(await chooseImages()).toEqual([])
+    expect(await chooseFolder()).toBeNull()
     expect(await choosePicture()).toBeNull()
     expect(await chooseModels('folder')).toBeNull()
     expect(await chooseLibrary()).toBeNull()
@@ -86,6 +88,9 @@ describe('inside the desktop shell', () => {
       expect(await chooseImages()).toEqual(['C:\\pictures\\a.png'])
       expect(await chooseModels('zip')).toBe('C:\\downloads\\buffalo_l.zip')
       expect(invoke).toHaveBeenCalledWith('choose_models', { kind: 'zip' })
+      const folder = { folder: 'C:\\p', files: [], videos: 0, bytes: 0, unsupported: 0, unreadable: 0 }
+      invoke.mockResolvedValueOnce(folder)
+      expect(await chooseFolder()).toEqual(folder)
       const choice = { library_root: 'C:\\OneDrive\\FaceIdentify', in_onedrive: true }
       invoke.mockResolvedValueOnce(choice)
       expect(await chooseLibrary()).toEqual(choice)
