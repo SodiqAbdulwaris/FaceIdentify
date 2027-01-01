@@ -220,6 +220,7 @@ class RepresentationIndex:
         if directory.exists() and not is_plain_directory(directory):
             raise IndexUnusableError("the index directory is not a plain directory")
         manifest_path = directory / MANIFEST_NAME
+        manifest_was = _like(manifest_path)  # (before it is read: it can be replaced meanwhile)
         if manifest_path.exists() and not is_plain_file(manifest_path):
             raise IndexUnusableError("the manifest is not a plain file")
         try:
@@ -253,7 +254,7 @@ class RepresentationIndex:
         index_path = directory / manifest.index_file
         if not is_plain_file(index_path):
             raise IndexUnusableError("the index file the manifest names is missing or not a file")
-        files = _files(directory, manifest)  # (before its bytes are read)
+        index_was = _like(index_path)  # (before its bytes are read)
         size = index_path.stat().st_size
         if size != manifest.size_bytes:
             raise IndexUnusableError(
@@ -298,7 +299,7 @@ class RepresentationIndex:
             index=index,
             manifest=manifest,
         )
-        opened._files = files
+        opened._files = (manifest_was, index_was)
         return opened
 
     def is_live(self) -> bool:
@@ -306,7 +307,9 @@ class RepresentationIndex:
         this was read from them or saved to them. Then reading them again would find nothing new."""
         return (
             self.manifest is not None
+            and is_plain_directory(self.directory)  # (not a link put in its place)
             and self._files is not None
+            and None not in self._files
             and self._files == _files(self.directory, self.manifest)
         )
 
@@ -445,16 +448,20 @@ class RepresentationIndex:
                 path.unlink()
 
 
-type _Files = tuple[tuple[int, ...], ...]
+type _Files = tuple[tuple[int, ...] | None, tuple[int, ...] | None]
 
 
-def _files(directory: Path, manifest: IndexManifest) -> _Files | None:
-    """What tells whether the manifest and its index file are still the same, unwritten files."""
+def _like(path: Path) -> tuple[int, ...] | None:
+    """What tells whether this is still the same, unwritten file (None: it cannot be examined)."""
     try:
-        found = [(directory / name).lstat() for name in (MANIFEST_NAME, manifest.index_file)]
+        found = path.lstat()
     except OSError:
         return None
-    return tuple((s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) for s in found)
+    return (found.st_ino, found.st_size, found.st_mtime_ns, found.st_ctime_ns)
+
+
+def _files(directory: Path, manifest: IndexManifest) -> _Files:
+    return _like(directory / MANIFEST_NAME), _like(directory / manifest.index_file)
 
 
 def _unnamed_files(directory: Path, live: str | None) -> list[Path]:

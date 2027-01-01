@@ -191,6 +191,7 @@ class _Next:
     """Where the image of the next queued run is."""
 
     run_id: uuid.UUID
+    job_id: uuid.UUID
     snapshot: dict[str, Any]
     storage_mode: str
     storage_key: str | None
@@ -199,8 +200,9 @@ class _Next:
 
 @dataclass(frozen=True, slots=True)
 class _Seen:
-    """What the worker already found in an image, answered as a client would."""
+    """What the worker already found in an image by a plan, answered as a client would."""
 
+    plan: PerceptionPlan
     detected: Detected
     represented: Represented
 
@@ -285,6 +287,7 @@ class ExecuteProcessingJob:
         self._video = video
         self._helpers = ThreadPoolExecutor(AHEAD, "look-ahead")
         self._ahead: dict[uuid.UUID, Future[_Seen]] = {}
+        self._closing = False
 
     def execute(self, started: StartedProcessingJob) -> ExecutedProcessingJob:
         """Perform decode, perception, private recognition, and FINAL settlement.
@@ -309,12 +312,9 @@ class ExecuteProcessingJob:
                 return self._execute_video(started, source, frozen, plan, cancelled)
             ahead = self._ahead.pop(source.run_id, None)
             self._look_ahead()
-            client: _Perception
-            if ahead is not None and ahead.exception() is None:  # (this waits for it to finish)
-                client, pixels = ahead.result(), NO_PIXELS
-            else:  # (a failure ahead of time is not this run's: it gets its own attempt)
-                pixels = self._decode(source)
-                client = self._client_for(plan)
+            seen = self._seen(ahead, plan)
+            pixels = NO_PIXELS if seen is not None else self._decode(source)
+            client: _Perception = seen if seen is not None else self._client_for(plan)
 
             with shared_image(client, pixels):
                 with cancellable(cancelled):
@@ -550,12 +550,14 @@ class ExecuteProcessingJob:
     def _look_ahead(self) -> None:
         """Start finding the faces of the next images in the queue, while this one is settled.
         Only that runs ahead: who a face is depends on the images before it. What was found is
-        kept in memory until the run's own turn, and a run whose turn never comes leaves nothing."""
+        kept in memory until the run's own turn, and a run whose turn never comes leaves nothing.
+        Only the library's own copies are read ahead: a file elsewhere can be replaced meanwhile."""
 
         def queued(session: Session) -> list[_Next]:
             rows = session.execute(
                 select(
                     ProcessingRun.id,
+                    Job.id,
                     ProcessingConfigurationSnapshot.canonical_json,
                     Artifact.storage_mode,
                     Artifact.storage_key,
@@ -572,6 +574,7 @@ class ExecuteProcessingJob:
                     Job.state == JobState.QUEUED,
                     Job.type.in_(SOURCE_JOB_TYPES),
                     Source.kind == SourceKind.IMAGE,
+                    Artifact.storage_mode == StorageMode.MANAGED,
                     Source.width * Source.height <= AHEAD_PIXELS,
                 )
                 .order_by(*CLAIM_ORDER)
@@ -586,20 +589,42 @@ class ExecuteProcessingJob:
         }
 
     def _see(self, source: "_Next") -> "_Seen":
+        def unwanted() -> bool:
+            """Cancelled (its image may then be deleted too), or the library is closing: asked at
+            each turn of the worker, like a run's own requests."""
+            state = self._uow.read(
+                lambda session: session.scalar(select(Job.state).where(Job.id == source.job_id))
+            )
+            return self._closing or state not in (JobState.QUEUED, JobState.RUNNING)
+
         frozen = _frozen(source.snapshot)
         plan = self._uow.read(lambda session: self._plan(session, frozen))
         pixels = self._decode(source)
         client = self._client_for(plan)
-        with shared_image(client, pixels):
+        with shared_image(client, pixels), cancellable(unwanted):
             detected = client.detect(pixels)
-            return _Seen(detected, client.represent(pixels, detected.detections))
+            return _Seen(plan, detected, client.represent(pixels, detected.detections))
+
+    @staticmethod
+    def _seen(ahead: "Future[_Seen] | None", plan: PerceptionPlan) -> "_Seen | None":
+        """What was found ahead of time (this waits for it), if it is what this run would find. A
+        failure is not this run's: it gets its own attempt. Except an image that ended the worker:
+        a second time would stop the worker for everything else too."""
+        if ahead is None:
+            return None
+        error = ahead.exception()
+        if isinstance(error, WorkerFailedError):
+            raise error
+        return ahead.result() if error is None and ahead.result().plan == plan else None
 
     def rest(self) -> None:
         """Nothing is queued: forget what was found for runs that were then cancelled."""
         self._ahead = {}
 
     def close(self) -> None:
-        """Wait for what runs ahead, so the library is not closed under it."""
+        """Wait for what runs ahead, so the library is not closed under it. What waits for the
+        worker gives its turn up."""
+        self._closing = True
         self._helpers.shutdown(cancel_futures=True)
 
     def _decode(self, source: "_Input | _Next") -> NDArray[np.uint8]:

@@ -109,14 +109,11 @@ def load_sized(
     loads: the same results, a third sooner, and no slow first run. A model that is not one of
     those (its input is then not `shape`, or it does not load so) is loaded as it is."""
     if provider == DIRECTML:
-        try:
+        with contextlib.suppress(WorkerError):  # (a failure of its own is met again below)
             session = load_session(path, sha256, provider, sizes)
-        except WorkerError as error:
-            if error.code is not MLErrorCode.COMPONENT_LOAD_FAILED:
-                raise
-        else:
             if tuple(session.get_inputs()[0].shape) == shape:
                 return session
+            del session  # (not two at a time)
     return load_session(path, sha256, provider)
 
 

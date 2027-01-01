@@ -235,16 +235,12 @@ def build_handlers(
     components = _Components(variants, loader)
     detector_rules = detection.DetectorContract()
     embedder_rules = alignment.EmbedderContract()
-    # The last image faces were found in, by its segment (a name is never used twice): the request
-    # that represents those faces usually names the same one, and need not read it again.
-    kept: dict[str, Image.Image] = {}
 
     def detect(request: MLRequest, context: HandlerContext) -> HandlerResult:
         variant, session = components.resolve(request, DETECTOR)
         images = cast(DetectFacesInput, request.input).images
         input_name = session.get_inputs()[0].name
         found: list[Detection] = []
-        kept.clear()
         for index, descriptor in enumerate(images):
             image = _read_image(descriptor)
             boxed = detection.letterbox_image(image, detector_rules)
@@ -255,9 +251,6 @@ def build_handlers(
                 boxed.scale,
                 (image.height, image.width),
             )
-            if faces:
-                kept.clear()
-                kept[descriptor.name] = image
             found.extend(
                 Detection(index, number, face.box, face.score, face.landmarks)
                 for number, face in enumerate(faces)
@@ -277,11 +270,7 @@ def build_handlers(
                     MLErrorCode.INVALID_INPUT, "a representation needs the face's landmarks"
                 )
             if face.input_index not in frames:
-                descriptor = asked.images[face.input_index]
-                known = descriptor.name in kept
-                frames[face.input_index] = (
-                    kept.pop(descriptor.name) if known else _read_image(descriptor)
-                )
+                frames[face.input_index] = _read_image(asked.images[face.input_index])
             crop = alignment.align_image(frames[face.input_index], face.landmarks, embedder_rules)
             raw = session.run(None, {input_name: alignment.preprocess(crop, embedder_rules)})[0]
             vector = alignment.canonical_vector(raw, variant.dimension)

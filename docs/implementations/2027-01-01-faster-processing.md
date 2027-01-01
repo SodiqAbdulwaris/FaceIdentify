@@ -14,10 +14,12 @@ Found with flame graphs of the running backend (py-spy). Recognition itself was 
 - **The faces of the next two photographs are found ahead** (`ExecuteProcessingJob._look_ahead`),
   while the one before is settled. Only decoding, detection and the face vectors run ahead. Who a
   face is, and every write, still happens one photograph at a time in the queue's order, because it
-  depends on the ones before. What was found is held in memory only. A failure ahead is ignored: the
-  run makes its own attempt. Photographs over 50 MP wait for their turn.
-- **A photograph is sent to the worker once**, not for each of its two requests, and the worker keeps
-  it between them (`shared_image`). Its pixels leave Pillow in one piece: 20 ms, not 74, for 12 MP.
+  depends on the ones before. What was found is held in memory only, and used only if the
+  run would use the same models. Left for their own turn: photographs over 50 MP, and files outside
+  the library, which can be replaced meanwhile. One that is cancelled or deleted never reaches the
+  worker. A failure ahead is ignored and the run makes its own attempt, unless the photograph ended
+  the worker: a second time would stop it for everything else.
+- **A photograph is sent to the worker once**, not for each of its two requests (`shared_image`). Its pixels leave Pillow in one piece: 20 ms, not 74, for 12 MP.
   The array is now read-only.
 - **DirectML is told the input sizes** the two reference models leave open (`load_sized`). The
   results are the same bits, a third sooner, with no slow first run.

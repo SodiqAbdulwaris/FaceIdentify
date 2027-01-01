@@ -1,22 +1,26 @@
 """The faces of the next queued images are found before their turn; everything else waits for it."""
 
 import uuid
-from datetime import timedelta
+from concurrent.futures import Future
+from dataclasses import replace
 from typing import Any
 
 import pytest
 from sqlalchemy.orm import Session
 
+from backend.app.jobs.models import Job
 from backend.app.processing.execute_job import (
     AHEAD,
     ExecuteProcessingJob,
     ProcessingExecutionError,
+    _Next,
+    _Seen,
 )
 from backend.app.processing.scheduler import StartedProcessingJob
-from backend.app.sources.models import Source
+from backend.app.sources.models import Artifact, Source
+from backend.ml.supervisor.lease import RequestCancelledError, WorkerLease
+from backend.ml.supervisor.supervisor import WorkerFailedError
 from tests.fixtures.pipeline import Pipeline
-
-LATER = timedelta(seconds=1)
 
 
 def queue(pipeline: Pipeline, images: int) -> list[uuid.UUID]:
@@ -100,3 +104,83 @@ def test_what_was_found_for_a_run_that_never_comes_is_forgotten(pipeline: Pipeli
 
     assert executor._ahead == {}
     executor.close()
+
+
+def test_an_image_that_ended_the_worker_is_not_tried_again(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue(pipeline, 2)
+    executor = pipeline.executor()
+
+    def crash(source: Any) -> Any:
+        raise WorkerFailedError("the worker died")
+
+    monkeypatch.setattr(executor, "_see", crash)
+    executor.execute(claim(pipeline))
+    calls = pipeline.perception.calls
+
+    with pytest.raises(WorkerFailedError):
+        executor.execute(claim(pipeline))
+
+    assert pipeline.perception.calls == calls
+
+
+def test_an_image_cancelled_meanwhile_never_reaches_the_worker(
+    pipeline: Pipeline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    queue(pipeline, 2)
+    executor = pipeline.executor()
+    lease, detect, decode = WorkerLease(), pipeline.perception.detect, executor._decode
+
+    def at_its_turn(pixels: Any) -> Any:
+        with lease.held():
+            return detect(pixels)
+
+    def cancelled_while_it_is_read(source: Any) -> Any:
+        if isinstance(source, _Next):
+            with Session(pipeline.lib.engine) as session:
+                job = session.get(Job, source.job_id)
+                assert job is not None
+                job.state = "CANCELLED"
+                session.commit()
+        return decode(source)
+
+    monkeypatch.setattr(pipeline.perception, "detect", at_its_turn)
+    monkeypatch.setattr(executor, "_decode", cancelled_while_it_is_read)
+    executor.execute(claim(pipeline))
+
+    (ahead,) = executor._ahead.values()
+    assert isinstance(ahead.exception(), RequestCancelledError)
+    assert pipeline.perception.calls == 2  # (the first image's own two)
+
+
+def test_a_file_that_is_not_the_librarys_own_waits_for_its_turn(pipeline: Pipeline) -> None:
+    sources = queue(pipeline, 2)
+    with Session(pipeline.lib.engine) as session:
+        source = session.get(Source, sources[1])
+        assert source is not None
+        original = session.get(Artifact, source.original_artifact_id)
+        assert original is not None
+        original.storage_mode, original.storage_key = "REFERENCED", None
+        original.external_path = "C:/elsewhere/picture.png"
+        session.commit()
+    executor = pipeline.executor()
+
+    executor.execute(claim(pipeline))
+
+    assert executor._ahead == {}
+
+
+def test_what_another_plan_found_is_not_used(pipeline: Pipeline) -> None:
+    queue(pipeline, 2)
+    executor = pipeline.executor()
+    executor.execute(claim(pipeline))
+    ((run_id, ahead),) = executor._ahead.items()
+    other: Future[_Seen] = Future()
+    other.set_result(replace(ahead.result(), plan=replace(ahead.result().plan, dimension=3)))
+    executor._ahead[run_id] = other
+    calls = pipeline.perception.calls
+
+    executor.execute(claim(pipeline))
+
+    assert pipeline.perception.calls == calls + 2  # (looked at again)
