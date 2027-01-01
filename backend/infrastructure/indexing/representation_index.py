@@ -38,6 +38,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -181,6 +182,8 @@ class RepresentationIndex:
         self.metric = metric
         self._index = index
         self.manifest = manifest  # None until the first persist
+        self._files: _Files | None = None  # the live generation's files when they were last read
+        self._searching = threading.Lock()  # one handle is shared, and USearch's search is not safe
 
     # --- creating and opening -------------------------------------------------------------
 
@@ -250,6 +253,7 @@ class RepresentationIndex:
         index_path = directory / manifest.index_file
         if not is_plain_file(index_path):
             raise IndexUnusableError("the index file the manifest names is missing or not a file")
+        files = _files(directory, manifest)  # (before its bytes are read)
         size = index_path.stat().st_size
         if size != manifest.size_bytes:
             raise IndexUnusableError(
@@ -286,7 +290,7 @@ class RepresentationIndex:
                 f"index file holds {len(index)} entries, the manifest recorded {manifest.count}"
             )
 
-        return cls(
+        opened = cls(
             directory,
             representation_space_id=representation_space_id,
             ndim=ndim,
@@ -294,6 +298,30 @@ class RepresentationIndex:
             index=index,
             manifest=manifest,
         )
+        opened._files = files
+        return opened
+
+    def is_live(self) -> bool:
+        """Whether this is still what is on disk: neither file has been replaced or written since
+        this was read from them or saved to them. Then reading them again would find nothing new."""
+        return (
+            self.manifest is not None
+            and self._files is not None
+            and self._files == _files(self.directory, self.manifest)
+        )
+
+    def copy(self) -> "RepresentationIndex":
+        """The same entries, to change while others go on searching this one."""
+        copied = RepresentationIndex(
+            self.directory,
+            representation_space_id=self.representation_space_id,
+            ndim=self.ndim,
+            metric=self.metric,
+            index=self._index.copy(),
+            manifest=self.manifest,
+        )
+        copied._files = self._files
+        return copied
 
     @classmethod
     def build(
@@ -343,7 +371,8 @@ class RepresentationIndex:
         """The up-to-`k` nearest keys, nearest first. Candidates only (§23)."""
         if k < 1:
             raise ValueError("k must be at least 1")
-        matches = self._index.search(_checked(vector, self.ndim), k)
+        with self._searching:
+            matches = self._index.search(_checked(vector, self.ndim), k)
         return [
             Candidate(int(key), float(distance))
             for key, distance in zip(matches.keys, matches.distances, strict=True)
@@ -366,9 +395,16 @@ class RepresentationIndex:
         generation_id = new_id()
         index_file = f"index.{generation_id.hex}.usearch"
         index_path = self.directory / index_file
-        self._index.save(str(index_path))
-        with index_path.open("rb+") as written:
-            os.fsync(written.fileno())
+        content = self._index.save()  # (in memory: several times quicker than to a file)
+        assert content is not None  # (None only when a path is given)
+        digest = hashlib.sha256()
+        hashing = threading.Thread(target=digest.update, args=(content,))
+        hashing.start()
+        with index_path.open("xb") as out:
+            out.write(content)
+            out.flush()
+            os.fsync(out.fileno())
+        hashing.join()
         manifest = IndexManifest(
             index_format_version=INDEX_FORMAT_VERSION,
             representation_space_id=self.representation_space_id,
@@ -377,17 +413,18 @@ class RepresentationIndex:
             ndim=self.ndim,
             metric=self.metric,
             index_file=index_file,
-            size_bytes=index_path.stat().st_size,
-            sha256=_sha256(index_path),
+            size_bytes=len(content),
+            sha256=digest.hexdigest(),
             count=len(self._index),
         )
         staged = self.directory / f"{MANIFEST_NAME}.tmp"
-        with staged.open("w", encoding="utf-8") as out:
-            out.write(manifest.to_json())
-            out.flush()
-            os.fsync(out.fileno())
+        with staged.open("w", encoding="utf-8") as text:
+            text.write(manifest.to_json())
+            text.flush()
+            os.fsync(text.fileno())
         os.replace(staged, self.directory / MANIFEST_NAME)
         self.manifest = manifest
+        self._files = _files(self.directory, manifest)
         self.remove_leftovers()
         return manifest
 
@@ -406,6 +443,18 @@ class RepresentationIndex:
         for path in self.stale_files():
             with contextlib.suppress(OSError):
                 path.unlink()
+
+
+type _Files = tuple[tuple[int, ...], ...]
+
+
+def _files(directory: Path, manifest: IndexManifest) -> _Files | None:
+    """What tells whether the manifest and its index file are still the same, unwritten files."""
+    try:
+        found = [(directory / name).lstat() for name in (MANIFEST_NAME, manifest.index_file)]
+    except OSError:
+        return None
+    return tuple((s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) for s in found)
 
 
 def _unnamed_files(directory: Path, live: str | None) -> list[Path]:
