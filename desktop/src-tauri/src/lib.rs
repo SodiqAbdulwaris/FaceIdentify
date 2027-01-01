@@ -23,8 +23,14 @@ const STOP_GRACE: Duration = Duration::from_secs(10);
 #[serde(tag = "state", rename_all = "snake_case")]
 enum BackendStatus {
     Starting,
-    Ready { connection: Connection },
-    Failed { error: String },
+    Ready {
+        connection: Connection,
+    },
+    Failed {
+        error: String,
+    },
+    /// The folder the user chose is not there (moved, renamed, or on a drive that is not connected).
+    LibraryMissing,
 }
 
 struct Backend {
@@ -33,6 +39,9 @@ struct Backend {
     library_root: PathBuf,
     /// Nobody chose the folder: it is one of the default places.
     is_default: bool,
+    /// The user chose it in the app, which made it then: it is never made again. A new, empty
+    /// library in the place of one that was moved would look as if everything was lost.
+    must_exist: bool,
     config_dir: PathBuf,
     /// A picked folder inside OneDrive, kept here (never taken from the web view) until the person
     /// decides.
@@ -68,6 +77,9 @@ fn library_info(backend: State<'_, Backend>) -> LibraryInfo {
 /// Close and start again: another library folder, or another try, takes effect at a start only.
 #[tauri::command]
 fn restart(app: AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide(); // (the backend takes a moment to stop: not a frozen window)
+    }
     app.request_restart();
 }
 
@@ -216,6 +228,10 @@ fn repository_root() -> PathBuf {
 
 fn start_backend(app: &AppHandle) {
     let backend = app.state::<Backend>();
+    if backend.must_exist && !backend.library_root.is_dir() {
+        *backend.status.lock().expect("status lock") = BackendStatus::LibraryMissing;
+        return;
+    }
     let local_state_root = config::resolve_local_state_root(
         std::env::var(config::LOCAL_STATE_ENV).ok(),
         app.path()
@@ -301,10 +317,10 @@ pub fn run() {
                 )?;
             }
             let config_dir = app.path().app_config_dir()?;
-            let chosen = config::chosen_library_root(
-                std::env::var(config::LIBRARY_ROOT_ENV).ok(),
-                config::load_saved_library_root(&config_dir),
-            );
+            let named = std::env::var(config::LIBRARY_ROOT_ENV).ok();
+            let by_environment = config::chosen_library_root(named.clone(), None).is_some();
+            let chosen =
+                config::chosen_library_root(named, config::load_saved_library_root(&config_dir));
             let is_default = chosen.is_none();
             let legacy = app.path().app_data_dir()?.join("library");
             // Only looked for when needed: a default place can be on a drive that is slow to answer.
@@ -322,6 +338,7 @@ pub fn run() {
                 sidecar: Mutex::new(None),
                 library_root,
                 is_default,
+                must_exist: !is_default && !by_environment,
                 config_dir,
                 picked_library: Mutex::new(None),
                 choosing: AtomicBool::new(false),

@@ -93,6 +93,25 @@ describe('BackendGate', () => {
       await screen.findByRole('heading', { name: 'FaceIdentify could not start' }),
     ).toBeInTheDocument()
     expect(screen.getByText(/exit code 3/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(restart).toHaveBeenCalledOnce()
+  })
+
+  it('says that the library folder is gone, and never restarts while another is being chosen', async () => {
+    status.current = { state: 'library_missing' }
+    let pick: (choice: LibraryChoice | null) => void = () => {}
+    libraryDialog.mockReturnValueOnce(new Promise((done) => (pick = done)))
+
+    renderGate()
+
+    expect(
+      await screen.findByRole('heading', { name: 'Your library folder cannot be found' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('C:\\pictures\\FaceIdentify')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Choose another library folder' }))
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDisabled()
+    pick(null)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled())
   })
 
   it('waits while the library opens, then shows the app', async () => {
@@ -153,7 +172,7 @@ describe('BackendGate', () => {
 
   it.each([
     ['LibraryLockedError', 'Your library is already open', /Close it, then try again/],
-    ['InvalidLibraryRootError', 'Your library folder cannot be found', /not connected/],
+    ['InvalidLibraryRootError', 'This folder cannot be used for the library', /^Choose another folder for it/],
     ['DatabaseNewerThanApplicationError', 'This library needs a newer FaceIdentify', /not changed it/],
     ['ForeignDatabaseError', 'This folder is not a FaceIdentify library', /another program/],
     ['OperationalError', 'Your library could not be opened', /the reason is: OperationalError/],

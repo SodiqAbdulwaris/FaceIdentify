@@ -37,9 +37,8 @@ const LIBRARY_FAILURES: Record<string, { title: string; detail: string }> = {
       'Another FaceIdentify is using this library, on this computer or on another one. Close it, then try again.',
   },
   InvalidLibraryRootError: {
-    title: 'Your library folder cannot be found',
-    detail:
-      'It may be on a drive that is not connected, or it was moved or renamed. Put it back, then try again.',
+    title: 'This folder cannot be used for the library',
+    detail: 'Choose another folder for it.',
   },
   DatabaseNewerThanApplicationError: {
     title: 'This library needs a newer FaceIdentify',
@@ -52,33 +51,37 @@ const LIBRARY_FAILURES: Record<string, { title: string; detail: string }> = {
   },
 }
 
-function LibraryFailure({ failure }: { failure?: string | null }) {
+const LIBRARY_MISSING = {
+  title: 'Your library folder cannot be found',
+  detail:
+    'It may be on a drive that is not connected, or it was moved or renamed. Put it back, then try again.',
+}
+
+/** A start that failed, which folder it was about, and what the person can do. */
+function StartFailure({ title, detail }: { title: string; detail: string }) {
   const { saved, waiting, failed, busy, opener, retry, choose, keepAnyway } = useLibraryPick()
   const folder = useQuery({ queryKey: ['library-root'], queryFn: libraryRoot }).data
-  const known = failure ? LIBRARY_FAILURES[failure] : undefined
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-3 p-8 text-center">
-      <h1 className="text-2xl font-semibold">
-        {known?.title ?? 'Your library could not be opened'}
-      </h1>
-      <p className="max-w-xl text-muted-foreground">
-        {known?.detail ?? `Try again. If it keeps happening, the reason is: ${failure ?? 'unknown'}`}
-      </p>
+      <h1 className="text-2xl font-semibold">{title}</h1>
+      <p className="max-w-xl text-muted-foreground">{detail}</p>
       {folder ? <code className="max-w-xl text-sm break-all">{folder}</code> : null}
       {inShell() ? (
-        <div className="flex flex-wrap justify-center gap-2">
-          <Button onClick={() => void restartApp()}>
-            {saved === null ? 'Try again' : 'Restart FaceIdentify'}
-          </Button>
-          <Button variant="outline" ref={opener} disabled={busy} onClick={() => void choose()}>
-            Choose another library folder
-          </Button>
-        </div>
+        <>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button disabled={busy} onClick={() => void restartApp()}>
+              {saved === null ? 'Try again' : 'Restart FaceIdentify'}
+            </Button>
+            <Button variant="outline" ref={opener} disabled={busy} onClick={() => void choose()}>
+              Choose another library folder
+            </Button>
+          </div>
+          <p className="max-w-xl text-sm text-muted-foreground">
+            Choosing another folder does not move or delete this library.
+          </p>
+        </>
       ) : null}
-      <p className="max-w-xl text-sm text-muted-foreground">
-        Choosing another folder does not move or delete this library.
-      </p>
       {waiting !== null ? (
         <PickedInOneDrive
           folder={waiting}
@@ -115,8 +118,9 @@ export function BackendGate({ children }: { children: ReactNode }) {
     return <Notice title="Starting FaceIdentify…" />
   }
   if (status.data.state === 'failed') {
-    return <Notice title="FaceIdentify could not start" detail={status.data.error} />
+    return <StartFailure title="FaceIdentify could not start" detail={status.data.error} />
   }
+  if (status.data.state === 'library_missing') return <StartFailure {...LIBRARY_MISSING} />
   return (
     <BackendProvider connection={status.data.connection}>
       <LibraryGate>{children}</LibraryGate>
@@ -160,7 +164,15 @@ function LibraryGate({ children }: { children: ReactNode }) {
     )
   }
   if (state === 'FAILED') {
-    return <LibraryFailure failure={readiness.data?.failure} />
+    const failure = readiness.data?.failure ?? 'unknown'
+    return (
+      <StartFailure
+        {...(LIBRARY_FAILURES[failure] ?? {
+          title: 'Your library could not be opened',
+          detail: `Try again. If it keeps happening, the reason is: ${failure}`,
+        })}
+      />
+    )
   }
   return <Notice title="Opening your library…" />
 }

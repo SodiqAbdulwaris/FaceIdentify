@@ -83,8 +83,9 @@ class LifecycleState(StrEnum):
 
 @dataclass(frozen=True)
 class LibrarySettings:
-    """Everything `open_library` needs. There are no defaults: the retry policies and the index
-    catch-up limits are unmeasured thresholds, so the caller (the sidecar host) chooses them."""
+    """Everything `open_library` needs. There are no defaults for the retry policies and the
+    index catch-up limits: they are unmeasured thresholds, so the caller (the sidecar host) chooses
+    them."""
 
     library_root: Path
     local_state_root: Path
@@ -203,6 +204,8 @@ class Backend:
     # Set once startup has finished, whether it opened the library or failed. Thread-safe, so a
     # test can wait for it instead of sleeping.
     settled: threading.Event = field(default_factory=threading.Event)
+    # Set when the application is closing: a library that is still waited for is given up.
+    leaving: threading.Event = field(default_factory=threading.Event)
     # How many face searches may be in flight (reading, waiting or perceiving) at once: each can
     # hold a picture up to the size limit, so the memory they hold together is bounded too.
     face_search_slots: threading.BoundedSemaphore = field(
@@ -447,6 +450,7 @@ class Backend:
                 index_batch=settings.index_batch,
                 max_index_passes=settings.max_index_passes,
                 lock_wait=settings.lock_wait,
+                stop=self.leaving,
             )
             library = opened.__enter__()
         except Exception as error:  # noqa: BLE001 - any failure is FAILED, reported by class name
@@ -492,6 +496,7 @@ def backend_lifespan(backend: Backend) -> Callable[[FastAPI], AbstractAsyncConte
         try:
             yield
         finally:
+            backend.leaving.set()  # (a wait for the library's lock ends)
             await starting  # a blocking open cannot be interrupted: let it finish, then undo it
             await backend._shutdown()
 
