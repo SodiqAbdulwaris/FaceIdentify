@@ -48,7 +48,7 @@ from backend.app.sources.models import ArtifactKind, Source, SourceKind, SourceS
 from backend.app.sources.referenced_artifacts import add_referenced_artifact
 from backend.app.sources.repository import SourceRepository
 from backend.infrastructure.db.unit_of_work import UnitOfWork
-from backend.infrastructure.media.image import decode_image
+from backend.infrastructure.media.image import decode_image, read_at_most
 from backend.infrastructure.media.video import VideoFacts, is_video_name
 from backend.infrastructure.storage.files import ManagedFileStore, StoredBytes
 from backend.infrastructure.storage.referenced import ReferencedFileError, inspect_referenced_file
@@ -301,7 +301,7 @@ class ImportSourceUseCase:
         """The whole file, up to the byte limit (one byte more is read to know it was exceeded)."""
         try:
             with path.open("rb") as stream:
-                data = stream.read(self._max_bytes + 1)
+                data = read_at_most(stream, self._max_bytes)
         except OSError as error:
             raise ImportFileError(f"cannot read {path.name} ({type(error).__name__})") from error
         if len(data) > self._max_bytes:
