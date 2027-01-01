@@ -850,7 +850,7 @@ def test_directml_is_given_the_sizes_a_reference_model_leaves_open(
     assert session.get_inputs()[0].shape == shape
 
 
-def test_a_gpu_that_cannot_start_is_not_tried_again_without_the_sizes(
+def test_a_gpu_that_cannot_start_is_tried_without_the_sizes_too(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path, digest, asked = directml_session(tmp_path, monkeypatch, ["fail", "fail"])
@@ -859,7 +859,7 @@ def test_a_gpu_that_cannot_start_is_not_tried_again_without_the_sizes(
         load_sized(path, digest, DML, {"None": 1}, (1, 3, 112, 112))
 
     assert refused.value.code is MLErrorCode.RUNTIME_INITIALIZATION_FAILED
-    assert len(asked) == 2  # the two adapters, once each
+    assert len(asked) == 2 * 2  # the two adapters, with the sizes and without
 
 
 def test_directml_asks_for_the_high_performance_gpu_first(

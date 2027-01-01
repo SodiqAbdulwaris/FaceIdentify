@@ -31,6 +31,7 @@ from backend.infrastructure.indexing.representation_index import (
     RepresentationIndex,
 )
 from tests.factories.models import ModelFactory, float32_vector
+from tests.fixtures.links import link_directory
 from tests.fixtures.persistence import AppDirs
 
 NDIM = 4
@@ -1007,4 +1008,45 @@ def test_a_damaged_index_is_noticed_although_it_was_read_before(
 
     live.unlink()
     with pytest.raises(IndexUnusableError):
+        coordinator.open_for_recognition(space.id)
+
+
+def test_an_index_replaced_while_it_is_read_is_not_kept(
+    coordinator: IndexCoordinator, space: RepresentationSpace, build: ModelFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    queue(build, active(build, space, 1), "ADD")
+    run(coordinator, build)
+    coordinator._live.clear()
+    original = representation_index._sha256
+
+    def replaced_meanwhile(path: Path) -> str:
+        monkeypatch.setattr(representation_index, "_sha256", original)
+        digest = original(path)
+        kept = path.read_bytes()
+        queue(build, active(build, space, 2), "ADD")
+        run(coordinator, build)
+        path.write_bytes(kept)  # (the old file could not be deleted)
+        return digest
+
+    monkeypatch.setattr(representation_index, "_sha256", replaced_meanwhile)
+    monkeypatch.setattr(
+        representation_index.RepresentationIndex, "remove_leftovers", lambda self: None
+    )
+
+    assert len(coordinator.open_for_recognition(space.id)) == 1  # (what was live when it began)
+    assert len(coordinator.open_for_recognition(space.id)) == 2
+
+
+def test_a_link_in_place_of_the_index_folder_is_not_followed(
+    coordinator: IndexCoordinator, space: RepresentationSpace, build: ModelFactory, tmp_path: Path
+) -> None:
+    queue(build, active(build, space, 1), "ADD")
+    run(coordinator, build)
+    coordinator.open_for_recognition(space.id)
+    directory = coordinator.index_directory(space.id)
+    directory.rename(tmp_path / "moved")
+    link_directory(directory, tmp_path / "moved")
+
+    with pytest.raises(IndexUnusableError, match="not a plain directory"):
         coordinator.open_for_recognition(space.id)

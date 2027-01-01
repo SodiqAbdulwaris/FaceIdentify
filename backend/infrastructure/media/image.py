@@ -97,7 +97,7 @@ class ImageHeader:
 
 @dataclass(frozen=True, slots=True)
 class DecodedImage:
-    pixels: NDArray[np.uint8]  # RGB, height x width x 3, contiguous, writable
+    pixels: NDArray[np.uint8]  # RGB, height x width x 3, contiguous, read-only
     header: ImageHeader
 
     @property
@@ -165,7 +165,9 @@ def _to_rgb(image: Image.Image) -> NDArray[np.uint8]:
     if image.mode == _SIXTEEN_BIT_GREY:
         grey = np.asarray(image, dtype=np.uint32)
         scaled = ((grey * 255 + 32767) // 65535).astype(np.uint8)  # (rounded, not clipped)
-        return np.stack([scaled] * 3, axis=-1)
+        stacked = np.stack([scaled] * 3, axis=-1)
+        stacked.flags.writeable = False
+        return stacked
     colour = image if image.mode == "RGB" else image.convert("RGB")
     colour.load()
     # All of it in one go: `np.asarray(image)` joins hundreds of small pieces, and a 12 MP

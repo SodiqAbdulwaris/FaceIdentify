@@ -151,6 +151,7 @@ def test_sixteen_bit_grey_is_scaled_not_clipped() -> None:
     assert decoded.pixels[0, :, 0].tolist() == [0, 128, 255, 1]
     assert np.array_equal(decoded.pixels[..., 0], decoded.pixels[..., 1])
     assert np.array_equal(decoded.pixels[..., 0], decoded.pixels[..., 2])
+    assert not decoded.pixels.flags.writeable
 
 
 def smooth_picture() -> np.ndarray[Any, Any]:

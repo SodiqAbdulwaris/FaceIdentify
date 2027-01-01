@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from backend.app.runtime import manifest as manifest_module
 from backend.app.runtime.manifest import (
     ManifestError,
     PackageManifest,
@@ -17,6 +18,7 @@ from backend.app.runtime.manifest import (
     parse_manifest,
     safe_relative_path,
 )
+from backend.infrastructure.storage.files import digest_path
 from tests.fixtures.links import link_directory
 
 DETECTOR = b"detector weights"
@@ -393,6 +395,29 @@ def test_changed_bytes_of_the_same_size_are_caught_by_the_hash(tmp_path: Path) -
     assert file_problems(tmp_path, manifest) == [
         "models/detector.onnx: hash does not match the manifest"
     ]
+
+
+def test_a_file_is_read_again_only_when_it_may_have_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    package = write_package(tmp_path)
+    detector = tmp_path / "models" / "detector.onnx"
+    read: list[str] = []
+    original = digest_path
+
+    def written_to_after_it_was_read(path: Path) -> Any:
+        read.append(path.name)
+        stored = original(path)
+        if path == detector and len(read) == 1:
+            path.write_bytes(b"X" * (len(DETECTOR) + 1))
+        return stored
+
+    monkeypatch.setattr(manifest_module, "digest_path", written_to_after_it_was_read)
+
+    assert file_problems(tmp_path, package) == []  # (what it held when it was read)
+    assert file_problems(tmp_path, package) != []
+    file_problems(tmp_path, package)
+    assert read == ["detector.onnx", "embedder.onnx", "detector.onnx"]
 
 
 def test_a_declared_path_that_cannot_be_resolved_is_reported_not_raised(
