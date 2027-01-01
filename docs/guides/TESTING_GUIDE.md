@@ -62,6 +62,7 @@ The tests find it in the local state root (`FACEIDENTIFY_LOCAL_STATE_ROOT`, else
 | Goal | Command |
 |---|---|
 | All fast tests (default) | `uv run pytest` |
+| All fast tests, several at a time | `uv run pytest -n 8 --dist worksteal` (pytest-xdist; each process has its own temporary folders and its own shared-memory names) |
 | One category | `uv run pytest -m unit` (or `contract`, `property`, `integration`, `recovery`, `security`, `concurrency`) |
 | Everything except integration | `uv run pytest -m "not integration"` |
 | Integration tests only | `uv run pytest -m integration` |

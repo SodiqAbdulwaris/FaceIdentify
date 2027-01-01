@@ -96,7 +96,9 @@ jobs:
           uv run python scripts/install_ffmpeg.py --zip "$zip" --local-state-root "$RUNNER_TEMP/local-state"
           echo "FACEIDENTIFY_TEST_FFMPEG_STATE=$RUNNER_TEMP/local-state" >> "$GITHUB_ENV"
       # Default addopts already exclude e2e, ml_eval, benchmark and hardware.
-      - run: uv run pytest --cov --cov-report=term --cov-report=xml --cov-report=html --cov-fail-under=100
+      # Four processes: many tests wait (for a worker to start, or to be killed), so more than the
+      # runner has processors still helps.
+      - run: uv run pytest -n 4 --dist worksteal --cov --cov-report=term --cov-report=xml --cov-report=html --cov-fail-under=100
       # Coverage contains source-line data only; no test data or user media.
       - uses: actions/upload-artifact@v4
         if: always()
