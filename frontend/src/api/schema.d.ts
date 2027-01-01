@@ -1590,6 +1590,11 @@ export interface components {
             /** Path */
             path: string;
             /**
+             * Skip Existing
+             * @default false
+             */
+            skip_existing: boolean;
+            /**
              * Storage Mode
              * @default MANAGED
              * @enum {string}

@@ -27,6 +27,7 @@ from backend.app.processing.models import ProcessingRun
 from backend.app.sources import import_source
 from backend.app.sources.artifact_storage import recover_artifacts
 from backend.app.sources.import_source import (
+    AlreadyImportedError,
     ImportedSource,
     ImportFileError,
     ImportFileTooLargeError,
@@ -283,6 +284,25 @@ def test_importing_the_same_file_twice_makes_two_sources(world: World) -> None:
     assert first.artifact_id != second.artifact_id
     assert world.count(Source) == 2
     assert world.count(Artifact) == 2
+
+
+def test_a_file_the_library_has_is_left_out_when_asked(world: World) -> None:
+    first = world.file("a.png", png_bytes())
+    same_size = world.file("b.png", png_bytes()[:-1] + b"?")
+    importer = world.importer()
+    importer.import_managed(first)
+
+    with pytest.raises(AlreadyImportedError):
+        importer.import_managed(first, skip_existing=True)
+    importer.import_managed(same_size, skip_existing=True)  # (other bytes: another file)
+
+    assert world.count(Source) == 2
+    with world.factory() as session:
+        for original in session.scalars(select(Artifact)):
+            original.state = "MISSING"
+        session.commit()
+    importer.import_managed(first, skip_existing=True)  # the library's own copy is gone
+    assert world.count(Source) == 3
 
 
 def test_imports_made_at_the_same_time_all_succeed(world: World) -> None:
@@ -708,6 +728,25 @@ def test_a_managed_video_is_copied_with_its_facts(world: World) -> None:
     assert artifact.storage_key is not None
     with world.store.open(artifact.storage_key) as stored:
         assert stored.read() == data
+
+
+def test_a_video_the_library_has_is_left_out_when_asked(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clip = make_clip(world.photos.parent / "clip.mp4")
+    importer = world.importer()
+    importer.import_managed(clip, skip_existing=True)  # (nothing of its size: not even hashed)
+
+    with pytest.raises(AlreadyImportedError):
+        importer.import_managed(clip, skip_existing=True)
+
+    def locked(path: Path) -> Any:
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(import_source, "digest_path", locked)
+    with pytest.raises(ImportFileError):
+        importer.import_managed(clip, skip_existing=True)
+    assert world.count(Source) == 1
 
 
 def test_a_rotated_video_records_the_size_it_is_shown_at(world: World) -> None:

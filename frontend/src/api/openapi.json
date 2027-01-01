@@ -880,6 +880,11 @@
             "title": "Path",
             "type": "string"
           },
+          "skip_existing": {
+            "default": false,
+            "title": "Skip Existing",
+            "type": "boolean"
+          },
           "storage_mode": {
             "default": "MANAGED",
             "enum": [

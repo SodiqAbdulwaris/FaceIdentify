@@ -26,14 +26,14 @@ from collections.abc import Callable, Iterator
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Annotated, Any, BinaryIO, Literal
+from typing import Annotated, Any, BinaryIO, Literal, Self
 
 import numpy as np
 from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from numpy.typing import NDArray
 from PIL import Image
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
@@ -54,6 +54,7 @@ from backend.app.processing.models import ProcessingRun
 from backend.app.processing.video_chunks import VideoProcessing
 from backend.app.sources.artifact_storage import ArtifactStateError, ArtifactStorageError
 from backend.app.sources.import_source import (
+    AlreadyImportedError,
     ImportedSource,
     ImportFileError,
     ImportFileTooLargeError,
@@ -183,6 +184,9 @@ class ImportRequest(BaseModel):
     path: str = Field(min_length=1)
     storage_mode: Literal["MANAGED", "REFERENCED"] = "MANAGED"
     display_name: str | None = None
+    # A whole folder is imported again when pictures were added to it: what the library (or its
+    # recycle bin) has is then refused (`SOURCE_ALREADY_IMPORTED`). Managed imports only.
+    skip_existing: bool = False
 
     @field_validator("path")
     @classmethod
@@ -190,6 +194,12 @@ class ImportRequest(BaseModel):
         if not Path(value).is_absolute():
             raise ValueError("an import path must be absolute")
         return value
+
+    @model_validator(mode="after")
+    def _only_copies_are_compared(self) -> Self:
+        if self.skip_existing and self.storage_mode != "MANAGED":
+            raise ValueError("only a copied file can be left out")
+        return self
 
 
 # --- shaping --------------------------------------------------------------------------------
@@ -361,10 +371,16 @@ def import_source(
     path = Path(body.path)
     try:
         imported: ImportedSource = (
-            use_case.import_managed(path, display_name=body.display_name)
+            use_case.import_managed(
+                path, display_name=body.display_name, skip_existing=body.skip_existing
+            )
             if body.storage_mode == "MANAGED"
             else use_case.import_referenced(path, display_name=body.display_name)
         )
+    except AlreadyImportedError:
+        raise ApiError(
+            409, "SOURCE_ALREADY_IMPORTED", "This file is in your library or its recycle bin."
+        ) from None
     except ImportFileTooLargeError:
         raise ApiError(
             413, "SOURCE_FILE_TOO_LARGE", "The file is larger than is allowed."

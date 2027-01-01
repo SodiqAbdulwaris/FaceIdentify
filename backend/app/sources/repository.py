@@ -29,6 +29,7 @@ must.
 """
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -36,7 +37,7 @@ from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.orm import Session
 
 from backend.app.processing.models import ProcessingRun, ProcessingRunState
-from backend.app.sources.models import Artifact, Source
+from backend.app.sources.models import Artifact, ArtifactState, Source, SourceState
 from backend.infrastructure.db.optimistic import optimistic_locked_update
 
 # A run the pointer may name: one being accepted, or already accepted (§30).
@@ -79,6 +80,24 @@ class SourceRepository:
     def get(self, source_id: uuid.UUID) -> Source | None:
         """The row as the database has it now, not as this session last saw it."""
         return self._session.get(Source, source_id, populate_existing=True)
+
+    def holds_copy_of(self, size_bytes: int, sha256: Callable[[], bytes]) -> bool:
+        """Whether the library, or its recycle bin, has a source of exactly these bytes that can
+        still be opened. The hash is asked for only when a file of that size is there."""
+        found = (
+            select(Source.id)
+            .join(Artifact, Artifact.id == Source.original_artifact_id)
+            .where(
+                Source.state.in_((SourceState.ACTIVE, SourceState.RECYCLED)),
+                Artifact.state == ArtifactState.AVAILABLE,
+                Artifact.size_bytes == size_bytes,
+            )
+            .limit(1)
+        )
+        return (
+            self._session.scalar(found) is not None
+            and self._session.scalar(found.where(Artifact.sha256 == sha256())) is not None
+        )
 
     def library_page(
         self, *, state: str, limit: int, after: LibraryCursor | None = None
