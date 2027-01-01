@@ -8,6 +8,7 @@ import type {
   FacesToName,
   ForgetPending,
   IdentitySummary,
+  ExportResult,
   ImportRequest,
   OccurrenceSummary,
   ModelsState,
@@ -54,6 +55,9 @@ export const endpoints = (api: ApiClient) => ({
   deleteSourcePermanently: (id: string) =>
     api.command<DeletionPending>(`${V1}/sources/${id}/permanent-delete`),
   importSource: (request: ImportRequest) => api.post<SourceDetail>(`${V1}/sources/import`, request),
+  /** A copy of the original in a folder of the user's; never over a file that is there. */
+  exportSource: (id: string, folder: string) =>
+    api.post<ExportResult>(`${V1}/sources/${id}/export`, { folder }),
   sourceMedia: (id: string) => api.blob(`${V1}/sources/${id}/media`),
   /** The same image, small: for a list of many. */
   sourcePreview: (id: string) => api.blob(`${V1}/sources/${id}/preview`),
