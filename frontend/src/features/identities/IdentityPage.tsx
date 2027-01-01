@@ -6,6 +6,7 @@ import { keys } from '@/api/keys'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { clock } from '@/lib/utils'
+import { CopyOut, type Originals } from '../CopyOut'
 import { ObservationFace } from '../FaceCrop'
 import { FaceCorrection } from '../source/FaceCorrection'
 import { errorMessage } from '../library/messages'
@@ -38,6 +39,22 @@ function OnePerson({ identityId }: { identityId: string }) {
     getNextPageParam: (page) => page.page.next_cursor ?? undefined,
     enabled: person.isSuccess,
   })
+
+  const findPhotos = async (): Promise<Originals> => {
+    const photos = new Map<string, string>()
+    const videos = new Set<string>()
+    let cursor: string | undefined
+    do {
+      const page = await endpoints.identityOccurrences(identityId, cursor)
+      for (const { source_id, source_display_name, source_type, source_recycled } of page.items) {
+        if (source_recycled) continue
+        if (source_type === 'IMAGE') photos.set(source_id, source_display_name)
+        if (source_type === 'VIDEO') videos.add(source_id)
+      }
+      cursor = page.page.next_cursor ?? undefined
+    } while (cursor !== undefined)
+    return { items: [...photos].map(([id, name]) => ({ id, name })), videos: videos.size }
+  }
 
   if (person.isError) {
     const notFound = person.error instanceof ApiError && person.error.code === 'IDENTITY_NOT_FOUND'
@@ -77,6 +94,7 @@ function OnePerson({ identityId }: { identityId: string }) {
       <ForgetControl identity={person.data} />
 
       <h2 className="font-medium">Where this person appears</h2>
+      <CopyOut label="Copy these photos to a folder" find={findPhotos} />
       {appearances.isPending ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       {appearances.isError ? (
         <p role="alert" className="text-sm text-destructive">
