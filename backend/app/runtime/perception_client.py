@@ -23,7 +23,8 @@ A client belongs to one thread (one processing run): the record of ruled-out var
 locked, and releasing a worker's output is a separate call from the request that made it.
 
 Pixels travel to the worker in a shared-memory segment this client creates and releases around the
-call; vectors come back in segments the worker made, which are copied out and then released.
+call, or around several calls about one image (`shared_image`); vectors come back in segments the
+worker made, which are copied out and then released.
 """
 
 import uuid
@@ -53,6 +54,7 @@ from backend.ml.contracts.messages import (
     MLResponse,
 )
 from backend.ml.contracts.protocol import MLErrorCode, MLOperation, MLStatus
+from backend.ml.contracts.shared_memory import SharedMemoryDescriptor
 from backend.ml.supervisor.process import ProcessWorker
 from backend.ml.supervisor.supervisor import MLSupervisor, SupervisorPolicy
 
@@ -144,6 +146,7 @@ class PerceptionClient:
         self._ruled_out: dict[tuple[str, uuid.UUID], str] = {}
         self._unreported: dict[str, list[ProviderUnavailable]] = {}  # by what was asked for
         self._in_turn = False  # inside `turn()`: the requests take no turn of their own
+        self._shared: tuple[NDArray[np.uint8], SharedMemoryDescriptor] | None = None
 
     @contextmanager
     def turn(self) -> Iterator[None]:
@@ -160,14 +163,31 @@ class PerceptionClient:
             finally:
                 self._in_turn = False
 
+    @contextmanager
+    def sharing(self, pixels: NDArray[np.uint8]) -> Iterator[None]:
+        """Send `pixels` once for every request made inside about this very array."""
+        with SegmentLedger(new_id=self._new_id) as ledger:
+            self._shared = (pixels, _put(ledger, pixels))
+            try:
+                yield
+            finally:
+                self._shared = None
+
+    @contextmanager
+    def _sent(self, pixels: NDArray[np.uint8]) -> Iterator[SharedMemoryDescriptor]:
+        if self._shared is not None and self._shared[0] is pixels:
+            yield self._shared[1]
+            return
+        with SegmentLedger(new_id=self._new_id) as ledger:
+            yield _put(ledger, pixels)
+
     def _held(self) -> AbstractContextManager[None]:
         return nullcontext() if self._lease is None or self._in_turn else self._lease.held()
 
     def detect(
         self, pixels: NDArray[np.uint8], *, context: ExecutionContext | None = None
     ) -> Detected:
-        with SegmentLedger(new_id=self._new_id) as ledger:
-            image = _put(ledger, pixels)
+        with self._sent(pixels) as image:
             with self._held():
                 _, response, ran, fallbacks = self._attempt(
                     "the face detector",
@@ -193,8 +213,7 @@ class PerceptionClient:
         if len({d.detection_index for d in detections}) != len(detections):
             raise ValueError("each detection is represented once")
         asked = tuple(FaceGeometry(0, d.detection_index, d.box, d.landmarks) for d in detections)
-        with SegmentLedger(new_id=self._new_id) as ledger:
-            image = _put(ledger, pixels)
+        with self._sent(pixels) as image:
             with self._held():
                 request, response, ran, fallbacks = self._attempt(
                     "the face embedder",
@@ -321,11 +340,16 @@ class PerceptionClient:
         return tuple(vectors)
 
 
+def shared_image(client: object, pixels: NDArray[np.uint8]) -> AbstractContextManager[None]:
+    """`client.sharing(pixels)`, for a client that sends pixels anywhere (a fake one does not)."""
+    return client.sharing(pixels) if isinstance(client, PerceptionClient) else nullcontext()
+
+
 def _key(variant: PlannedVariant) -> tuple[str, uuid.UUID]:
     return variant.kind, variant.runtime_variant_id
 
 
-def _put(ledger: SegmentLedger, pixels: NDArray[np.uint8]) -> Any:
+def _put(ledger: SegmentLedger, pixels: NDArray[np.uint8]) -> SharedMemoryDescriptor:
     """The image in a segment the worker may read; returns its descriptor."""
     if pixels.dtype != np.uint8:
         raise ValueError("an image is uint8 pixels")

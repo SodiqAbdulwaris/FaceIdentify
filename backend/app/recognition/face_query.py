@@ -33,6 +33,7 @@ from backend.app.recognition.assessment import (
 )
 from backend.app.recognition.reasoner import IdentityReasoner, RecognitionDecision
 from backend.app.runtime.package_store import RuntimePackageStore
+from backend.app.runtime.perception_client import shared_image
 from backend.app.runtime.worker_config import PerceptionPlan
 from backend.infrastructure.db.unit_of_work import UnitOfWork
 from backend.infrastructure.indexing.representation_index import RepresentationIndex
@@ -113,15 +114,14 @@ class FaceQuery:
 
         frozen, plan = self._uow.read(configure)
         client = self._client_for(plan)
-        with interactive():  # a person is waiting: served before background work (#175)
+        with interactive(), shared_image(client, pixels):  # a person is waiting: first (#175)
             detected = client.detect(pixels)
+            represented = client.represent(pixels, detected.detections)
         policy = frozen.decision_policy
         if not detected.detections:
             empty = FaceQueryResult((), policy.version, INTERPRETATION)
             answer = self._uow.read(lambda session: present(session, empty))
             return answer if finish is None else finish(answer, pixels)
-        with interactive():
-            represented = client.represent(pixels, detected.detections)
         space_id = frozen.representation_space_id
 
         def decide(session: Session) -> T:

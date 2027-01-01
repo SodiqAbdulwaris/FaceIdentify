@@ -89,15 +89,20 @@ def letterbox(image: NDArray[np.uint8], contract: DetectorContract) -> Letterbox
     """The detector's input tensor for one canonical image (RGB, uint8, HWC)."""
     if image.ndim != 3 or image.shape[2] != 3 or image.dtype != np.uint8:
         raise ContractError(MLErrorCode.INVALID_INPUT, "an image must be uint8 HWC, 3 channels")
-    height, width = image.shape[:2]
-    if height < 1 or width < 1:
+    if image.size == 0:
         raise ContractError(MLErrorCode.INVALID_INPUT, "an image has no pixels")
+    return letterbox_image(Image.fromarray(image), contract)
+
+
+def letterbox_image(image: Image.Image, contract: DetectorContract) -> Letterboxed:
+    """`letterbox` on an RGB image already converted once, so that its faces can share it."""
+    width, height = image.size
     size = contract.input_size
     scale = size / max(height, width)
     if min(width, height) * scale < 1:  # (rounding a sliver up to a pixel would distort it)
         raise ContractError(MLErrorCode.INVALID_INPUT, "an image this thin cannot be detected on")
     new_width, new_height = round(width * scale), round(height * scale)
-    resized = Image.fromarray(image).resize((new_width, new_height), Image.Resampling.BILINEAR)
+    resized = image.resize((new_width, new_height), Image.Resampling.BILINEAR)
     # A pixel has 256 values: normalise each once, `(value - mean) / std` in float32 as a canvas
     # would be, and look them up straight into the channel-first tensor. The same bits as
     # normalising a float canvas and transposing it, in a fraction of the passes (M6 video

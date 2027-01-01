@@ -23,10 +23,11 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 import numpy as np
 import onnxruntime as ort
+from PIL import Image
 
 from backend.infrastructure.resources.shared_memory import AttachedSegment
 from backend.ml.contracts.messages import (
@@ -40,6 +41,7 @@ from backend.ml.contracts.messages import (
     RepresentationResult,
 )
 from backend.ml.contracts.protocol import ContractError, MLErrorCode, MLOperation
+from backend.ml.contracts.shared_memory import SharedMemoryDescriptor
 from backend.ml.perception import alignment, detection
 from backend.ml.worker.loop import Handler, HandlerContext, HandlerResult, WorkerError
 from backend.ml.worker.onnx_session import adapter_of, load_session
@@ -210,6 +212,11 @@ def _provenance(variant: VariantConfig, session: ort.InferenceSession) -> Execut
     )
 
 
+def _read_image(descriptor: SharedMemoryDescriptor) -> Image.Image:
+    with AttachedSegment(descriptor) as segment, segment.view() as pixels:
+        return alignment.image_of(pixels)  # (copied: an RGB image never uses the array's memory)
+
+
 def build_handlers(
     config_text: str,
     *,
@@ -220,23 +227,29 @@ def build_handlers(
     components = _Components(variants, loader)
     detector_rules = detection.DetectorContract()
     embedder_rules = alignment.EmbedderContract()
+    # The last image faces were found in, by its segment (a name is never used twice): the request
+    # that represents those faces usually names the same one, and need not read it again.
+    kept: dict[str, Image.Image] = {}
 
     def detect(request: MLRequest, context: HandlerContext) -> HandlerResult:
         variant, session = components.resolve(request, DETECTOR)
         images = cast(DetectFacesInput, request.input).images
         input_name = session.get_inputs()[0].name
         found: list[Detection] = []
+        kept.clear()
         for index, descriptor in enumerate(images):
-            with AttachedSegment(descriptor) as segment:
-                pixels = segment.copy()
-            boxed = detection.letterbox(pixels, detector_rules)
+            image = _read_image(descriptor)
+            boxed = detection.letterbox_image(image, detector_rules)
             outputs = session.run(None, {input_name: boxed.tensor})
             faces = detection.decode(
                 [np.asarray(o, dtype=np.float32) for o in outputs],
                 detector_rules,
                 boxed.scale,
-                (pixels.shape[0], pixels.shape[1]),
+                (image.height, image.width),
             )
+            if faces:
+                kept.clear()
+                kept[descriptor.name] = image
             found.extend(
                 Detection(index, number, face.box, face.score, face.landmarks)
                 for number, face in enumerate(faces)
@@ -249,15 +262,18 @@ def build_handlers(
         assert variant.dimension is not None  # (an embedder always has one)
         input_name = session.get_inputs()[0].name
         results: list[RepresentationResult] = []
-        frames: dict[int, Any] = {}  # each image read and converted once, not per face
+        frames: dict[int, Image.Image] = {}  # each image read and converted once, not per face
         for face in asked.faces:
             if face.landmarks is None:
                 raise ContractError(
                     MLErrorCode.INVALID_INPUT, "a representation needs the face's landmarks"
                 )
             if face.input_index not in frames:
-                with AttachedSegment(asked.images[face.input_index]) as segment:
-                    frames[face.input_index] = alignment.image_of(segment.copy())
+                descriptor = asked.images[face.input_index]
+                known = descriptor.name in kept
+                frames[face.input_index] = (
+                    kept.pop(descriptor.name) if known else _read_image(descriptor)
+                )
             crop = alignment.align_image(frames[face.input_index], face.landmarks, embedder_rules)
             raw = session.run(None, {input_name: alignment.preprocess(crop, embedder_rules)})[0]
             vector = alignment.canonical_vector(raw, variant.dimension)
