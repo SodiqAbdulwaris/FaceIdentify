@@ -82,6 +82,27 @@ async def test_importing_the_same_file_twice_makes_two_sources(api: Api) -> None
     assert first["id"] != second["id"]
 
 
+async def test_a_file_the_library_has_can_be_left_out(api: Api) -> None:
+    url = "/api/v1/sources/import"
+    path = api.image()
+    renamed = api.folder / "renamed.png"
+    renamed.write_bytes(path.read_bytes())
+    again = {"path": str(renamed), "skip_existing": True}
+
+    first = (await api.client.post(url, json={**again, "path": str(path)})).json()
+    error(await api.client.post(url, json=again), 409, "SOURCE_ALREADY_IMPORTED")
+    await api.client.post(f"/api/v1/sources/{first['id']}/recycle")
+    error(await api.client.post(url, json=again), 409, "SOURCE_ALREADY_IMPORTED")
+
+    other = api.image("other.png", size=(5, 4))
+    assert (await api.client.post(url, json={**again, "path": str(other)})).status_code == 201
+    error(
+        await api.client.post(url, json={**again, "storage_mode": "REFERENCED"}),
+        422,
+        "VALIDATION_ERROR",
+    )
+
+
 async def test_import_failures_are_mapped_to_stable_codes(api: Api) -> None:
     post = api.client.post
     url = "/api/v1/sources/import"

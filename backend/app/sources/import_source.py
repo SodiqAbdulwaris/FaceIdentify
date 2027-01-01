@@ -16,7 +16,9 @@ leaves only what startup recovery already settles: a reservation with no file be
 that nothing refers to, never as a half-made Source.
 
 Importing the same file twice makes two Sources: the specs ask for no deduplication, and a Source
-is the user's own entry, not a unique file.
+is the user's own entry, not a unique file. Importing a folder is different: it is done again after
+pictures were added to it, so its caller asks for the ones the library has to be left out
+(`skip_existing`).
 
 A video (M6 step 3, chosen by its file name, `is_video_name`) is never read into memory: ffprobe
 reads its facts from the file first, so a file that is not a usable video leaves nothing behind,
@@ -50,7 +52,7 @@ from backend.app.sources.repository import SourceRepository
 from backend.infrastructure.db.unit_of_work import UnitOfWork
 from backend.infrastructure.media.image import decode_image, read_at_most
 from backend.infrastructure.media.video import VideoFacts, is_video_name
-from backend.infrastructure.storage.files import ManagedFileStore, StoredBytes
+from backend.infrastructure.storage.files import ManagedFileStore, StoredBytes, digest_path
 from backend.infrastructure.storage.referenced import ReferencedFileError, inspect_referenced_file
 
 
@@ -64,6 +66,10 @@ class ImportFileError(SourceImportError):
 
 class ImportFileTooLargeError(SourceImportError):
     """The file has more bytes than the caller allows."""
+
+
+class AlreadyImportedError(SourceImportError):
+    """The library, or its recycle bin, has this very file, and the caller asked to leave it out."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,13 +161,18 @@ class ImportSourceUseCase:
 
     # --- managed -----------------------------------------------------------------------------
 
-    def import_managed(self, path: Path, *, display_name: str | None = None) -> ImportedSource:
+    def import_managed(
+        self, path: Path, *, display_name: str | None = None, skip_existing: bool = False
+    ) -> ImportedSource:
         """Copy an image or a video into the library. Raises `ImageError`, `VideoError`,
-        `SourceImportError` or `ValueError` (an empty name) before anything is written."""
+        `SourceImportError` (with `skip_existing`, `AlreadyImportedError` for a file the library
+        has) or `ValueError` (an empty name) before anything is written."""
         name = self._name(path, display_name)
         if is_video_name(path):
             video = self._video_import()
             before = self._check_size(path, video.max_bytes)
+            if skip_existing:
+                self._refuse_known(path, before.st_size, lambda: self._digest(path))
             facts = self._video_facts(video, path, before)
             try:
                 stream = path.open("rb")
@@ -174,6 +185,8 @@ class ImportSourceUseCase:
                     cast(BinaryIO, _Unchanged(stream, path, before)), path.name, name, facts
                 )
         data = self._read(path)
+        if skip_existing:
+            self._refuse_known(path, len(data), lambda: hashlib.sha256(data).digest())
         return self._store_managed(io.BytesIO(data), path.name, name, self._image_facts(data))
 
     def _store_managed(
@@ -266,6 +279,17 @@ class ImportSourceUseCase:
         if not name:
             raise ValueError("a source needs a name")
         return name
+
+    def _refuse_known(self, path: Path, size: int, sha256: Callable[[], bytes]) -> None:
+        if self._uow.read(lambda session: SourceRepository(session).holds_copy_of(size, sha256)):
+            raise AlreadyImportedError(f"{path.name} is in the library already")
+
+    @staticmethod
+    def _digest(path: Path) -> bytes:
+        try:
+            return digest_path(path).sha256
+        except OSError as error:
+            raise ImportFileError(f"cannot read {path.name} ({type(error).__name__})") from error
 
     def _video_import(self) -> VideoImport:
         if self._video is None:
