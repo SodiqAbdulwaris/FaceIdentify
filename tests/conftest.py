@@ -1,9 +1,12 @@
 import os
-from collections.abc import Iterator
+import uuid
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 from hypothesis import settings
+
+from backend.infrastructure.resources.shared_memory import OwnedSegment
 
 pytest_plugins = [
     "tests.fixtures.deterministic",
@@ -43,6 +46,31 @@ def sandbox_user_data(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path
         for name in USER_DATA_ENV_VARS:
             mp.setenv(name, str(home))
         yield home
+
+
+@pytest.fixture(scope="session", autouse=True)
+def shared_memory_of_its_own() -> Iterator[None]:
+    """Windows has one set of shared-memory names for the whole machine, and the seeded ids that
+    name the segments are the same in every process of a parallel run (`pytest -n`)."""
+    worker = int(os.environ.get("PYTEST_XDIST_WORKER", "gw0").removeprefix("gw"))
+    create = OwnedSegment.__init__
+
+    def create_apart(
+        self: OwnedSegment,
+        dtype: str,
+        shape: tuple[int, ...],
+        *,
+        new_id: Callable[[], uuid.UUID],
+        readonly: bool = True,
+    ) -> None:
+        def apart() -> uuid.UUID:
+            return uuid.UUID(int=new_id().int ^ worker)
+
+        create(self, dtype, shape, new_id=apart, readonly=readonly)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(OwnedSegment, "__init__", create_apart)
+        yield
 
 
 @pytest.hookimpl(tryfirst=True)  # must mark items before `-m` deselection runs

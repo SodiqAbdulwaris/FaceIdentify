@@ -31,6 +31,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "onnx>=1.23.1",
+    "pytest-xdist>=3.6",
 ]
 
 # ponytail: no build-system yet; `backend` is imported via pytest's pythonpath.

@@ -6,6 +6,7 @@ only the process we started would leave the one that does the work (and holds an
 the whole tree is killed.
 """
 
+import ctypes
 import subprocess
 import sys
 import time
@@ -15,6 +16,7 @@ from pathlib import Path
 from backend.infrastructure.storage.library_lock import LibraryLock, LibraryLockedError
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+SYNCHRONIZE, WAIT_TIMEOUT, ERROR_INVALID_PARAMETER = 0x100000, 0x102, 87
 
 
 def kill_tree(process: subprocess.Popen[str]) -> None:
@@ -73,14 +75,17 @@ def acquire_soon(root: Path, seconds: float = 10) -> None:
 
 
 def process_alive(pid: int) -> bool:
-    """Whether a process with this id is running (Windows: asked of the task list)."""
-    listing = subprocess.run(
-        ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
-        capture_output=True,
-        text=True,
-        check=False,
-    ).stdout
-    return f'"{pid}"' in listing
+    """Whether a process with this id is running (Windows: a handle that is not yet signalled)."""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+    if not handle:
+        # No such process. Any other refusal means that there is one.
+        return ctypes.get_last_error() != ERROR_INVALID_PARAMETER
+    try:
+        return bool(kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0) == WAIT_TIMEOUT)
+    finally:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
 
 
 def wait_until_gone(pid: int, seconds: float = 30) -> bool:
@@ -89,5 +94,5 @@ def wait_until_gone(pid: int, seconds: float = 30) -> bool:
     while process_alive(pid):
         if time.monotonic() > deadline:
             return False
-        time.sleep(0.2)
+        time.sleep(0.02)
     return True
