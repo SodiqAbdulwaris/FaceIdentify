@@ -76,6 +76,7 @@ def acquire_soon(root: Path, seconds: float = 10) -> None:
 
 def process_alive(pid: int) -> bool:
     """Whether a process with this id is running (Windows: a handle that is not yet signalled)."""
+    assert sys.platform == "win32"  # (the suite runs on Windows; mypy does not)
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.OpenProcess.restype = ctypes.c_void_p
     handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
