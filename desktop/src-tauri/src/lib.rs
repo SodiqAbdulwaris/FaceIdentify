@@ -65,6 +65,12 @@ fn library_info(backend: State<'_, Backend>) -> LibraryInfo {
     }
 }
 
+/// Close and start again: another library folder, or another try, takes effect at a start only.
+#[tauri::command]
+fn restart(app: AppHandle) {
+    app.request_restart();
+}
+
 #[derive(Serialize)]
 struct LibraryChoice {
     library_root: String,
@@ -279,6 +285,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             backend_status,
             library_info,
+            restart,
             choose_library,
             use_picked_library,
             choose_images,

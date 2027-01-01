@@ -8,7 +8,7 @@ import { keys } from '@/api/keys'
 import { Button } from '@/components/ui/button'
 import { PickedInOneDrive } from '@/features/OneDriveWarning'
 import { useLibraryPick } from '@/features/useLibraryPick'
-import { backendStatus, inShell } from '@/native/backend'
+import { backendStatus, inShell, libraryRoot, restartApp } from '@/native/backend'
 import { BackendProvider } from './BackendProvider'
 import { useBackend } from './useBackend'
 import { EventsBridge } from './EventsBridge'
@@ -24,21 +24,61 @@ function Notice({ title, detail }: { title: string; detail?: string }) {
   )
 }
 
-function LibraryProfileFailure() {
+// What stopped the library from opening (the class name the backend reports), for the person.
+const LIBRARY_FAILURES: Record<string, { title: string; detail: string }> = {
+  LibraryProfileMismatchError: {
+    title: 'This library uses a different app profile',
+    detail:
+      'Development and real libraries must stay separate. Choose a different folder for this installation.',
+  },
+  LibraryLockedError: {
+    title: 'Your library is already open',
+    detail:
+      'Another FaceIdentify is using this library, on this computer or on another one. Close it, then try again.',
+  },
+  InvalidLibraryRootError: {
+    title: 'Your library folder cannot be found',
+    detail:
+      'It may be on a drive that is not connected, or it was moved or renamed. Put it back, then try again.',
+  },
+  DatabaseNewerThanApplicationError: {
+    title: 'This library needs a newer FaceIdentify',
+    detail:
+      'A newer version has used it. Install that version to open it again. This one has not changed it.',
+  },
+  ForeignDatabaseError: {
+    title: 'This folder is not a FaceIdentify library',
+    detail: 'It holds a database that another program made. It has not been changed.',
+  },
+}
+
+function LibraryFailure({ failure }: { failure?: string | null }) {
   const { saved, waiting, failed, busy, opener, retry, choose, keepAnyway } = useLibraryPick()
+  const folder = useQuery({ queryKey: ['library-root'], queryFn: libraryRoot }).data
+  const known = failure ? LIBRARY_FAILURES[failure] : undefined
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-3 p-8 text-center">
-      <h1 className="text-2xl font-semibold">This library uses a different app profile</h1>
+      <h1 className="text-2xl font-semibold">
+        {known?.title ?? 'Your library could not be opened'}
+      </h1>
       <p className="max-w-xl text-muted-foreground">
-        Development and real libraries must stay separate. Choose a different folder for this
-        installation. Choosing a folder does not move your existing library.
+        {known?.detail ?? `Try again. If it keeps happening, the reason is: ${failure ?? 'unknown'}`}
       </p>
+      {folder ? <code className="max-w-xl text-sm break-all">{folder}</code> : null}
       {inShell() ? (
-        <Button ref={opener} disabled={busy} onClick={() => void choose()}>
-          Choose another library folder
-        </Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button onClick={() => void restartApp()}>
+            {saved === null ? 'Try again' : 'Restart FaceIdentify'}
+          </Button>
+          <Button variant="outline" ref={opener} disabled={busy} onClick={() => void choose()}>
+            Choose another library folder
+          </Button>
+        </div>
       ) : null}
+      <p className="max-w-xl text-sm text-muted-foreground">
+        Choosing another folder does not move or delete this library.
+      </p>
       {waiting !== null ? (
         <PickedInOneDrive
           folder={waiting}
@@ -120,13 +160,7 @@ function LibraryGate({ children }: { children: ReactNode }) {
     )
   }
   if (state === 'FAILED') {
-    if (readiness.data?.failure === 'LibraryProfileMismatchError') return <LibraryProfileFailure />
-    return (
-      <Notice
-        title="Your library could not be opened"
-        detail={readiness.data?.failure ? `Reason: ${readiness.data.failure}` : undefined}
-      />
-    )
+    return <LibraryFailure failure={readiness.data?.failure} />
   }
   return <Notice title="Opening your library…" />
 }
