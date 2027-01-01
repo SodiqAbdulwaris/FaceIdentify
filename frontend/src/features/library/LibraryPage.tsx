@@ -197,7 +197,7 @@ export function LibraryPage() {
             </Button>
             <Button
               variant={picked === null ? 'default' : 'outline'} // (one main button at a time)
-              disabled={importing || picked !== null}
+              disabled={importing || pickFolder.isPending || picked !== null}
               onClick={() => importImages.mutate()}
             >
               {importRun

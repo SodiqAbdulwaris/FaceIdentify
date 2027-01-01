@@ -370,11 +370,10 @@ describe('importing a folder', () => {
     expect(question).toHaveTextContent('Import 2 photos and 1 video from C:\\trip and its subfolders?')
     expect(question).toHaveTextContent('up to 3.4 GB')
     expect(question).toHaveTextContent('2 pictures are of a kind FaceIdentify cannot read')
-    expect(question).toHaveTextContent('1 folder could not be read')
+    expect(question).toHaveTextContent('1 folder or file could not be read')
     expect(calls.filter((c) => c.path === `${SOURCES}/import`)).toEqual([])
-    const yes = within(question).getByRole('button', { name: 'Import' })
-    expect(yes).toHaveFocus()
-    await user.click(yes)
+    expect(document.activeElement).toHaveTextContent(/^Import 2 photos and 1 video from/)
+    await user.click(within(question).getByRole('button', { name: 'Import' }))
 
     expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
       /^Imported 1 image and 1 video\..*1 was left out: your library or its recycle bin already has it\.$/,
@@ -383,6 +382,23 @@ describe('importing a folder', () => {
       folder().files.map((path) => ({ path, storage_mode: 'MANAGED', skip_existing: true })),
     )
     expect(screen.queryByRole('group', { name: 'Import a folder' })).not.toBeInTheDocument()
+  })
+
+  it('keeps a second import from starting while the folder is being looked through', async () => {
+    const user = userEvent.setup()
+    let found: (choice: FolderChoice | null) => void = () => {}
+    chooseFolder.mockReturnValueOnce(new Promise((done) => (found = done)))
+    renderApp('/library', [{ path: SOURCES, respond: page([]) }])
+    await user.click(await screen.findByRole('button', { name: 'Import a folder' }))
+
+    const photos = screen.getByRole('button', { name: 'Import photos and videos' })
+    expect(screen.getByRole('button', { name: 'Looking in the folder…' })).toBeDisabled()
+    expect(photos).toBeDisabled()
+    found(folder())
+    await screen.findByRole('group', { name: 'Import a folder' })
+    expect(photos).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(photos).toBeEnabled()
   })
 
   it('imports nothing when the person cancels, here or in the picker', async () => {
