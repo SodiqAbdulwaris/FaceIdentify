@@ -36,6 +36,9 @@ FINISHED_JOB_STATES = (JobState.COMPLETED, JobState.FAILED, JobState.CANCELLED)
 # has no lease.
 LEASED_JOB_STATES = (JobState.RUNNING, JobState.PAUSING, JobState.CANCELLING)
 
+# The order queued jobs are claimed in: most urgent, then oldest; the id makes it total.
+CLAIM_ORDER = (Job.priority_rank, Job.created_at, Job.id)
+
 
 @dataclass(frozen=True)
 class ClaimedJob:
@@ -97,13 +100,7 @@ class JobRepository:
             if not types:
                 return None
             eligible.append(Job.type.in_(types))
-        chosen = (
-            select(Job.id)
-            .where(*eligible)
-            .order_by(Job.priority_rank, Job.created_at, Job.id)
-            .limit(1)
-            .scalar_subquery()
-        )
+        chosen = select(Job.id).where(*eligible).order_by(*CLAIM_ORDER).limit(1).scalar_subquery()
         row = self._session.execute(
             update(Job)
             .where(Job.id == chosen)

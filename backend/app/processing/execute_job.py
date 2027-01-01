@@ -21,6 +21,7 @@ frames' pixels in memory: `chunk_frames` frames, scaled to a longest side of `ma
 import math
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import AbstractContextManager, closing
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -29,13 +30,14 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
+from numpy.typing import NDArray
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app.identities.models import Identity, IdentityState
 from backend.app.identities.use_cases import create_pending_identity
-from backend.app.jobs.models import Job, JobState
-from backend.app.jobs.repository import JobRepository
+from backend.app.jobs.models import SOURCE_JOB_TYPES, Job, JobState
+from backend.app.jobs.repository import CLAIM_ORDER, JobRepository
 from backend.app.memory.models import Observation, Representation, RepresentationSpace
 from backend.app.processing.models import (
     CheckpointKind,
@@ -78,6 +80,7 @@ from backend.app.runtime.perception_client import (
     PerceptionError,
     ProviderFallback,
     Represented,
+    shared_image,
 )
 from backend.app.runtime.worker_config import (
     PerceptionPlan,
@@ -109,6 +112,12 @@ DEFAULT_VIDEO = VideoProcessing()
 class ProcessingExecutionError(RuntimeError):
     """A claimed job cannot safely progress; its private output remains private."""
 
+
+# How many images are looked at before their turn, and the largest (150 MB of pixels each): one is
+# decoded while the worker has the other.
+AHEAD = 2
+AHEAD_PIXELS = 50_000_000
+NO_PIXELS = np.empty((0, 0, 3), np.uint8)
 
 # Failures the executor settles itself (run and job `FAILED`) before re-raising them.
 SETTLED_FAILURES: tuple[type[BaseException], ...] = (
@@ -175,6 +184,31 @@ class _Input:
     height: int | None = None
     frame_rate: tuple[int, int] | None = field(default=None)
     duration_ms: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _Next:
+    """Where the image of the next queued run is."""
+
+    run_id: uuid.UUID
+    snapshot: dict[str, Any]
+    storage_mode: str
+    storage_key: str | None
+    external_path: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class _Seen:
+    """What the worker already found in an image, answered as a client would."""
+
+    detected: Detected
+    represented: Represented
+
+    def detect(self, pixels: Any) -> Detected:
+        return self.detected
+
+    def represent(self, pixels: Any, detections: tuple[Any, ...]) -> Represented:
+        return self.represented
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,6 +283,8 @@ class ExecuteProcessingJob:
         self._recognition = RecognitionService(recognition_k)
         self._video_tools = video_tools
         self._video = video
+        self._helpers = ThreadPoolExecutor(AHEAD, "look-ahead")
+        self._ahead: dict[uuid.UUID, Future[_Seen]] = {}
 
     def execute(self, started: StartedProcessingJob) -> ExecutedProcessingJob:
         """Perform decode, perception, private recognition, and FINAL settlement.
@@ -271,19 +307,26 @@ class ExecuteProcessingJob:
 
             if source.kind == SourceKind.VIDEO:
                 return self._execute_video(started, source, frozen, plan, cancelled)
-            pixels = decode_image(self._read_original(source), max_pixels=self._max_pixels).pixels
-            client = self._client_for(plan)
+            ahead = self._ahead.pop(source.run_id, None)
+            self._look_ahead()
+            client: _Perception
+            if ahead is not None and ahead.exception() is None:  # (this waits for it to finish)
+                client, pixels = ahead.result(), NO_PIXELS
+            else:  # (a failure ahead of time is not this run's: it gets its own attempt)
+                pixels = self._decode(source)
+                client = self._client_for(plan)
 
-            with cancellable(cancelled):
-                detected = client.detect(pixels)
-            started = self._advance_after_fallbacks(source, started, detected.fallbacks)
-            self._cancel_if_requested(started)
-            observations = self._uow.write(
-                lambda session: self._settle_detections(session, source, started, detected)
-            )
-            self._cancel_if_requested(started)
-            with cancellable(cancelled):
-                represented = client.represent(pixels, detected.detections)
+            with shared_image(client, pixels):
+                with cancellable(cancelled):
+                    detected = client.detect(pixels)
+                started = self._advance_after_fallbacks(source, started, detected.fallbacks)
+                self._cancel_if_requested(started)
+                observations = self._uow.write(
+                    lambda session: self._settle_detections(session, source, started, detected)
+                )
+                self._cancel_if_requested(started)
+                with cancellable(cancelled):
+                    represented = client.represent(pixels, detected.detections)
             started = self._advance_after_fallbacks(source, started, represented.fallbacks)
             self._cancel_if_requested(started)
             representations = self._uow.write(
@@ -504,7 +547,65 @@ class ExecuteProcessingJob:
             providers=frozen.providers,
         )
 
-    def _read_original(self, source: _Input) -> bytes:
+    def _look_ahead(self) -> None:
+        """Start finding the faces of the next images in the queue, while this one is settled.
+        Only that runs ahead: who a face is depends on the images before it. What was found is
+        kept in memory until the run's own turn, and a run whose turn never comes leaves nothing."""
+
+        def queued(session: Session) -> list[_Next]:
+            rows = session.execute(
+                select(
+                    ProcessingRun.id,
+                    ProcessingConfigurationSnapshot.canonical_json,
+                    Artifact.storage_mode,
+                    Artifact.storage_key,
+                    Artifact.external_path,
+                )
+                .join(Job, Job.processing_run_id == ProcessingRun.id)
+                .join(
+                    ProcessingConfigurationSnapshot,
+                    ProcessingConfigurationSnapshot.id == ProcessingRun.configuration_snapshot_id,
+                )
+                .join(Source, Source.id == ProcessingRun.source_id)
+                .join(Artifact, Artifact.id == Source.original_artifact_id)
+                .where(
+                    Job.state == JobState.QUEUED,
+                    Job.type.in_(SOURCE_JOB_TYPES),
+                    Source.kind == SourceKind.IMAGE,
+                    Source.width * Source.height <= AHEAD_PIXELS,
+                )
+                .order_by(*CLAIM_ORDER)
+                .limit(AHEAD)
+            )
+            return [_Next(*row) for row in rows]
+
+        following = self._uow.read(queued)
+        self._ahead = {
+            run.run_id: self._ahead.get(run.run_id) or self._helpers.submit(self._see, run)
+            for run in following
+        }
+
+    def _see(self, source: "_Next") -> "_Seen":
+        frozen = _frozen(source.snapshot)
+        plan = self._uow.read(lambda session: self._plan(session, frozen))
+        pixels = self._decode(source)
+        client = self._client_for(plan)
+        with shared_image(client, pixels):
+            detected = client.detect(pixels)
+            return _Seen(detected, client.represent(pixels, detected.detections))
+
+    def rest(self) -> None:
+        """Nothing is queued: forget what was found for runs that were then cancelled."""
+        self._ahead = {}
+
+    def close(self) -> None:
+        """Wait for what runs ahead, so the library is not closed under it."""
+        self._helpers.shutdown(cancel_futures=True)
+
+    def _decode(self, source: "_Input | _Next") -> NDArray[np.uint8]:
+        return decode_image(self._read_original(source), max_pixels=self._max_pixels).pixels
+
+    def _read_original(self, source: "_Input | _Next") -> bytes:
         if source.storage_mode == StorageMode.MANAGED:
             if source.storage_key is None:
                 raise ProcessingExecutionError("a managed original has no storage key")

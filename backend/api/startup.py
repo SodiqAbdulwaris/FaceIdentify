@@ -49,7 +49,7 @@ from backend.app.memory.index_coordinator import RetryPolicy
 from backend.app.processing.accept_run import AcceptProcessingRunUseCase
 from backend.app.processing.execute_job import ExecuteProcessingJob, PerceptionPlanner
 from backend.app.processing.models import ProcessingRun, ProcessingRunState
-from backend.app.processing.runner import ProcessingRunner, RunOutcome
+from backend.app.processing.runner import ProcessingRunner, RunOutcome, RunOutcomeKind
 from backend.app.processing.scheduler import ProcessingScheduler
 from backend.app.recovery.startup import StartupReport
 from backend.app.runtime.model_download import ModelDownloads
@@ -193,6 +193,7 @@ class Backend:
     scheduler: SchedulerService | None = None
     # The video loop (M6 step 7): one heavy movie at a time, beside the loop for everything else.
     video_scheduler: SchedulerService | None = None
+    _executors: list[ExecuteProcessingJob] = field(default_factory=list)
     # Configured cameras and their one running session (M7 step 5); None without processing.
     cameras: CameraService | None = None
     library: OpenLibrary | None = None
@@ -316,6 +317,20 @@ class Backend:
         def wake_index() -> None:
             library.coordinator.apply_pending(limit=settings.index_batch)
 
+        executor = ExecuteProcessingJob(
+            uow,
+            packages=library.packages,
+            files=library.store,
+            client_for=processing.client_for,
+            global_index_for=library.coordinator.open_for_recognition,
+            new_id=settings.new_id,
+            clock=settings.clock,
+            max_pixels=processing.max_pixels,
+            recognition_k=processing.recognition_k,
+            planner=processing.planner,
+            video_tools=lambda: media_tools(library.roots.local_state_root),
+        )
+        self._executors.append(executor)
         runner = ProcessingRunner(
             uow,
             ProcessingScheduler(
@@ -325,19 +340,7 @@ class Backend:
                 lease_for=processing.lease_for,
                 videos=videos,
             ),
-            ExecuteProcessingJob(
-                uow,
-                packages=library.packages,
-                files=library.store,
-                client_for=processing.client_for,
-                global_index_for=library.coordinator.open_for_recognition,
-                new_id=settings.new_id,
-                clock=settings.clock,
-                max_pixels=processing.max_pixels,
-                recognition_k=processing.recognition_k,
-                planner=processing.planner,
-                video_tools=lambda: media_tools(library.roots.local_state_root),
-            ),
+            executor,
             AcceptProcessingRunUseCase(
                 uow,
                 new_id=settings.new_id,
@@ -356,6 +359,8 @@ class Backend:
             # left behind by an earlier acceptance or a restart (M6 D8: a video accepts thousands).
             library.coordinator.drain(batch=settings.index_batch)
             outcome = runner.run_once()
+            if outcome.kind is RunOutcomeKind.IDLE:
+                executor.rest()
             if outcome.processing_run_id is not None:
                 self.announce_run(outcome.processing_run_id)
                 self._announce_new_generation(outcome.processing_run_id)
@@ -430,6 +435,8 @@ class Backend:
                 for scheduler in (self.scheduler, self.video_scheduler):
                     if scheduler is not None:
                         await scheduler.stop()
+                for executor in self._executors:
+                    await anyio.to_thread.run_sync(executor.close)
             finally:  # the workers stop whatever the drain did
                 if self.processing is not None and self.processing.close is not None:
                     await anyio.to_thread.run_sync(self.processing.close)  # blocking
