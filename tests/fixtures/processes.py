@@ -76,17 +76,19 @@ def acquire_soon(root: Path, seconds: float = 10) -> None:
 
 def process_alive(pid: int) -> bool:
     """Whether a process with this id is running (Windows: a handle that is not yet signalled)."""
-    assert sys.platform == "win32"  # (the suite runs on Windows; mypy does not)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.OpenProcess.restype = ctypes.c_void_p
-    handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
-    if not handle:
-        # No such process. Any other refusal means that there is one.
-        return ctypes.get_last_error() != ERROR_INVALID_PARAMETER
-    try:
-        return bool(kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0) == WAIT_TIMEOUT)
-    finally:
-        kernel32.CloseHandle(ctypes.c_void_p(handle))
+    if sys.platform != "win32":  # pragma: no cover - the suite runs on Windows
+        raise NotImplementedError
+    else:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+        if not handle:
+            # No such process. Any other refusal means that there is one.
+            return ctypes.get_last_error() != ERROR_INVALID_PARAMETER
+        try:
+            return bool(kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0) == WAIT_TIMEOUT)
+        finally:
+            kernel32.CloseHandle(ctypes.c_void_p(handle))
 
 
 def wait_until_gone(pid: int, seconds: float = 30) -> bool:
