@@ -175,7 +175,7 @@ class UnresolvedFace(BaseModel):
     representation_id: str
     observation_id: str
     bounding_box: BoundingBox
-    face_crop: MediaReference | None  # a video or camera face's own picture
+    face_crop: MediaReference
     likely: list[Likely]  # who it resembled most, best first (a hint, not a decision)
     # When the face was seen: a camera's UTC milliseconds, a video's time in it; None in an image.
     seen_at_ms: int | None = None

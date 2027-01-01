@@ -13,6 +13,7 @@ export const keys = {
   sourceReviews: (id: string) => ['source', id, 'reviews'] as const,
   sourceOccurrences: (id: string) => ['source', id, 'occurrences'] as const,
   sourceMedia: (id: string) => ['source', id, 'media'] as const,
+  sourcePreview: (id: string) => ['source', id, 'preview'] as const,
   run: (id: string) => ['run', id] as const,
   runs: ['runs'] as const,
   latestRun: ['runs', 'latest'] as const,

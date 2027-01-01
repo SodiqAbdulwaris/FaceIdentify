@@ -686,6 +686,13 @@ Bounding boxes use normalized coordinates.
 > face and the kept crop's for a camera face; an occurrence's `source_type` tells them apart. Details:
 > `docs/implementations/2026-12-31-video-face-pictures.md`.
 
+> **Addition 2027-01-01:** the same address answers a face in an image, so `face_crop` is always
+> present. A face's picture is at most 192 pixels on its longer side.
+> `GET /api/v1/sources/{source_id}/preview` answers an image as a JPEG of at most 640 pixels on its
+> longer side, upright, made for the request and never stored (`Cache-Control: no-store`):
+> `404 SOURCE_FILE_MISSING`, `404 MEDIA_NOT_FOUND` for a video, `422 MEDIA_CORRUPT`. Four photographs
+> are decoded at once; further requests wait.
+
 ---
 
 # 10. Occurrences

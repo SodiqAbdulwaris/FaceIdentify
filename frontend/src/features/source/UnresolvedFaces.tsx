@@ -81,7 +81,7 @@ export function Unresolved({
     <div className="flex flex-col gap-2 rounded-md border p-3">
       <div className="flex items-center gap-3">
         {picture ?? (
-          <ObservationFace face={{ ...face, source_id: sourceId }} label="A face to place" />
+          <ObservationFace face={face} label="A face to place" />
         )}
         <div className="flex flex-col gap-1">
           {face.likely.length > 0 ? (

@@ -27,7 +27,7 @@ export function SourceCard({ source, recycled = false, onNotice }: Props) {
   const missing = source.availability !== 'AVAILABLE'
   // A video's bytes are not a picture: it gets a placeholder instead of a broken image.
   const isVideo = source.type === 'VIDEO'
-  const image = useSourceImage(source.id, !missing && !gone && !isVideo)
+  const image = useSourceImage(source.id, !missing && !gone && !isVideo, true)
   // One request per card, so a second click elsewhere cannot make this button look idle again.
   const process = useMutation({
     mutationFn: () => endpoints.processSource(source.id),

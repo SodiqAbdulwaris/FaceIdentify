@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { failure, page, renderApp, type Handler } from '@/test/harness'
-import { occurrence } from '@/test/fixtures'
+import { crop, occurrence } from '@/test/fixtures'
 import { dayRange, failureMessage, sessionLabel } from './session'
 
 const CAMERAS = '/api/v1/cameras'
@@ -450,7 +450,7 @@ describe('camera history', () => {
     const other = occurrence({
       id: 'v2', source_id: 'c1', kind: 'TRACK', start_ms: at + 60_000, end_ms: at + 60_000,
       person: { id: 'p2', display_name: 'Ben' },
-      representative_observation: { id: 'ob2', source_id: 'c1', bounding_box: { x: 0, y: 0, width: 1, height: 1 }, face_crop: null },
+      representative_observation: { id: 'ob2', source_id: 'c1', bounding_box: { x: 0, y: 0, width: 1, height: 1 }, face_crop: crop('c1', 'ob2') },
     })
     renderApp('/cameras/c1', [
       { path: CAMERAS, respond: [camera()] },

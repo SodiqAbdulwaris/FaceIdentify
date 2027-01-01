@@ -228,7 +228,7 @@ async def test_video_faces_are_listed_with_their_own_picture_and_named_with_thei
 
     crops = {f["representation_id"]: f["face_crop"] for f in group["faces"]}
     assert set(crops) == {str(f) for f in (*faces, picture)}
-    assert crops[str(picture)] is None  # (the screen cuts it out of the picture)
+    assert "/faces/" in crops[str(picture)]["url"]  # (a picture's face too)
     assert crops[str(faces[0])]["url"].startswith(f"/api/v1/sources/{video}/faces/")
 
     named = await api.client.post(

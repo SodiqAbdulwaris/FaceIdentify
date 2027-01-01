@@ -79,7 +79,7 @@ class FaceToName(BaseModel):
     representation_id: str
     source_id: str
     bounding_box: BoundingBox
-    face_crop: MediaReference | None  # a video face's own picture
+    face_crop: MediaReference
     # How close this face looked to the suggested person: a score, not a probability.
     similarity: float | None
     # Whether this face clearly resembles the group's suggested person: what the suggestion rests

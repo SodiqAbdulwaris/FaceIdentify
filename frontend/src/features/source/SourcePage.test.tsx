@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { keys } from '@/api/keys'
 import { apiError, failure, page, renderApp, run } from '@/test/harness'
-import { detail, occurrence } from '@/test/fixtures'
+import { crop, detail, occurrence } from '@/test/fixtures'
 
 vi.mock('../status', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../status')>()),
@@ -50,7 +50,7 @@ describe('a source', () => {
               id: 'ob2',
               source_id: 's1',
               bounding_box: { x: 0.6, y: 0.3, width: 0.2, height: 0.25 },
-              face_crop: null,
+              face_crop: crop('s1', 'ob2'),
             },
           }),
         ]),

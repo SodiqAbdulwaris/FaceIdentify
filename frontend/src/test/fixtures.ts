@@ -1,5 +1,13 @@
 // More shapes the API returns, for the screens that show them.
 
+/** Where the backend says a face's own picture is. */
+export const crop = (source: string, observation: string) => ({
+  id: observation,
+  kind: 'FACE_CROP',
+  url: `/api/v1/sources/${source}/faces/${observation}/crop`,
+  content_type: 'image/jpeg',
+})
+
 export const detail = (over: Record<string, unknown> = {}) => ({
   id: 's1',
   type: 'IMAGE',
@@ -41,7 +49,7 @@ export const occurrence = (over: Record<string, unknown> = {}) => ({
     id: 'ob1',
     source_id: 's1',
     bounding_box: { x: 0.2, y: 0.1, width: 0.4, height: 0.5 },
-    face_crop: null,
+    face_crop: crop('s1', 'ob1'),
   },
   person: null,
   source_recycled: false,

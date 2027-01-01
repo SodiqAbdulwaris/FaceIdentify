@@ -21,6 +21,7 @@ shared memory), which is worth knowing when choosing `max_pixels`.
 """
 
 import io
+import math
 import re
 import warnings
 from collections.abc import Iterator
@@ -170,10 +171,18 @@ def _to_rgb(image: Image.Image) -> NDArray[np.uint8]:
     return np.array(colour, dtype=np.uint8, order="C")
 
 
-def decode_image(data: bytes, *, max_pixels: int) -> DecodedImage:
+def decode_image(
+    data: bytes,
+    *,
+    max_pixels: int,
+    scale: float = 1.0,
+    part: tuple[float, float, float, float] | None = None,
+) -> DecodedImage:
     """Decode an image to RGB. `max_pixels` has no default: it bounds the memory one image may
     take, which is the caller's measured choice. The size is checked from the header, before any
-    pixel exists."""
+    pixel exists. With `scale`, a JPEG may be decoded smaller (which is several times quicker), but
+    never under that share of its size. With `part` (left, top, right and bottom, from 0 to 1 of the
+    upright image) only that much of it is kept."""
     image = _open(data)
     header = _header_of(image)
     if header.width * header.height > max_pixels:
@@ -182,7 +191,20 @@ def decode_image(data: bytes, *, max_pixels: int) -> DecodedImage:
         )
     try:
         with _pillow_warnings_that_are_not_ours():
+            if scale < 1:  # (the other formats have no smaller decoding, and ignore this)
+                size = math.ceil(header.width * scale), math.ceil(header.height * scale)
+                image.draft(None, size)
             ImageOps.exif_transpose(image, in_place=True)  # (else it copies one that is upright)
+            if part is not None:
+                wide, high = image.size
+                # (edges rounded first, so float noise such as 140.00000000000003 is not a pixel)
+                x0, y0, x1, y1 = (
+                    round(edge * side, 6) for edge, side in zip(part, (wide, high) * 2, strict=True)
+                )
+                left, top = min(wide - 1, math.floor(x0)), min(high - 1, math.floor(y0))
+                image = image.crop(
+                    (left, top, max(left + 1, math.ceil(x1)), max(top + 1, math.ceil(y1)))
+                )
             return DecodedImage(_to_rgb(image), header)
     except _DECODER_ERRORS as error:
         raise CorruptImageError(

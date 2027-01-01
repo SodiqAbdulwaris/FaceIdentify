@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { apiError, page, renderApp } from '@/test/harness'
-import { identity } from '@/test/fixtures'
+import { crop, identity } from '@/test/fixtures'
 
 const PEOPLE = '/api/v1/identities'
 const media = { path: /\/media$/, respond: 'bytes' }
@@ -10,7 +10,7 @@ const face = {
   id: 'ob1',
   source_id: 's1',
   bounding_box: { x: 0.1, y: 0.1, width: 0.3, height: 0.3 },
-  face_crop: null,
+  face_crop: crop('s1', 'ob1'),
 }
 
 const person = (over: Record<string, unknown> = {}) => ({

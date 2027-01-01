@@ -13,7 +13,7 @@ vi.mock('@/native/backend', async (importOriginal) => ({
 }))
 
 const SOURCES = '/api/v1/sources'
-const media = { path: /\/api\/v1\/sources\/[^/]+\/media/, respond: 'bytes' }
+const media = { path: /\/api\/v1\/sources\/[^/]+\/preview/, respond: 'bytes' }
 
 beforeEach(() => {
   useUi.setState({ importRun: null, importResult: null, idleSince: null })
@@ -86,7 +86,7 @@ describe('the library', () => {
     expect(await screen.findByRole('img', { name: 'clip.mp4 (a video)' })).toHaveTextContent(
       'Video',
     )
-    expect(calls.some((call) => call.path.endsWith('/media'))).toBe(false) // (no broken image)
+    expect(calls.some((call) => call.path.endsWith('/preview'))).toBe(false) // (no broken image)
   })
 
   it('invites the user to import images when there are none', async () => {
@@ -125,7 +125,7 @@ describe('the library', () => {
       'src',
       expect.stringMatching(/^blob:/),
     )
-    const mediaCall = calls.find((c) => c.path === '/api/v1/sources/s1/media')!
+    const mediaCall = calls.find((c) => c.path === '/api/v1/sources/s1/preview')!
     expect(mediaCall.authorization).toBe('Bearer test-token')
     expect(calls.find((c) => c.path === SOURCES)!.query.get('state')).toBe('ACTIVE')
   })
@@ -170,7 +170,7 @@ describe('the library', () => {
     expect(screen.getByRole('button', { name: 'Process failed.png' })).toBeInTheDocument()
     const gone = screen.getByText('gone.png').closest('li')!
     expect(within(gone).getByText('The file is missing')).toBeInTheDocument()
-    expect(calls.some((c) => c.path === '/api/v1/sources/s5/media')).toBe(false)
+    expect(calls.some((c) => c.path.startsWith('/api/v1/sources/s5/'))).toBe(false)
   })
 
   it('requests processing and refreshes the list', async () => {

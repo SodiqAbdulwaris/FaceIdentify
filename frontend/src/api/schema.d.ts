@@ -972,11 +972,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Video Face
-         * @description A video's face, cut from the frame it was seen in. It is decoded when asked for and never
-         *     stored, so forgetting a person or deleting the video leaves no copy behind.
+         * Source Face Crop
+         * @description A face, cut from its picture or from the video frame it was seen in. It is decoded when
+         *     asked for and never stored, so forgetting a person or deleting the source leaves no copy (the
+         *     picture itself stays in the library when a person in it is forgotten).
          */
-        get: operations["video_face"];
+        get: operations["source_face_crop"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1036,6 +1037,27 @@ export interface paths {
          *     A repeat is harmless.
          */
         post: operations["permanent_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/{source_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Source Preview
+         * @description An image, small enough for a list of many. Like a face's picture it is made when asked for
+         *     and never stored, so there is no second copy to keep in step or to delete.
+         */
+        get: operations["source_preview"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1442,7 +1464,7 @@ export interface components {
             bounding_box: components["schemas"]["BoundingBox"];
             /** Clear */
             clear: boolean;
-            face_crop: components["schemas"]["MediaReference"] | null;
+            face_crop: components["schemas"]["MediaReference"];
             /** Representation Id */
             representation_id: string;
             /** Similarity */
@@ -1774,7 +1796,7 @@ export interface components {
         /** ObservationBrief */
         ObservationBrief: {
             bounding_box: components["schemas"]["BoundingBox"];
-            face_crop: components["schemas"]["MediaReference"] | null;
+            face_crop: components["schemas"]["MediaReference"];
             /** Id */
             id: string;
             /** Source Id */
@@ -2221,7 +2243,7 @@ export interface components {
         /** UnresolvedFace */
         UnresolvedFace: {
             bounding_box: components["schemas"]["BoundingBox"];
-            face_crop: components["schemas"]["MediaReference"] | null;
+            face_crop: components["schemas"]["MediaReference"];
             /** Likely */
             likely: components["schemas"]["Likely"][];
             /** Observation Id */
@@ -4191,7 +4213,7 @@ export interface operations {
             };
         };
     };
-    video_face: {
+    source_face_crop: {
         parameters: {
             query?: never;
             header?: never;
@@ -4316,6 +4338,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    source_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
             };
             /** @description The one error shape. */
             default: {
