@@ -20,7 +20,7 @@ module and a different contract version. It never touches the database.
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -44,7 +44,7 @@ from backend.ml.contracts.protocol import ContractError, MLErrorCode, MLOperatio
 from backend.ml.contracts.shared_memory import SharedMemoryDescriptor
 from backend.ml.perception import alignment, detection
 from backend.ml.worker.loop import Handler, HandlerContext, HandlerResult, WorkerError
-from backend.ml.worker.onnx_session import adapter_of, load_session
+from backend.ml.worker.onnx_session import adapter_of, load_sized
 
 DETECTOR = "FACE_DETECTOR"
 EMBEDDER = "FACE_REPRESENTATION"
@@ -52,6 +52,12 @@ _KINDS = {DETECTOR, EMBEDDER}
 # The contract each kind of component is served with: this module implements these two and no
 # other, so a variant that needs another is not served (and never reported as if it were).
 CONTRACTS = {DETECTOR: detection.VERSION, EMBEDDER: alignment.VERSION}
+# The sizes the reference models' files leave open, by name, and the input they are always given.
+INPUTS: dict[str, tuple[dict[str, int], tuple[int, ...]]] = {
+    DETECTOR: ({"?": 640}, (1, 3, 640, 640)),
+    EMBEDDER: ({"None": 1}, (1, 3, 112, 112)),
+}
+type Loader = Callable[[Path, bytes, str, Mapping[str, int], tuple[int, ...]], ort.InferenceSession]
 _SHA256 = re.compile(r"[0-9a-f]{64}")  # (matched whole: `$` would let a final newline by)
 _FIELDS = {
     "component_version_id",
@@ -138,7 +144,7 @@ class _Components:
     def __init__(
         self,
         variants: tuple[VariantConfig, ...],
-        loader: Callable[[Path, bytes, str], ort.InferenceSession],
+        loader: Loader,
     ) -> None:
         self._variants = variants
         self._loader = loader
@@ -175,7 +181,9 @@ class _Components:
         (variant,) = candidates
         session = self._sessions.get(variant.runtime_variant_id)
         if session is None:
-            session = self._loader(variant.model_path, variant.sha256, variant.provider)
+            session = self._loader(
+                variant.model_path, variant.sha256, variant.provider, *INPUTS[kind]
+            )
             self._check_shape(variant, session)
             self._sessions[variant.runtime_variant_id] = session
         return variant, session
@@ -220,7 +228,7 @@ def _read_image(descriptor: SharedMemoryDescriptor) -> Image.Image:
 def build_handlers(
     config_text: str,
     *,
-    loader: Callable[[Path, bytes, str], ort.InferenceSession] = load_session,
+    loader: Loader = load_sized,
 ) -> dict[MLOperation, Handler]:
     """The worker factory: the operations the configuration has a variant for."""
     variants = parse_config(config_text)

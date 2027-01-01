@@ -17,6 +17,7 @@ import numpy as np
 import onnx
 import onnxruntime as ort
 import pytest
+from onnxruntime.capi import onnxruntime_pybind11_state as ort_errors
 
 from backend.infrastructure.resources.shared_memory import AttachedSegment, SegmentLedger
 from backend.ml.contracts.messages import (
@@ -41,6 +42,7 @@ from backend.ml.worker.onnx_session import (
     adapter_name,
     adapter_of,
     load_session,
+    load_sized,
 )
 from backend.ml.worker.perception_handlers import (
     CONTRACTS,
@@ -528,7 +530,7 @@ def test_a_session_is_loaded_once_and_then_reused(
 ) -> None:
     loads: list[str] = []
 
-    def loader(path: Path, digest: bytes, provider: str) -> ort.InferenceSession:
+    def loader(path: Path, digest: bytes, provider: str, *_: Any) -> ort.InferenceSession:
         loads.append(path.name)
         return load_session(path, digest, provider)
 
@@ -540,7 +542,7 @@ def test_a_session_is_loaded_once_and_then_reused(
 
 
 def test_nothing_is_loaded_until_a_request_needs_it(models: dict[str, Any]) -> None:
-    def loader(path: Path, digest: bytes, provider: str) -> ort.InferenceSession:
+    def loader(path: Path, digest: bytes, provider: str, *_: Any) -> ort.InferenceSession:
         raise AssertionError("loaded at start")
 
     build_handlers(models["config"], loader=loader)
@@ -626,7 +628,7 @@ def test_an_embedder_whose_output_length_is_symbolic_is_accepted_and_checked_per
             return [np.ones((1, EMBEDDING_DIMENSION), np.float32)]
 
     entry = variant(tmp_path / "unused.onnx", b"", kind=EMBEDDER, dimension=EMBEDDING_DIMENSION)
-    handlers = build_handlers(config_of(entry), loader=lambda path, digest, provider: Session())
+    handlers = build_handlers(config_of(entry), loader=lambda *_: Session())
     image = image_segment(ledger, picture(224, 224))
     face = FaceGeometry(0, 0, (0.2, 0.2, 0.8, 0.8), template_landmarks(2, 224))
     (result,) = run(handlers, represent_request((image,), (face,)), ledger).representations
@@ -797,10 +799,11 @@ DML = "DmlExecutionProvider"
 
 
 def directml_session(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcomes: list[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcomes: list[str], shape: Any = ()
 ) -> tuple[Path, bytes, list[Any]]:
-    """A model, and DirectML sessions that each `start`, `fail` or `cpu` (ONNX Runtime fell back
-    to the CPU by itself), in turn; returns what each attempt asked for."""
+    """A model, and DirectML sessions that each `start`, `fail`, `cpu` (ONNX Runtime fell back
+    to the CPU by itself) or `model` (it refuses the model), in turn; returns what each attempt
+    asked for."""
     data = embedder_model()
     path = tmp_path / "m.onnx"
     path.write_bytes(data)
@@ -813,6 +816,11 @@ def directml_session(
             self.outcome = left.pop(0)
             if self.outcome == "fail":
                 raise RuntimeError("887A0002 The object was not found")
+            if self.outcome == "model":
+                raise ort_errors.InvalidGraph("the sizes disagree")
+
+        def get_inputs(self) -> list[Any]:
+            return [SimpleNamespace(shape=shape)]
 
         def get_providers(self) -> list[str]:
             return [DML] if self.outcome == "start" else [CPU]
@@ -821,6 +829,37 @@ def directml_session(
     monkeypatch.setattr(ort, "InferenceSession", Session)
     monkeypatch.delenv(ADAPTER_ENV, raising=False)
     return path, hashlib.sha256(data).digest(), asked
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "shape", "loads"),
+    [
+        (["start"], (1, 3, 112, 112), 1),
+        (["start", "start"], ("batch", 3, 112, 112), 2),  # another model: loaded as it is
+        (["model", "start"], (1, 3, 112, 112), 2),  # one that does not load with its sizes fixed
+    ],
+)
+def test_directml_is_given_the_sizes_a_reference_model_leaves_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcomes: list[str], shape: Any, loads: int
+) -> None:
+    path, digest, asked = directml_session(tmp_path, monkeypatch, outcomes, shape)
+
+    session = load_sized(path, digest, DML, {"None": 1}, (1, 3, 112, 112))
+
+    assert len(asked) == loads
+    assert session.get_inputs()[0].shape == shape
+
+
+def test_a_gpu_that_cannot_start_is_not_tried_again_without_the_sizes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, digest, asked = directml_session(tmp_path, monkeypatch, ["fail", "fail"])
+
+    with pytest.raises(WorkerError) as refused:
+        load_sized(path, digest, DML, {"None": 1}, (1, 3, 112, 112))
+
+    assert refused.value.code is MLErrorCode.RUNTIME_INITIALIZATION_FAILED
+    assert len(asked) == 2  # the two adapters, once each
 
 
 def test_directml_asks_for_the_high_performance_gpu_first(
