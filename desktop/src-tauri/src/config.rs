@@ -20,13 +20,13 @@ const SETTINGS_FILE: &str = "shell.json";
 /// The default library opened last, apart from the user's choice so that noting it cannot harm that.
 const LAST_DEFAULT_FILE: &str = "last-default-library.json";
 
-/// The image formats the backend can import (JPEG, PNG, BMP, WebP, AVIF): what the picker offers.
-pub const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "bmp", "webp", "avif"];
+/// The image formats the backend can import (JPEG, PNG, BMP, WebP, AVIF, HEIC): what the picker offers.
+pub const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "bmp", "webp", "avif", "heic", "heif"];
 /// The video files the backend imports by name (M6 step 3; `VIDEO_SUFFIXES` in the backend).
 pub const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm", "avi"];
 
 /// Pictures the backend cannot read, by name: counted, so that the person knows they were left out.
-const UNSUPPORTED_PICTURES: &[&str] = &["heic", "heif", "gif", "tif", "tiff"];
+const UNSUPPORTED_PICTURES: &[&str] = &["gif", "tif", "tiff"];
 
 /// What a folder the user picked holds for the library, its subfolders included.
 #[derive(Debug, Default, Serialize, PartialEq, Eq)]
@@ -452,7 +452,7 @@ mod tests {
     fn the_picker_offers_exactly_the_formats_the_backend_imports() {
         assert_eq!(
             IMAGE_EXTENSIONS,
-            ["jpg", "jpeg", "png", "bmp", "webp", "avif"]
+            ["jpg", "jpeg", "png", "bmp", "webp", "avif", "heic", "heif"]
         );
         assert_eq!(
             VIDEO_EXTENSIONS,
@@ -767,7 +767,8 @@ mod tests {
         let deep = put("trips\\2026\\b.png");
         let clip = put("trips\\clip.mp4");
         put("notes.txt");
-        put("phone.heic");
+        let phone = put("phone.heic");
+        put("scan.gif");
         let odd = std::ffi::OsString::from_wide(&[0xD800, 0x2E, 0x6A, 0x70, 0x67]); // (".jpg")
         fs::write(folder.join(odd), "1234").unwrap();
         put("no extension");
@@ -801,8 +802,8 @@ mod tests {
 
         let found = media_in(&folder).unwrap();
 
-        assert_eq!(found.files, [first, deep, clip]);
-        assert_eq!((found.videos, found.bytes), (1, 12));
+        assert_eq!(found.files, [first, phone, deep, clip]);
+        assert_eq!((found.videos, found.bytes), (1, 16));
         assert_eq!((found.unsupported, found.unreadable), (1, 1));
         assert!(media_in(&folder.join("absent")).is_err());
         assert_eq!(
