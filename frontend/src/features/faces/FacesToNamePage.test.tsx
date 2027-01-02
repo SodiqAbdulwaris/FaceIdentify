@@ -1149,7 +1149,7 @@ describe('one question at a time', () => {
     expect(await title('Is this Bob?')).toBeInTheDocument()
     await groupOnScreen({ name: '2 faces that look alike' })
 
-    await userEvent.click(screen.getByRole('button', { name: 'These are Bob' }))
+    await userEvent.click(screen.getByRole('button', { name: 'These 2 are Bob' }))
 
     expect(await title('Who is this?')).toBeInTheDocument()
     expect(sorted(body(calls))).toEqual({ representation_ids: ['r1', 'r2'], identity_id: 'i8' })
@@ -1185,6 +1185,79 @@ describe('one question at a time', () => {
     expect(screen.getAllByRole('button', { name: /^Go to/ })).toHaveLength(2)
   })
 
+  it('keeps the question and the typed name when a reload puts another group first', async () => {
+    let more = false
+    const first = group('g9', [face(8), face(9)], BOB)
+    open([], [
+      {
+        path: FACES,
+        respond: () => listing(more ? [first, alikeThree, alikeTwo] : [alikeThree, alikeTwo]),
+      },
+    ])
+    await groupOnScreen({ name: '3 faces that look alike' })
+    await userEvent.type(screen.getByLabelText('Who is this?'), 'Zed')
+
+    more = true
+    await userEvent.click(screen.getByRole('button', { name: 'Reload the faces' }))
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByRole('button', { name: /^Go to/ })).toHaveLength(2),
+    )
+    expect(onScreen()).toEqual([3])
+    expect(screen.getByLabelText('Who is this?')).toHaveValue('Zed')
+  })
+
+  it('does not move on while an answer is being saved, and says when that failed', async () => {
+    let answer = () => {}
+    const waiting = new Promise<void>((resolve) => (answer = resolve))
+    open([group('g1', [face(1), face(2)], BOB), alikeThree], [
+      {
+        method: 'POST',
+        path: NAME,
+        respond: () => waiting.then(() => failure(409, 'REVISION_CONFLICT', 'Nothing was saved.')),
+      },
+    ])
+    await groupOnScreen({ name: '2 faces that look alike' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'These 2 are Bob' }))
+
+    for (const name of ['Skip for now', /^Go to/, 'Show all groups']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled()
+    }
+    answer()
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(onScreen()).toEqual([2])
+    expect(screen.getByRole('button', { name: 'Skip for now' })).toBeEnabled()
+  })
+
+  it('names no face that was not scrolled to, and says how many are left out', async () => {
+    const margins: (string | undefined)[] = []
+    class OnlyFirst {
+      private seen: (entries: unknown[]) => void
+      static made = 0
+      constructor(seen: (entries: unknown[]) => void, options?: { rootMargin?: string }) {
+        this.seen = seen
+        margins.push(options?.rootMargin)
+      }
+      observe() {
+        OnlyFirst.made += 1
+        if (OnlyFirst.made === 1) this.seen([{ isIntersecting: true }])
+      }
+      disconnect() {}
+      unobserve() {}
+    }
+    vi.stubGlobal('IntersectionObserver', OnlyFirst)
+    const { calls } = open([group('g1', [face(1), face(2), face(3)], BOB)])
+    await screen.findByText('2 faces are not included yet: scroll to see them first.')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'This is Bob' }))
+
+    await vi.waitFor(() =>
+      expect(sorted(body(calls)).representation_ids).toEqual(['r1']),
+    )
+    expect(margins[0]).toMatch(/-\d+px/) // never counted while behind the answer
+  })
+
   it('reads on before the groups run out, and stops when that fails', async () => {
     const many = (from: number) =>
       Array.from({ length: 20 }, (_, n) => group(`g${from + n}`, [face(from + n)]))
@@ -1215,6 +1288,7 @@ describe('one question at a time', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Show all groups' }))
 
+    expect(screen.getByRole('button', { name: 'One question at a time' })).toBeInTheDocument()
     expect(screen.getAllByRole('group')).toHaveLength(2)
     expect(screen.getAllByLabelText('Pick to name with other groups')).toHaveLength(2)
     expect(screen.queryByText('After this one')).toBeNull()

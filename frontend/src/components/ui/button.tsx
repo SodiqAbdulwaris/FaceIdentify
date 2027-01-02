@@ -19,9 +19,9 @@ const buttonVariants = cva(
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
         // on the teal panel: its one main button, and the others
-        panel: "bg-white text-primary hover:bg-white/90 focus-visible:ring-white/60",
+        panel: "bg-white text-primary hover:bg-white/90 focus-visible:ring-white/60 disabled:bg-white/80 disabled:opacity-100",
         "panel-outline":
-          "border-white/60 text-white hover:bg-white/15 focus-visible:border-white focus-visible:ring-white/60",
+          "border-white/60 text-white hover:bg-white/15 focus-visible:border-white focus-visible:ring-white/60 disabled:opacity-75",
       },
       size: {
         default:

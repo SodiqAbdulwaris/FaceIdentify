@@ -880,6 +880,30 @@ describe('a batch of pictures', () => {
     expect(screen.getByText('videos')).toBeInTheDocument()
   })
 
+  it('looks for named people behind a page of unnamed ones', async () => {
+    const face = { face_crop: crop('s1', 'ob1') }
+    renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      {
+        path: '/api/v1/identities',
+        respond: ({ query }) =>
+          query.get('cursor')
+            ? page([
+                identity({
+                  id: 'i9',
+                  person: { id: 'p9', display_name: 'Ada', revision: 1 },
+                  representative_observation: face,
+                }),
+              ])
+            : page([identity({ id: 'i0', representative_observation: face })], 'next'),
+      },
+    ])
+
+    const row = await screen.findByRole('list', { name: 'People in your library' })
+    expect(within(row).getByRole('link', { name: 'Ada' })).toBeInTheDocument()
+  })
+
   it('leads to the named people, a few of them, and never to one without a name or a face', async () => {
     const face = { face_crop: crop('s1', 'ob1') }
     renderApp('/library', [

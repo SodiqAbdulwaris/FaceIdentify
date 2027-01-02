@@ -134,7 +134,8 @@ export function LibraryPage() {
   const total = !bin && counts ? counts.pictures + counts.videos : 0
   const videos = counts?.videos === 1 ? 'video' : 'videos'
   // How far the work under way is, where its size is known.
-  const under = importRun ?? (counts && counts.active > 0 ? counts.batch : null)
+  const batchNow = counts && counts.active > 0 ? counts.batch : null
+  const under = importRun ?? (batchNow && { ...batchNow, done: batchNow.done + batchNow.failed })
   const far = under && under.total > 0 ? Math.min(1, under.done / under.total) : null
   const items = sources.data?.pages.flatMap((page) => page.items) ?? []
 

@@ -22,3 +22,21 @@
   and choosing one saves. This is how it worked before, so that half a name never becomes a person.
 - "Perhaps" shows the one person the app suggests, when there is one. It does not guess at others.
 - Library photos keep their name, status and buttons under them.
+
+## What the review changed
+
+- The question stays when a reload puts another group first, and nobody can move on while an answer
+  is being saved, so a failure is always shown.
+- A face counts as seen only once it is on the screen above the answer. The card says how many are
+  still to be scrolled to, and the button says how many it names.
+- In a low window the answer is below the faces instead of staying in view over them.
+- The row of people looks through up to 250 identities for named ones.
+
+## Results
+
+- Backend: 4,484 tests passed, 100% covered. Window: 404 passed. End to end: 4 passed.
+- By eye on a scratch library of public pictures, with the real models, at 1280 x 800 and 960 x 600:
+  Library (also while processing), recycle bin, Faces to name (both ways, with and without a
+  suggestion), People, a person, a photo, a video before processing, Search, Setup, Cameras (empty).
+- Not checked: the packaged window, a camera that is on, a processed video by eye, a screen reader,
+  and Windows display scaling.

@@ -39,11 +39,13 @@ export function ProcessingPage() {
     const notFound = run.error instanceof ApiError && run.error.code === 'RUN_NOT_FOUND'
     return (
       <section className="flex flex-col gap-2">
-        <h1>
-          {notFound
-            ? 'This processing run does not exist'
-            : 'This processing run could not be loaded'}
-        </h1>
+        <Panel>
+          <h1>
+            {notFound
+              ? 'This processing run does not exist'
+              : 'This processing run could not be loaded'}
+          </h1>
+        </Panel>
         {notFound ? null : <p role="alert">{errorMessage(run.error)}</p>}
         <Link to="/library" className="text-primary underline">
           Back to the library

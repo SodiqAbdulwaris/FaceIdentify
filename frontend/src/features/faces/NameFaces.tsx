@@ -13,6 +13,9 @@ import { PersonFace, WhoIsThis } from './WhoIsThis'
 /** The most faces the backend names in one change. */
 export const NAME_AT_ONCE = 500
 
+/** Marks the saving of an answer, so that a screen can wait for how it went. */
+export const ANSWERING = 'answering-faces'
+
 const plural = (n: number) => `${n} ${n === 1 ? 'face' : 'faces'}`
 
 /** Who the faces go to, and what to call them in the confirmation. */
@@ -47,6 +50,7 @@ export function NameFaces({
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const naming = useMutation({
+    mutationKey: [ANSWERING],
     // (what was sent is what the confirmation counts, whatever the screen shows by then)
     mutationFn: ({ ids, label: _shownToThePerson, ...who }: Who) =>
       endpoints.nameFaces({ representation_ids: ids, ...who }),
@@ -92,7 +96,7 @@ export function NameFaces({
               })
             }
           >
-            {faceIds.length === 1 ? 'This is' : 'These are'}{' '}
+            {faceIds.length === 1 ? 'This is' : large ? `These ${faceIds.length} are` : 'These are'}{' '}
             {personLabel(suggested.identity_id, suggested.person)}
           </Button>
         </div>

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -11,7 +11,7 @@ import { useUi } from '@/state/ui'
 import { ObservationFace } from '../FaceCrop'
 import { personLabel } from '../identities/label'
 import { errorMessage } from '../library/messages'
-import { NAME_AT_ONCE, NameFaces } from './NameFaces'
+import { ANSWERING, NAME_AT_ONCE, NameFaces } from './NameFaces'
 import type { Card } from './types'
 
 const GROUPS_AT_A_TIME = 20
@@ -62,6 +62,7 @@ export function FacesToNamePage() {
   const found = useFaces('clear')
   const first = found.data?.pages[0]
   const allGroups = useUi((ui) => ui.allGroups)
+  const answering = useIsMutating({ mutationKey: [ANSWERING] }) > 0
   const left = first ? first.total_faces - first.unclear_faces : 0
   const [notice, setNotice] = useState<Notice | null>(null)
   const noticeRef = useRef<HTMLDivElement>(null)
@@ -93,11 +94,10 @@ export function FacesToNamePage() {
           <Button
             size="sm"
             variant="panel-outline"
-            aria-pressed={allGroups}
-            className={allGroups ? 'bg-white/20' : undefined}
+            disabled={answering}
             onClick={() => useUi.setState({ allGroups: !allGroups })}
           >
-            Show all groups
+            {allGroups ? 'One question at a time' : 'Show all groups'}
           </Button>
           <Button
             size="sm"
@@ -205,7 +205,9 @@ function FaceGroups({
   const [joined, setJoined] = useState<ReadonlySet<string>>(new Set()) // groups put together
 
   const [skipped, setSkipped] = useState<readonly string[]>([]) // in the order they were skipped
-  const [chosen, setChosen] = useState<string | null>(null) // from the panel, before its turn
+  const [asked, setAsked] = useState<string | null>(null) // the key of the question on the screen
+  // An answer being saved tells how it went in its own card: nobody moves on before that.
+  const answering = useIsMutating({ mutationKey: [ANSWERING] }) > 0
 
   const [focus, setFocus] = useState<string | null>(null)
   useEffect(() => {
@@ -268,18 +270,25 @@ function FaceGroups({
     ...cards.filter((card) => !skipped.includes(card.key)),
     ...skipped.flatMap((key) => cards.filter((card) => card.key === key)),
   ]
-  const now = turns.find((card) => card.key === chosen) ?? turns[0]
+  // A reload can put other groups first: the question stays while its group does (with other faces
+  // in it, it is asked afresh).
+  const now =
+    turns.find((card) => card.key === asked) ??
+    turns.find((card) => asked?.startsWith(`${card.id}#`)) ??
+    turns[0]
+  if (one && now && now.key !== asked) setAsked(now.key)
   const next = turns.filter((card) => card !== now)
   const ask = (card: Card) => {
-    setChosen(card.key)
+    setAsked(card.key)
     setFocus(headingId(card)) // the button that was pressed goes away with the question
   }
 
-  const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = found
-  const few = one && cards.length - skipped.length <= NEXT
+  const { hasNextPage, isFetching, isError, fetchNextPage } = found
+  const few = one && cards.filter((card) => !skipped.includes(card.key)).length <= NEXT
   useEffect(() => {
-    if (few && hasNextPage && !isFetchingNextPage && !isError) void fetchNextPage()
-  }, [few, hasNextPage, isFetchingNextPage, isError, fetchNextPage])
+    // (not during a reload: asking for more would cancel it)
+    if (few && hasNextPage && !isFetching && !isError) void fetchNextPage()
+  }, [few, hasNextPage, isFetching, isError, fetchNextPage])
 
   return (
     <div className="flex flex-col gap-4">
@@ -321,7 +330,8 @@ function FaceGroups({
                   <button
                     type="button"
                     aria-label={`Go to ${titleOf(card)}`}
-                    className="block w-full rounded-lg outline-none hover:opacity-85 focus-visible:ring-3 focus-visible:ring-white"
+                    disabled={answering}
+                    className="block w-full rounded-lg outline-none hover:opacity-85 disabled:opacity-60 focus-visible:ring-3 focus-visible:ring-white"
                     onClick={() => ask(card)}
                   >
                     <ObservationFace face={card.faces[0]} size="fill" label="" />
@@ -338,6 +348,7 @@ function FaceGroups({
             <GroupCard
               card={card}
               large={one}
+              answering={answering}
               onSkip={
                 one && next.length > 0
                   ? () => {
@@ -421,6 +432,7 @@ const titleOf = (card: Pick<Card, 'faces'>) =>
 function GroupCard({
   card,
   large,
+  answering,
   onSkip,
   ignored,
   stateOf,
@@ -436,6 +448,7 @@ function GroupCard({
 }: {
   card: Card
   large: boolean // the only question on the screen
+  answering: boolean
   onSkip?: () => void
   ignored: boolean
   stateOf: (face: FaceToName) => FaceState
@@ -518,11 +531,13 @@ function GroupCard({
       </ul>
       {/* (of a large group the answer stays in view while its faces are looked through) */}
       <div
-        className={`flex flex-col gap-4 ${large ? 'sticky bottom-0 border-t bg-background pt-4 pb-5' : ''}`}
+        className={`flex flex-col gap-4 ${large ? 'border-t bg-background pt-4 pb-5 tall:sticky tall:bottom-0' : ''}`}
       >
         {loading > 0 ? (
           <p className="text-sm text-muted-foreground">
-            {plural(loading, 'face is', 'faces are')} still loading and not included yet.
+            {large
+              ? `${plural(loading, 'face is', 'faces are')} not included yet: scroll to see ${loading === 1 ? 'it' : 'them'} first.`
+              : `${plural(loading, 'face is', 'faces are')} still loading and not included yet.`}
           </p>
         ) : null}
         {picked ? (
@@ -541,7 +556,7 @@ function GroupCard({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <IgnoreFaces faceIds={faceIds} ignored={ignored} onDone={onNotice} />
             {onSkip ? (
-              <Button size="sm" variant="ghost" onClick={onSkip}>
+              <Button size="sm" variant="ghost" disabled={answering} onClick={onSkip}>
                 Skip for now
               </Button>
             ) : null}
@@ -552,12 +567,12 @@ function GroupCard({
   )
 }
 
-/** The faces of the one question on the screen: large when they are few. */
+/** The faces of the one question on the screen: as large as lets up to 12 be seen at once. */
 const columnsFor = (faces: number) =>
-  faces <= 6
+  faces <= 3
     ? 'grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]'
-    : faces <= 12
-      ? 'grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]'
+    : faces <= 8
+      ? 'grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]'
       : 'grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]'
 
 /** Puts the faces aside, or back. They stay in the library either way. */
@@ -573,6 +588,7 @@ function IgnoreFaces({
   const { endpoints } = useBackend()
   const queryClient = useQueryClient()
   const change = useMutation({
+    mutationKey: [ANSWERING],
     // (the most one request takes: of a bigger group the rest stay on the card)
     mutationFn: (ids: string[]) => endpoints.ignoreFaces(ids, !ignored),
     onSuccess: (_done, ids) => {
@@ -629,7 +645,7 @@ function Tile({
     <div
       className={
         large
-          ? 'flex flex-wrap items-center gap-x-3 gap-y-1 *:first:basis-full'
+          ? 'flex flex-wrap items-center gap-x-3 gap-y-1 *:first:basis-full [&_:is(a,button,input)]:scroll-mb-56'
           : 'flex w-28 flex-col items-start gap-1'
       }
     >
@@ -675,7 +691,9 @@ function Tile({
 }
 
 /** Loads its picture only once it is near the screen: a face crop loads its whole original,
- * and a video face is cut from its frame when asked for. */
+ * and a video face is cut from its frame when asked for. A large one (`fill`) loads once it is on
+ * the screen, above the answer: the answer is always in view there, and must not take in a face
+ * nobody has scrolled to. */
 function OnScreen({ size, children }: { size: number | 'fill'; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   // Where there is no observer (a test, an old engine) everything counts as on screen.
@@ -687,11 +705,11 @@ function OnScreen({ size, children }: { size: number | 'fill'; children: ReactNo
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) setNear(true)
       },
-      { rootMargin: '300px' },
+      { rootMargin: size === 'fill' ? '0px 0px -160px 0px' : '300px' },
     )
     observer.observe(element)
     return () => observer.disconnect()
-  }, [near])
+  }, [near, size])
   return (
     <div
       ref={box}

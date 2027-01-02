@@ -412,6 +412,7 @@ counts the pictures whose newest run was requested after that time (`total`, `do
 that `as_of` and asks with it, so the batch is what was added since, however much the library held. `stop` cancels the picture runs still queued; one already started ends by
 itself. `start` ("Process all") queues the pictures that are waiting or failed. A repeat of either
 changes nothing more, and a picture with a run in flight is never queued twice (`SOURCE_BUSY`).
+`videos` counts the videos whose original is there.
 
 A ProcessingRun represents logical processing history and provenance.
 
@@ -691,7 +692,7 @@ Bounding boxes use normalized coordinates.
 > `docs/implementations/2026-12-31-video-face-pictures.md`.
 
 > **Addition 2027-01-01:** the same address answers a face in an image, so `face_crop` is always
-> present. A face's picture is at most 192 pixels on its longer side.
+> present. A face's picture is at most 320 pixels on its longer side (192 until 2027-01-02).
 > `GET /api/v1/sources/{source_id}/preview` answers an image as a JPEG of at most 640 pixels on its
 > longer side, upright, made for the request and never stored (`Cache-Control: no-store`):
 > `404 SOURCE_FILE_MISSING`, `404 MEDIA_NOT_FOUND` for a video, `422 MEDIA_CORRUPT`. Four photographs

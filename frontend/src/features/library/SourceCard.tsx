@@ -100,13 +100,15 @@ export function SourceCard({ source, recycled = false, onNotice }: Props) {
         )}
       </div>
       {recycled ? (
-        <PermanentDelete
-          sourceId={source.id}
-          name={source.display_name}
-          onNotice={onNotice}
-          onGone={() => setGone(true)}
-          compact
-        />
+        <div className="flex flex-col items-start">
+          <PermanentDelete
+            sourceId={source.id}
+            name={source.display_name}
+            onNotice={onNotice}
+            onGone={() => setGone(true)}
+            compact
+          />
+        </div>
       ) : null}
       {/* (a row that wraps: a photo can be narrow) */}
       <div className="flex flex-wrap items-center gap-2">

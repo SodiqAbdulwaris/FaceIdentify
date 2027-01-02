@@ -95,7 +95,7 @@ export function WhoIsThis({
         <ul
           ref={list}
           aria-label={`Give ${giving} to`}
-          className={`flex flex-col gap-1 ${large ? 'max-h-[40vh] overflow-y-auto p-1' : ''}`}
+          className={`flex flex-col gap-1 ${large ? 'max-h-[30vh] overflow-y-auto p-1' : ''}`}
         >
           <li aria-hidden className="text-sm text-muted-foreground">
             Give {giving} to:

@@ -61,9 +61,11 @@ function OnePerson({ identityId }: { identityId: string }) {
     const notFound = person.error instanceof ApiError && person.error.code === 'IDENTITY_NOT_FOUND'
     return (
       <section className="flex flex-col gap-2">
-        <h1>
-          {notFound ? 'This person is not in your library' : 'This person could not be loaded'}
-        </h1>
+        <Panel>
+          <h1>
+            {notFound ? 'This person is not in your library' : 'This person could not be loaded'}
+          </h1>
+        </Panel>
         {notFound ? null : <p role="alert">{errorMessage(person.error)}</p>}
         <Link to="/identities" className="text-primary underline">
           Back to people

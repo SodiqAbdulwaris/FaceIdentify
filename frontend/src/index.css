@@ -3,6 +3,8 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* high enough for something that stays in view at the bottom */
+@custom-variant tall (@media (min-height: 44rem));
 
 @theme inline {
     --font-heading: var(--font-sans);
@@ -131,6 +133,10 @@
     }
   input:where([type='checkbox'], [type='radio']) {
     @apply size-4 shrink-0 accent-primary;
+    }
+  ::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
     }
   h1 {
     @apply text-[2.125rem] leading-[1.1] font-semibold tracking-[-0.015em] text-balance;
