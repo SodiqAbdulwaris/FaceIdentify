@@ -34,6 +34,9 @@ export function FaceSearch() {
   const [dragging, setDragging] = useState(false)
   const chooser = useRef<HTMLInputElement>(null)
   const url = useObjectUrl(picture?.file)
+  // While the person looks for a picture, the recognition model gets ready. If it cannot, the search
+  // says so.
+  useEffect(() => void endpoints.warmFaceSearch().catch(() => {}), [endpoints])
   // An event that changes a face, a name or an image refreshes this like any search: the old answer
   // is hidden while it is asked again, so a forgotten or deleted person is never left on screen.
   // Counts the invalidations of the search, so an answer asked before one is never kept after it.

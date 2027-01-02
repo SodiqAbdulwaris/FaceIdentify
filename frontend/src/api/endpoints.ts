@@ -81,6 +81,8 @@ export const endpoints = (api: ApiClient) => ({
   searchPeople: (q: string) =>
     api.get<SearchResponse>(`${V1}/search`, { q, types: 'people,identities' }),
 
+  /** Start what a face search needs, so that the first one does not wait for it. */
+  warmFaceSearch: () => api.command<null>(`${V1}/search/face/warm`),
   searchFaceByPath: (path: string) =>
     api.post<FaceSearchResponse>(`${V1}/search/face?include_crops=true`, { path }),
   searchFace: (picture: Blob) =>

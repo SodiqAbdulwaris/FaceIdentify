@@ -263,6 +263,43 @@ async def test_a_face_search_asks_the_worker_as_interactive_and_processing_does_
     assert marks == [("detect", True), ("represent", True)]
 
 
+async def test_opening_search_gets_both_models_ready_and_keeps_nothing(
+    processing_api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = processing_api
+    assert api.perception is not None
+    asked: list[tuple[str, bool]] = []
+
+    def spy(stage: str, real: Any) -> Any:
+        def call(pixels: Any, *rest: Any) -> Any:
+            asked.append((stage, is_interactive()))
+            assert not pixels.any()  # nobody's picture
+            return real(pixels, *rest)
+
+        return call
+
+    for stage in ("detect", "represent"):
+        monkeypatch.setattr(api.perception, stage, spy(stage, getattr(api.perception, stage)))
+    before = snapshot(api)
+
+    answer = await api.client.post(f"{FACE_SEARCH}/warm")
+
+    assert (answer.status_code, answer.content) == (204, b"")
+    assert asked == [("detect", True), ("represent", True)]
+    assert snapshot(api) == before
+
+
+async def test_a_worker_that_cannot_start_is_left_for_the_search_to_explain(
+    processing_api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_pixels: Any) -> Any:
+        raise PerceptionError(MLErrorCode.INFERENCE_FAILED, "the worker is gone")
+
+    monkeypatch.setattr(processing_api.perception, "detect", broken)
+
+    assert (await processing_api.client.post(f"{FACE_SEARCH}/warm")).status_code == 204
+
+
 async def test_two_searches_are_both_at_the_worker_boundary_together(
     processing_api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
