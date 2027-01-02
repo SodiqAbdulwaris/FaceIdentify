@@ -5542,6 +5542,31 @@
         ]
       }
     },
+    "/api/v1/search/face/warm": {
+      "post": {
+        "description": "Start what a face search needs, so that the first one does not wait for it. What cannot be\nstarted is not an error here: the search itself says why.",
+        "operationId": "warm_face_search",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Warm Face Search",
+        "tags": [
+          "search"
+        ]
+      }
+    },
     "/api/v1/settings/network-roots": {
       "get": {
         "operationId": "list_roots",
