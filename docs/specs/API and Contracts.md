@@ -833,6 +833,8 @@ Repeating the same face search must not grow memory.
 > bearer token already grants import of any file) except a network path; the body is size-checked as it
 > arrives and the answer is built in the same read transaction that validated the candidates.
 
+> **Decision 2027-01-02 (owner chose when; the contract is the agent's):** `POST /search/face/warm` starts the worker, loads both models and opens the index, so that the first search does not wait for them. The window sends it when Search is opened, not when the app is. It answers `204` once ready, and also when something cannot be started: the search itself says what is wrong. It reads no picture and keeps nothing.
+
 > **Decision 2026-12-15:** The owner confirmed that the approved-share policy in section 5.10
 > supersedes the network-path exclusion above. Default deny remains, and approved network reads
 > must have bounded, isolated acquisition and I/O before they are enabled, as required by the

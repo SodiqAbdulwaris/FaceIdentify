@@ -38,11 +38,19 @@ from backend.app.runtime.worker_config import PerceptionPlan
 from backend.infrastructure.db.unit_of_work import UnitOfWork
 from backend.infrastructure.indexing.representation_index import RepresentationIndex
 from backend.infrastructure.media.image import decode_image
+from backend.ml.contracts.messages import Detection
 from backend.ml.supervisor.lease import interactive
 
 # A query belongs to no processing run; this is the id retrieval is told when it needs one (it only
 # matters to a run-local pool, which a query does not have).
 _NO_RUN = uuid.UUID(int=0)
+
+# What `warm` looks at: eyes, nose and mouth where a face in the middle of the picture has them.
+_BLANK = 640
+_MADE_UP_FACE = Detection(
+    0, 0, (0.3, 0.25, 0.7, 0.75), 1.0,
+    ((0.4, 0.45), (0.6, 0.45), (0.5, 0.55), (0.42, 0.65), (0.58, 0.65)),
+)  # fmt: skip
 
 T = TypeVar("T")
 
@@ -86,6 +94,33 @@ class FaceQuery:
         self._max_pixels = max_pixels
         self._recognition = RecognitionService(recognition_k)
 
+    def warm(self) -> None:
+        """Get ready for a first search, which is otherwise the one that waits for the worker to
+        start and load both models: an empty picture, and a face made up in it, whose answers are
+        dropped."""
+        frozen, plan = self._uow.read(self._configure)
+        client = self._client_for(plan)
+        pixels = np.zeros((_BLANK, _BLANK, 3), dtype=np.uint8)
+        with interactive(), shared_image(client, pixels):
+            client.detect(pixels)
+            client.represent(pixels, (_MADE_UP_FACE,))
+        with self._exclusive():
+            self._global_index_for(frozen.representation_space_id)
+
+    def _configure(self, session: Session) -> tuple[_FrozenConfiguration, PerceptionPlan]:
+        request = ProcessingRequestV1.parse(self._request_for(session))
+        frozen = _frozen(resolve(session, request))
+        plan = self._planner(
+            session,
+            self._packages,
+            detector_component_version_id=frozen.detector_component_version_id,
+            detector_model_export_id=frozen.detector_export_id,
+            embedder_model_export_id=frozen.embedder_export_id,
+            representation_space_id=frozen.representation_space_id,
+            providers=frozen.providers,
+        )
+        return frozen, plan
+
     def search(
         self,
         image: bytes,
@@ -98,21 +133,7 @@ class FaceQuery:
         lock so no pass can publish or clean up the generation being loaded."""
         pixels = decode_image(image, max_pixels=self._max_pixels).pixels
 
-        def configure(session: Session) -> tuple[_FrozenConfiguration, PerceptionPlan]:
-            request = ProcessingRequestV1.parse(self._request_for(session))
-            frozen = _frozen(resolve(session, request))
-            plan = self._planner(
-                session,
-                self._packages,
-                detector_component_version_id=frozen.detector_component_version_id,
-                detector_model_export_id=frozen.detector_export_id,
-                embedder_model_export_id=frozen.embedder_export_id,
-                representation_space_id=frozen.representation_space_id,
-                providers=frozen.providers,
-            )
-            return frozen, plan
-
-        frozen, plan = self._uow.read(configure)
+        frozen, plan = self._uow.read(self._configure)
         client = self._client_for(plan)
         with interactive(), shared_image(client, pixels):  # a person is waiting: first (#175)
             detected = client.detect(pixels)

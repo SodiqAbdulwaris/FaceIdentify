@@ -11,6 +11,7 @@ nobody resembles is `UNKNOWN`.
 
 import json
 import uuid
+from contextlib import suppress
 from typing import Annotated, Any, Literal
 
 import anyio
@@ -251,12 +252,8 @@ async def _search(
     )
 
 
-def search_picture(
-    library: OpenLibrary, settings: ProcessingSettings, image: bytes, include_crops: bool = False
-) -> FaceSearchResponse:
-    """Search the memory with one picture's faces (blocking; nothing is stored). Shared by
-    the upload route and the search with a camera (M7 step 6)."""
-    query = FaceQuery(
+def _query(library: OpenLibrary, settings: ProcessingSettings) -> FaceQuery:
+    return FaceQuery(
         library.unit_of_work,
         packages=library.packages,
         client_for=settings.client_for,
@@ -267,6 +264,25 @@ def search_picture(
         max_pixels=settings.max_pixels,
         recognition_k=max(settings.recognition_k, SEARCH_SHORTLIST),
     )
+
+
+@router.post("/search/face/warm", status_code=204)
+def warm_face_search(library: Library, backend: Annotated[Backend, Depends(get_backend)]) -> None:
+    """Start what a face search needs, so that the first one does not wait for it. What cannot be
+    started is not an error here: the search itself says why."""
+    with suppress(
+        ApiError, ProcessingUnavailableError, ProcessingConfigurationError, RuntimeUnavailableError,
+        PerceptionError, WorkerFailedError, MLUnavailableError, ContractError, IndexUnusableError,
+    ):  # fmt: skip
+        _query(library, processing_settings(backend)).warm()
+
+
+def search_picture(
+    library: OpenLibrary, settings: ProcessingSettings, image: bytes, include_crops: bool = False
+) -> FaceSearchResponse:
+    """Search the memory with one picture's faces (blocking; nothing is stored). Shared by
+    the upload route and the search with a camera (M7 step 6)."""
+    query = _query(library, settings)
     try:
 
         def finish(answer: FaceSearchResponse, pixels: Any) -> FaceSearchResponse:
