@@ -4,10 +4,11 @@ import { Link, useLocation } from 'react-router'
 import { keys } from '@/api/keys'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
-import { chooseImages } from '@/native/backend'
+import { chooseFolder, chooseImages, type FolderChoice } from '@/native/backend'
 import { useUi, whileWorking } from '@/state/ui'
 import { FfmpegRetry } from '../FfmpegRetry'
 import { OneDriveWarning } from '../OneDriveWarning'
+import { FolderQuestion } from './FolderQuestion'
 import { SourceCard } from './SourceCard'
 import { importBatch } from './importBatch'
 import { batchSummary, errorMessage, importSummary, type ImportOutcome } from './messages'
@@ -49,6 +50,16 @@ export function LibraryPage() {
       const paths = await chooseImages()
       if (paths.length > 0) await importBatch(paths, { endpoints, queryClient }) // (none: cancelled)
     },
+    onError: (error) => setNotice(errorMessage(error)),
+  })
+  const [picked, setPicked] = useState<FolderChoice | null>(null)
+  const pickFolder = useMutation({
+    mutationFn: chooseFolder,
+    onSuccess: setPicked,
+    onError: () => setNotice('The folder could not be read.'),
+  })
+  const importFolder = useMutation({
+    mutationFn: (files: string[]) => importBatch(files, { endpoints, queryClient }, true),
     onError: (error) => setNotice(errorMessage(error)),
   })
   useEffect(() => {
@@ -97,7 +108,7 @@ export function LibraryPage() {
   })
   const counts = batch.data
   const leftovers = counts ? counts.failed + counts.waiting : 0
-  const importing = importImages.isPending || importRun !== null
+  const importing = importImages.isPending || importFolder.isPending || importRun !== null
   const summary = !bin && counts ? batchSummary(counts, importRun !== null) : null
   const refreshBatch = () => queryClient.invalidateQueries({ queryKey: keys.sources })
 
@@ -177,7 +188,18 @@ export function LibraryPage() {
                 Process all ({leftovers})
               </Button>
             ) : null}
-            <Button disabled={importing} onClick={() => importImages.mutate()}>
+            <Button
+              variant="outline"
+              disabled={importing || pickFolder.isPending || picked !== null}
+              onClick={() => pickFolder.mutate()}
+            >
+              {pickFolder.isPending ? 'Looking in the folder…' : 'Import a folder'}
+            </Button>
+            <Button
+              variant={picked === null ? 'default' : 'outline'} // (one main button at a time)
+              disabled={importing || pickFolder.isPending || picked !== null}
+              onClick={() => importImages.mutate()}
+            >
               {importRun
                 ? `Importing ${importRun.done} of ${importRun.total}…`
                 : importing
@@ -188,6 +210,20 @@ export function LibraryPage() {
         )}
       </div>
 
+      {picked !== null && !bin ? (
+        <FolderQuestion
+          choice={picked}
+          onImport={() => {
+            setPicked(null)
+            heading.current?.focus()
+            importFolder.mutate(picked.files)
+          }}
+          onCancel={() => {
+            setPicked(null)
+            heading.current?.focus()
+          }}
+        />
+      ) : null}
       <OneDriveWarning>
         <Link className="underline" to="/setup">
           Choose another folder in Setup

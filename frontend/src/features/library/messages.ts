@@ -12,6 +12,8 @@ export interface ImportOutcome {
   imported: number
   videos: number
   failed: { path: string; message: string }[]
+  /** Files of a folder that the library already had. */
+  already: number
   /** Files left alone because Stop was pressed. */
   skipped: number
   /** The pictures were imported but processing could not be started for them. */
@@ -22,12 +24,13 @@ export interface ImportOutcome {
   mediaToolsMissing: boolean
 }
 
-const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+export const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 export function importSummary({
   imported,
   videos,
   failed,
+  already,
   skipped,
   processingUnavailable,
   notStarted,
@@ -41,6 +44,12 @@ export function importSummary({
   if (videos > 0) {
     parts.push(
       `Videos do not start by themselves: press Process on ${videos === 1 ? 'the video' : 'a video'} to find the faces in it.`,
+    )
+  }
+  if (already > 0) {
+    const [was, it] = already === 1 ? ['was', 'it'] : ['were', 'them']
+    parts.push(
+      `${already} ${was} left out: your library or its recycle bin already has ${it}.`,
     )
   }
   if (failed.length > 0) {

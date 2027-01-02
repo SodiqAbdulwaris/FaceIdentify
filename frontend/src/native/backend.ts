@@ -49,6 +49,23 @@ export async function chooseImages(): Promise<string[]> {
   return inShell() ? invoke<string[]>('choose_images') : []
 }
 
+export interface FolderChoice {
+  folder: string
+  /** Full paths of the pictures and videos in it and its subfolders. */
+  files: string[]
+  videos: number
+  bytes: number
+  /** Pictures of a kind that cannot be imported (HEIC, GIF, TIFF). */
+  unsupported: number
+  /** Subfolders that could not be read. */
+  unreadable: number
+}
+
+/** The folder the user picks to import, and what it holds (null if they cancel). Nothing is read. */
+export async function chooseFolder(): Promise<FolderChoice | null> {
+  return inShell() ? invoke<FolderChoice | null>('choose_folder') : null
+}
+
 /** The one picture the user picks in the native dialog to search with (null if they cancel). */
 export async function choosePicture(): Promise<string | null> {
   return inShell() ? invoke<string | null>('choose_picture') : null
@@ -58,6 +75,9 @@ export async function choosePicture(): Promise<string | null> {
 export async function chooseModels(kind: 'zip' | 'folder'): Promise<string | null> {
   return inShell() ? invoke<string | null>('choose_models', { kind }) : null
 }
+
+/** A folder of the user's to copy photos to (null if they cancel): the same plain folder dialog. */
+export const chooseExportFolder = () => chooseModels('folder')
 
 export interface LibraryChoice {
   library_root: string

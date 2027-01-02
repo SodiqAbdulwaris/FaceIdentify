@@ -25,6 +25,87 @@ pub const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "bmp", "webp", "av
 /// The video files the backend imports by name (M6 step 3; `VIDEO_SUFFIXES` in the backend).
 pub const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm", "avi"];
 
+/// Pictures the backend cannot read, by name: counted, so that the person knows they were left out.
+const UNSUPPORTED_PICTURES: &[&str] = &["heic", "heif", "gif", "tif", "tiff"];
+
+/// What a folder the user picked holds for the library, its subfolders included.
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
+pub struct FolderMedia {
+    /// Full paths, in order.
+    pub files: Vec<String>,
+    pub videos: usize,
+    pub bytes: u64,
+    /// Pictures of a kind that cannot be imported.
+    pub unsupported: usize,
+    /// Folders that could not be read to their end, and names that cannot be passed on.
+    pub unreadable: usize,
+}
+
+/// The pictures and videos in `folder`. Left alone: links and junctions (they lead elsewhere, or
+/// round in a circle; a shortcut is not a picture by its name), hidden and system entries, and any
+/// FaceIdentify library, whose pictures are in the library already.
+pub fn media_in(folder: &Path) -> io::Result<FolderMedia> {
+    fs::read_dir(folder)?; // (the folder itself must be readable)
+    let mut found = FolderMedia::default();
+    let mut waiting = vec![folder.to_path_buf()];
+    while let Some(current) = waiting.pop() {
+        if current.join("database").join("library.db").is_file() {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(&current) else {
+            found.unreadable += 1;
+            continue;
+        };
+        for entry in entries {
+            let Ok(entry) = entry else {
+                found.unreadable += 1; // (a drive that went away, for example)
+                break;
+            };
+            let Ok(facts) = entry.metadata() else {
+                continue; // (of the entry itself, never of where a link leads; gone meanwhile)
+            };
+            if facts.is_symlink() || is_hidden(&facts) {
+                continue;
+            }
+            let path = entry.path();
+            if facts.is_dir() {
+                waiting.push(path);
+                continue;
+            }
+            let kind = path
+                .extension()
+                .map(|extension| extension.to_string_lossy().to_lowercase())
+                .unwrap_or_default();
+            let video = VIDEO_EXTENSIONS.contains(&kind.as_str());
+            if video || IMAGE_EXTENSIONS.contains(&kind.as_str()) {
+                let Some(text) = path.to_str() else {
+                    found.unreadable += 1; // (not Unicode: it cannot cross to the web view)
+                    continue;
+                };
+                found.files.push(text.to_owned());
+                found.videos += usize::from(video);
+                found.bytes += facts.len();
+            } else if UNSUPPORTED_PICTURES.contains(&kind.as_str()) {
+                found.unsupported += 1;
+            }
+        }
+    }
+    found.files.sort();
+    Ok(found)
+}
+
+#[cfg(windows)]
+fn is_hidden(facts: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const HIDDEN_OR_SYSTEM: u32 = 0x2 | 0x4;
+    facts.file_attributes() & HIDDEN_OR_SYSTEM != 0
+}
+
+#[cfg(not(windows))]
+fn is_hidden(_facts: &fs::Metadata) -> bool {
+    false
+}
+
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 struct Saved {
     library_root: Option<PathBuf>,
@@ -667,6 +748,66 @@ mod tests {
         assert_eq!(
             default_library_root(None, Some(documents), None, legacy.clone(), &[]),
             legacy
+        );
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_folder_gives_its_pictures_and_videos_and_never_what_a_link_leads_to() {
+        use std::os::windows::ffi::OsStringExt;
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("photos");
+        let put = |path: &str| {
+            let path = folder.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "1234").unwrap();
+            path.display().to_string()
+        };
+        let first = put("a.JPG");
+        let deep = put("trips\\2026\\b.png");
+        let clip = put("trips\\clip.mp4");
+        put("notes.txt");
+        put("phone.heic");
+        let odd = std::ffi::OsString::from_wide(&[0xD800, 0x2E, 0x6A, 0x70, 0x67]); // (".jpg")
+        fs::write(folder.join(odd), "1234").unwrap();
+        put("no extension");
+        put("Library\\database\\library.db");
+        put("Library\\originals\\already.jpg");
+        put("hidden\\c.jpg");
+        let outside = dir.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        fs::write(outside.join("d.jpg"), "1234").unwrap();
+        let run = |arguments: &[&std::ffi::OsStr]| {
+            let done = std::process::Command::new("cmd")
+                .arg("/c")
+                .args(arguments)
+                .output();
+            assert!(done.unwrap().status.success());
+        };
+        run(&[
+            "attrib".as_ref(),
+            "+h".as_ref(),
+            folder.join("hidden").as_os_str(),
+        ]);
+        for (name, target) in [("elsewhere", &outside), ("round", &folder)] {
+            let link = folder.join(name);
+            run(&[
+                "mklink".as_ref(),
+                "/J".as_ref(),
+                link.as_os_str(),
+                target.as_os_str(),
+            ]);
+        }
+
+        let found = media_in(&folder).unwrap();
+
+        assert_eq!(found.files, [first, deep, clip]);
+        assert_eq!((found.videos, found.bytes), (1, 12));
+        assert_eq!((found.unsupported, found.unreadable), (1, 1));
+        assert!(media_in(&folder.join("absent")).is_err());
+        assert_eq!(
+            media_in(&folder.join("Library")).unwrap(),
+            FolderMedia::default()
         );
     }
 

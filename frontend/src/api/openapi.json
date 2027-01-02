@@ -404,6 +404,38 @@
         "title": "ErrorEnvelope",
         "type": "object"
       },
+      "ExportRequest": {
+        "properties": {
+          "folder": {
+            "minLength": 1,
+            "title": "Folder",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder"
+        ],
+        "title": "ExportRequest",
+        "type": "object"
+      },
+      "ExportResult": {
+        "properties": {
+          "already_there": {
+            "title": "Already There",
+            "type": "boolean"
+          },
+          "file_name": {
+            "title": "File Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file_name",
+          "already_there"
+        ],
+        "title": "ExportResult",
+        "type": "object"
+      },
       "FaceAnswer": {
         "properties": {
           "bounding_box": {
@@ -879,6 +911,11 @@
             "minLength": 1,
             "title": "Path",
             "type": "string"
+          },
+          "skip_existing": {
+            "default": false,
+            "title": "Skip Existing",
+            "type": "boolean"
           },
           "storage_mode": {
             "default": "MANAGED",
@@ -5800,6 +5837,60 @@
           }
         },
         "summary": "Get Source",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
+    "/api/v1/sources/{source_id}/export": {
+      "post": {
+        "description": "Copy the original, as it was imported, into a folder the person picked. A file in the folder\nis never replaced; the library is not changed.",
+        "operationId": "export_source",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "source_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Source Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The one error shape."
+          }
+        },
+        "summary": "Export Source",
         "tags": [
           "sources"
         ]

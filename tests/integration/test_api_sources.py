@@ -82,6 +82,72 @@ async def test_importing_the_same_file_twice_makes_two_sources(api: Api) -> None
     assert first["id"] != second["id"]
 
 
+async def test_an_original_is_copied_to_a_folder(api: Api, tmp_path: Path) -> None:
+    path = api.image("holiday.png")
+    source = await imported(api, path=str(path), display_name="Trip")
+    url = f"/api/v1/sources/{source['id']}/export"
+    out = tmp_path / "out"
+    body = {"folder": str(out)}
+
+    error(await api.client.post(url, json=body), 400, "EXPORT_FOLDER_INVALID")  # not there
+    error(await api.client.post(url, json={"folder": "out"}), 422, "VALIDATION_ERROR")
+    settings = api.backend.settings
+    for ours in (
+        settings.library_root,
+        settings.library_root / "originals",
+        settings.local_state_root,
+    ):
+        error(await api.client.post(url, json={"folder": str(ours)}), 400, "EXPORT_FOLDER_INVALID")
+
+    out.mkdir()
+    first = (await api.client.post(url, json=body)).json()
+    again = (await api.client.post(url, json=body)).json()
+
+    assert first == {"file_name": "holiday.png", "already_there": False}
+    assert again == {"file_name": "holiday.png", "already_there": True}
+    assert (out / "holiday.png").read_bytes() == path.read_bytes()
+    missing = f"/api/v1/sources/{uuid.uuid4()}/export"
+    error(await api.client.post(missing, json=body), 404, "SOURCE_NOT_FOUND")
+
+
+async def test_an_export_that_fails_says_why(
+    api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = await imported(api, path=str(api.image()), storage_mode="REFERENCED")
+    url = f"/api/v1/sources/{source['id']}/export"
+    body = {"folder": str(tmp_path)}
+
+    def full(*_: Any, **__: Any) -> Any:
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(source_routes, "export_copy", full)
+        error(await api.client.post(url, json=body), 409, "EXPORT_FAILED")
+    api.image().write_bytes(b"replaced")  # the referenced file is no longer what was imported
+    error(await api.client.post(url, json=body), 404, "SOURCE_FILE_MISSING")
+
+
+async def test_a_file_the_library_has_can_be_left_out(api: Api) -> None:
+    url = "/api/v1/sources/import"
+    path = api.image()
+    renamed = api.folder / "renamed.png"
+    renamed.write_bytes(path.read_bytes())
+    again = {"path": str(renamed), "skip_existing": True}
+
+    first = (await api.client.post(url, json={**again, "path": str(path)})).json()
+    error(await api.client.post(url, json=again), 409, "SOURCE_ALREADY_IMPORTED")
+    await api.client.post(f"/api/v1/sources/{first['id']}/recycle")
+    error(await api.client.post(url, json=again), 409, "SOURCE_ALREADY_IMPORTED")
+
+    other = api.image("other.png", size=(5, 4))
+    assert (await api.client.post(url, json={**again, "path": str(other)})).status_code == 201
+    error(
+        await api.client.post(url, json={**again, "storage_mode": "REFERENCED"}),
+        422,
+        "VALIDATION_ERROR",
+    )
+
+
 async def test_import_failures_are_mapped_to_stable_codes(api: Api) -> None:
     post = api.client.post
     url = "/api/v1/sources/import"
