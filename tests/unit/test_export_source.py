@@ -1,6 +1,7 @@
 """Copying an original out of the library: never over a file, and nothing left after a failure."""
 
 import hashlib
+import io
 import os
 import uuid
 from pathlib import Path
@@ -13,6 +14,7 @@ from backend.app.sources.export_source import (
     OriginalChangedError,
     export_copy,
     file_name,
+    is_within,
 )
 
 COPY = uuid.UUID(int=7)
@@ -118,3 +120,74 @@ def test_a_disk_that_fills_up_leaves_nothing(
         export_copy(original, DIGEST, folder, "a.jpg", copy_id=COPY)
 
     assert names(folder) == []
+
+
+class _Full(io.FileIO):
+    def write(self, _: Any) -> int:
+        raise OSError(28, "No space left on device")
+
+
+class _Unplugged(io.FileIO):
+    def readinto(self, _: Any) -> int:
+        raise OSError(21, "The device is not ready")
+
+    readall = None  # type: ignore[assignment]
+
+
+def _open_as(monkeypatch: pytest.MonkeyPatch, which: str, raw: type[io.FileIO]) -> None:
+    usual = Path.open
+
+    def opened(path: Path, mode: str = "r", *rest: Any, **named: Any) -> Any:
+        if path.name.endswith(which):
+            wrapper = io.BufferedWriter if "x" in mode else io.BufferedReader
+            return wrapper(raw(path, mode.replace("b", "")))
+        return usual(path, mode, *rest, **named)
+
+    monkeypatch.setattr(Path, "open", opened)
+
+
+def test_a_disk_that_fills_up_on_the_last_bytes_leaves_nothing(
+    original: Path, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _open_as(monkeypatch, ".part", _Full)  # (a small file is written only when it is flushed)
+
+    with pytest.raises(OSError, match="No space"):
+        export_copy(original, DIGEST, folder, "a.jpg", copy_id=COPY)
+
+    assert names(folder) == []
+
+
+def test_an_original_whose_drive_goes_is_not_blamed_on_the_folder(
+    original: Path, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _open_as(monkeypatch, original.name, _Unplugged)
+
+    with pytest.raises(OriginalChangedError):
+        export_copy(original, DIGEST, folder, "a.jpg", copy_id=COPY)
+
+    assert names(folder) == []
+
+
+def test_a_file_that_cannot_be_read_takes_its_name_and_nothing_else(
+    original: Path, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (folder / "a.jpg").write_bytes(DATA)
+
+    def locked(path: Path) -> Any:
+        raise PermissionError(path)
+
+    monkeypatch.setattr("backend.app.sources.export_source.digest_path", locked)
+
+    assert export_copy(original, DIGEST, folder, "a.jpg", copy_id=COPY).name == "a (2).jpg"
+
+
+def test_a_folder_in_the_library_is_known_however_it_is_spelled(tmp_path: Path) -> None:
+    inside = tmp_path / "Library" / "in"
+    inside.mkdir(parents=True)
+    library = tmp_path / "Library"
+
+    assert is_within(library, library)
+    assert is_within(tmp_path / "LIBRARY" / "in" / ".." / "in", library)
+    assert is_within(Path(f"\\\\?\\{inside}"), library)
+    assert not is_within(tmp_path, library)
+    assert not is_within(inside, tmp_path / "not there")
