@@ -16,7 +16,7 @@ from pathlib import Path
 from backend.infrastructure.storage.library_lock import LibraryLock, LibraryLockedError
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-SYNCHRONIZE, WAIT_TIMEOUT, ERROR_INVALID_PARAMETER = 0x100000, 0x102, 87
+SYNCHRONIZE, WAIT_OBJECT_0, ERROR_INVALID_PARAMETER = 0x100000, 0, 87
 
 
 def kill_tree(process: subprocess.Popen[str]) -> None:
@@ -86,7 +86,7 @@ def process_alive(pid: int) -> bool:
             # No such process. Any other refusal means that there is one.
             return ctypes.get_last_error() != ERROR_INVALID_PARAMETER
         try:
-            return bool(kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0) == WAIT_TIMEOUT)
+            return bool(kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0) != WAIT_OBJECT_0)
         finally:
             kernel32.CloseHandle(ctypes.c_void_p(handle))
 

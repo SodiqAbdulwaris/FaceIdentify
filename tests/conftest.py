@@ -51,8 +51,9 @@ def sandbox_user_data(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path
 @pytest.fixture(scope="session", autouse=True)
 def shared_memory_of_its_own() -> Iterator[None]:
     """Windows has one set of shared-memory names for the whole machine, and the seeded ids that
-    name the segments are the same in every process of a parallel run (`pytest -n`)."""
-    worker = int(os.environ.get("PYTEST_XDIST_WORKER", "gw0").removeprefix("gw"))
+    name the segments are the same in every process of a parallel run (`pytest -n`), and in
+    another run at the same time."""
+    process = os.getpid()
     create = OwnedSegment.__init__
 
     def create_apart(
@@ -64,7 +65,7 @@ def shared_memory_of_its_own() -> Iterator[None]:
         readonly: bool = True,
     ) -> None:
         def apart() -> uuid.UUID:
-            return uuid.UUID(int=new_id().int ^ worker)
+            return uuid.UUID(int=new_id().int ^ process)
 
         create(self, dtype, shape, new_id=apart, readonly=readonly)
 
