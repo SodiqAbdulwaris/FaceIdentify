@@ -126,13 +126,13 @@ def main() -> None:
             scores[person] = -1.0
             results.append((with_them, outcome(scores, None, threshold, margin)))
         total = max(1, len(results))
-        doubtful = sum(bool(unclear[1][asked][i]) for i, _ in faces)
+        called_unclear = sum(bool(unclear[1][asked][i]) for i, _ in faces)
 
         def share(count: int, of: int = total) -> str:
             return f"{count} ({count / of:.1%})"
 
         print(
-            f"{remembered} | {asked} | {share(len(faces), len(pairs))} | {share(doubtful)}"
+            f"{remembered} | {asked} | {share(len(faces), len(pairs))} | {share(called_unclear)}"
             f" | {share(sum(a == 'right' for a, _ in results))}"
             f" | {share(sum(a == 'wrong' for a, _ in results))}"
             f" | {share(sum(b == 'wrong' for _, b in results))}"
