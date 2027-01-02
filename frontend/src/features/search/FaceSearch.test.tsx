@@ -118,7 +118,7 @@ describe('face search', () => {
 
     await choose(picture('application/pdf'))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Only JPEG, PNG, BMP, WebP and AVIF')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only JPEG, PNG, BMP, WebP, AVIF and HEIC')
     expect(calls.filter((c) => c.path === FACE)).toHaveLength(0)
   })
 
@@ -228,5 +228,14 @@ describe('face search', () => {
     expect(event.defaultPrevented).toBe(true)
     fireEvent.drop(zone, { dataTransfer: { files: [picture('image/avif')] } })
     await waitFor(() => expect(calls.filter((c) => c.path === FACE)).toHaveLength(3))
+  })
+
+  it('takes a HEIC whose type Windows does not know, by its name', async () => {
+    const { calls } = renderApp('/search', [{ method: 'POST', path: FACE, respond: answer([]) }])
+    const zone = (await screen.findByText(/or drop one here/)).parentElement as HTMLElement
+
+    fireEvent.drop(zone, { dataTransfer: { files: [new File(['pixels'], 'IMG_0001.HEIC', { type: '' })] } })
+
+    await waitFor(() => expect(calls.filter((c) => c.path === FACE)).toHaveLength(1))
   })
 })

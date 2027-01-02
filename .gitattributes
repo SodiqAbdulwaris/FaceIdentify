@@ -2,3 +2,6 @@
 # Shell scripts must keep LF or sh fails on Windows checkouts with autocrlf.
 .githooks/* text eol=lf
 *.sh text eol=lf
+
+# Synthetic HEIC fixtures are binary (`scripts/make_heic_fixtures.py`).
+tests/fixtures/heic/* binary

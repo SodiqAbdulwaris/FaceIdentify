@@ -23,7 +23,7 @@ from backend.api.dependencies import Library, get_backend
 from backend.api.errors import ApiError
 from backend.api.routes.memory import BoundingBox, IdentitySummary, identity_summaries
 from backend.api.routes.processing import processing_settings
-from backend.api.routes.sources import media_limits
+from backend.api.routes.sources import heic_converter, media_limits
 from backend.api.startup import (
     Backend,
     MediaLimits,
@@ -45,6 +45,7 @@ from backend.infrastructure.media.image import (
     UnsupportedImageError,
     read_at_most,
 )
+from backend.infrastructure.media.video import MediaToolsMissingError
 from backend.infrastructure.storage.local_path import open_local
 from backend.ml.contracts.protocol import ContractError
 from backend.ml.supervisor.supervisor import MLUnavailableError, WorkerFailedError
@@ -262,6 +263,7 @@ def _query(library: OpenLibrary, settings: ProcessingSettings) -> FaceQuery:
         request_for=settings.request_for,
         max_pixels=settings.max_pixels,
         recognition_k=max(settings.recognition_k, SEARCH_SHORTLIST),
+        heic=heic_converter(library),
     )
 
 
@@ -302,10 +304,16 @@ def search_picture(
         raise ApiError(
             415,
             "MEDIA_FORMAT_UNSUPPORTED",
-            "Only JPEG, PNG, BMP, WebP and AVIF images are supported.",
+            "Only JPEG, PNG, BMP, WebP, AVIF and HEIC images are supported.",
         ) from None
     except CorruptImageError:
         raise ApiError(422, "MEDIA_CORRUPT", "The image could not be read.") from None
+    except MediaToolsMissingError as error:
+        raise ApiError(
+            503,
+            "MEDIA_TOOLS_UNAVAILABLE",
+            f"FFmpeg is unavailable, so HEIC photos cannot be read. {error.advice}",
+        ) from None
     except ImageTooLargeError:
         raise ApiError(
             413, "MEDIA_TOO_LARGE", "The image has more pixels than is allowed."

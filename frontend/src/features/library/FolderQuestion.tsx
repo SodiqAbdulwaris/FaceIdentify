@@ -28,7 +28,7 @@ export function FolderQuestion({
       ? ''
       : `They are copied into your library, up to ${size(bytes)}. Any it already has are left out. Your own files are not changed.`,
     unsupported > 0
-      ? `${counted(unsupported, 'picture is', 'pictures are')} of a kind FaceIdentify cannot read (HEIC, GIF or TIFF).`
+      ? `${counted(unsupported, 'picture is', 'pictures are')} of a kind FaceIdentify cannot read (GIF or TIFF).`
       : '',
     unreadable > 0
       ? `${counted(unreadable, 'folder or file', 'folders or files')} could not be read.`

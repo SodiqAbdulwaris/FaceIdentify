@@ -5973,6 +5973,7 @@
     },
     "/api/v1/sources/{source_id}/media": {
       "get": {
+        "description": "The original, as it was imported, for a picture the window can show or a video it can play.\nA HEIC cannot be shown by the window, so it is answered as a full-size JPEG (upright, made for\nthe request and never stored); the original bytes stay what an export copies.",
         "operationId": "source_media",
         "parameters": [
           {

@@ -1,4 +1,4 @@
-"""Check an installed FaceIdentify: the files, the backend, one image and one video (M8 step 7).
+"""Check an installed FaceIdentify: files, backend, one image, a HEIC and one video (M8 step 7).
 
     uv run python packaging/check_installed.py <installation folder>
 
@@ -6,7 +6,8 @@ The installation folder is where the installer put `faceidentify.exe`. The check
 installed backend on the development profile (a fake perception, so no weights are needed) with a
 scratch library and local state, and runs: the notices and FFmpeg's manifest are there; the
 backend reaches READY; a generated image is imported and processed to COMPLETED; a one-second video
-made by the **shipped** `ffmpeg.exe` is imported (so the shipped `ffprobe.exe` is found and its
+made by the **shipped** `ffmpeg.exe` is imported, and so is a made-up HEIC photograph (a phone-style
+grid, decoded by that same FFmpeg) (so the shipped `ffprobe.exe` is found and its
 files match their hashes); the frozen executable decodes that video's frames; the backend stops with
 exit code 0 when its standard input closes. It prints a JSON report and exits 1 on any failure.
 It never reads or writes a real library or state folder.
@@ -16,6 +17,7 @@ import base64
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +28,7 @@ from urllib.request import Request, urlopen
 
 from PIL import Image
 
+FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "heic"
 DONE = ("COMPLETED", "FAILED", "CANCELLED", "INTERRUPTED")
 
 
@@ -68,6 +71,8 @@ def check(installed: Path) -> dict[str, Any]:
         library.mkdir()
         image, clip = Path(scratch, "picture.png"), Path(scratch, "clip.mp4")
         Image.new("RGB", (320, 240), (200, 180, 160)).save(image)
+        photo = Path(scratch, "photo.heic")
+        shutil.copyfile(FIXTURES / "grid_irot1.heic", photo)
         subprocess.run(
             [str(ffmpeg), "-v", "error", "-f", "lavfi"]
             + ["-i", "testsrc=size=160x120:rate=10:duration=1"]
@@ -113,6 +118,11 @@ def check(installed: Path) -> dict[str, Any]:
                     break
                 time.sleep(0.5)
             report["image_run"] = run["state"]
+            heic = call("POST", "/api/v1/sources/import", {"path": str(photo)})
+            # (stored 100 by 76, turned a quarter: the Source records it as it is shown)
+            report["heic_imported"] = (heic["mime_type"], heic["width"], heic["height"]) == (
+                "image/heic", 76, 100,
+            )  # fmt: skip
             report["video_imported"] = bool(
                 call("POST", "/api/v1/sources/import", {"path": str(clip)})["id"]
             )
@@ -149,6 +159,7 @@ def main(installed: Path) -> int:
         and report["directml_dll"]
         and report["readiness"] == "READY"
         and report["image_run"] == "COMPLETED"
+        and report["heic_imported"]
         and report["video_imported"]
         and isinstance(report["video_frames"], dict)
         and report["video_frames"]["frames"] >= 1

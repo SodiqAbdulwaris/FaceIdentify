@@ -55,7 +55,7 @@ export interface FolderChoice {
   files: string[]
   videos: number
   bytes: number
-  /** Pictures of a kind that cannot be imported (HEIC, GIF, TIFF). */
+  /** Pictures of a kind that cannot be imported (GIF, TIFF). */
   unsupported: number
   /** Subfolders that could not be read. */
   unreadable: number

@@ -37,6 +37,7 @@ from backend.app.runtime.perception_client import shared_image
 from backend.app.runtime.worker_config import PerceptionPlan
 from backend.infrastructure.db.unit_of_work import UnitOfWork
 from backend.infrastructure.indexing.representation_index import RepresentationIndex
+from backend.infrastructure.media.heic import HeicConverter
 from backend.infrastructure.media.image import decode_image
 from backend.ml.contracts.messages import Detection
 from backend.ml.supervisor.lease import interactive
@@ -83,6 +84,7 @@ class FaceQuery:
         request_for: Callable[[Session], dict[str, Any]],
         max_pixels: int,
         recognition_k: int,
+        heic: HeicConverter | None = None,
     ) -> None:
         self._uow = uow
         self._packages = packages
@@ -92,6 +94,7 @@ class FaceQuery:
         self._planner = planner
         self._request_for = request_for
         self._max_pixels = max_pixels
+        self._heic = heic
         self._recognition = RecognitionService(recognition_k)
 
     def warm(self) -> None:
@@ -131,7 +134,7 @@ class FaceQuery:
         read transaction that validated the candidates, so a forget, delete or merge that commits
         later can never be mixed into an answer, and the index is opened under the coordinator's
         lock so no pass can publish or clean up the generation being loaded."""
-        pixels = decode_image(image, max_pixels=self._max_pixels).pixels
+        pixels = decode_image(image, max_pixels=self._max_pixels, heic=self._heic).pixels
 
         frozen, plan = self._uow.read(self._configure)
         client = self._client_for(plan)

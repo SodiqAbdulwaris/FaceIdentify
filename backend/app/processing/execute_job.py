@@ -99,6 +99,7 @@ from backend.infrastructure.db.optimistic import optimistic_locked_update
 from backend.infrastructure.db.unit_of_work import UnitOfWork
 from backend.infrastructure.indexing.representation_index import RepresentationIndex
 from backend.infrastructure.media.frames import Frame, frame_size, sampled_frames
+from backend.infrastructure.media.heic import ffmpeg_converter
 from backend.infrastructure.media.image import ImageError, decode_image
 from backend.infrastructure.media.video import MediaTools, MediaToolsMissingError, VideoError
 from backend.infrastructure.storage.files import BytesMissingError, ManagedFileStore
@@ -284,6 +285,8 @@ class ExecuteProcessingJob:
         self._max_pixels = max_pixels
         self._recognition = RecognitionService(recognition_k)
         self._video_tools = video_tools
+        # (the same FFmpeg reads a HEIC photograph; it is looked for when one arrives)
+        self._heic = None if video_tools is None else ffmpeg_converter(video_tools)
         self._video = video
         self._helpers = ThreadPoolExecutor(AHEAD, "look-ahead")
         self._ahead: dict[uuid.UUID, Future[_Seen]] = {}
@@ -632,7 +635,9 @@ class ExecuteProcessingJob:
         self._helpers.shutdown(cancel_futures=True)
 
     def _decode(self, source: "_Input | _Next") -> NDArray[np.uint8]:
-        return decode_image(self._read_original(source), max_pixels=self._max_pixels).pixels
+        return decode_image(
+            self._read_original(source), max_pixels=self._max_pixels, heic=self._heic
+        ).pixels
 
     def _read_original(self, source: "_Input | _Next") -> bytes:
         if source.storage_mode == StorageMode.MANAGED:

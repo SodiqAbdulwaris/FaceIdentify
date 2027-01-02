@@ -187,6 +187,35 @@ session's confirmation).**
 
 > **Decision 2026-12-09:** Compatible system FFmpeg/ffprobe may be used for personal use, including a separately installed GPL-enabled build. The pinned LGPL build may be downloaded and checksum-verified when needed. System binaries are not bundled by this change; licences and distribution implications need review before release.
 
+### 4.2 HEIC pictures: `pillow-heif` rejected, the pinned FFmpeg used (read 2027-01-02)
+
+HEIC photographs (phones) are decoded by the pinned LGPL FFmpeg of section 4.1, as a subprocess, to an
+uncompressed BMP that Pillow then reads. **No new dependency, no new file in the installer.**
+
+- *`pillow-heif` 1.9.0, Windows wheel `cp312-win_amd64` (read 2027-01-02): rejected.* Its own code is
+  BSD-3-Clause, but its `LICENSES_bundled.txt` says "License for pillow-heif binary wheels: GPLv2, due to base
+  library licenses": the wheel ships `libx265` 4.3 (GPL-2.0, 22.7 MB, an encoder the application would never call),
+  `libheif` 1.23.7 and `libde265` 1.1.3 (LGPL-3.0) and the MinGW runtime. It fails the same rule as PyAV
+  (section 4.1, D2: no GPL components), and `libheif` is linked against `libx265`, so the DLL cannot be dropped.
+  It would also add about 27 MB to the installer. Building `libheif` without x265 was not attempted: it would be
+  a library the project builds and patches itself on Windows.
+- *The pinned FFmpeg (`n9.0.2-39-g7adfbe40dc`, read 2027-01-02).* `--enable-version3`, no `--enable-gpl`, no
+  `libx265`. Its own `hevc` decoder, its `mov` demuxer (HEIF items, tile grids, `irot` and `imir`) and its `bmp`
+  encoder are what is used. Verified on made-up files against `libheif` 1.23.7: a single image, a phone-style
+  grid of tiles cut back to the photograph's size with a thumbnail beside it, and all 30 combinations of
+  `irot` (none, 0 to 3), `imir` (none, 0, 1) with and without the thumbnail: the same size and orientation
+  every time, and pixels within 2 of 255 (different YUV to RGB rounding). The thumbnail never replaced the
+  picture. FFmpeg runs in its own process, so a crash there cannot take the backend down, and the
+  file is given to that one process only. Not checked: FFmpeg's history of security fixes in its `mov`
+  demuxer; the pin has to be moved when one matters, as for video.
+- *Windows' own HEIF codec* (Store extensions): not installed by default, and not something an installer can
+  rely on. Not used.
+
+**HEVC patents.** Decoding HEIC is decoding H.265, which the bundled FFmpeg already does for every video. A
+release that is sold or given to others needs the owner's lawyer to say whether HEVC decoding needs a patent
+licence (the pools are Access Advance and Via LA); this change adds a use of the codec, not the codec. Windows
+and every phone maker pay for theirs; this product does not.
+
 ## 5. Python dependencies (verified from installed metadata, 2026-10-07)
 
 Runtime: `alembic` 1.20.0 MIT; `fastapi` 0.142.2 MIT (with `starlette` 1.7.0 BSD-3-Clause and
