@@ -21,7 +21,8 @@ const SETTINGS_FILE: &str = "shell.json";
 const LAST_DEFAULT_FILE: &str = "last-default-library.json";
 
 /// The image formats the backend can import (JPEG, PNG, BMP, WebP, AVIF, HEIC): what the picker offers.
-pub const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "bmp", "webp", "avif", "heic", "heif"];
+pub const IMAGE_EXTENSIONS: &[&str] =
+    &["jpg", "jpeg", "png", "bmp", "webp", "avif", "heic", "heif"];
 /// The video files the backend imports by name (M6 step 3; `VIDEO_SUFFIXES` in the backend).
 pub const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mov", "mkv", "webm", "avi"];
 
