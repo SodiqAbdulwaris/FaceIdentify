@@ -16,4 +16,10 @@ A picture given before it is ready waits for the rest of it, as before. It runs 
 empty picture, so nobody's picture is read and nothing is kept. When something cannot be started the
 answer is the same `204`, and the search itself says what is wrong.
 
+It happens once for as long as the app is open. A worker that fails may only be started again so
+often, and those tries are kept for what a person asks for.
+
+Closing the app in the seconds after Search is first opened waits for the models to finish loading,
+as it does for a first search.
+
 Not covered: the camera's search starts on its own page and is not changed.

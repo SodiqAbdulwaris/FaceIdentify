@@ -11,7 +11,6 @@ nobody resembles is `UNKNOWN`.
 
 import json
 import uuid
-from contextlib import suppress
 from typing import Annotated, Any, Literal
 
 import anyio
@@ -269,12 +268,21 @@ def _query(library: OpenLibrary, settings: ProcessingSettings) -> FaceQuery:
 @router.post("/search/face/warm", status_code=204)
 def warm_face_search(library: Library, backend: Annotated[Backend, Depends(get_backend)]) -> None:
     """Start what a face search needs, so that the first one does not wait for it. What cannot be
-    started is not an error here: the search itself says why."""
-    with suppress(
-        ApiError, ProcessingUnavailableError, ProcessingConfigurationError, RuntimeUnavailableError,
-        PerceptionError, WorkerFailedError, MLUnavailableError, ContractError, IndexUnusableError,
-    ):  # fmt: skip
+    started is not an error here: the search itself says why.
+
+    Once for as long as the app is open: a worker that fails may only be started again so often,
+    and those tries are kept for what a person asks for."""
+    if not backend.face_search_warmed.acquire(blocking=False):
+        return
+    try:
         _query(library, processing_settings(backend)).warm()
+    except (ApiError, ProcessingUnavailableError, ProcessingConfigurationError):
+        backend.face_search_warmed.release()  # nothing was started: the models may come later
+    except (
+        RuntimeUnavailableError, PerceptionError, WorkerFailedError, MLUnavailableError,
+        ContractError, IndexUnusableError, OSError,
+    ):  # fmt: skip
+        pass
 
 
 def search_picture(
