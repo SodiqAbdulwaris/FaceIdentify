@@ -13,6 +13,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 from backend.infrastructure.storage.files import digest_path
 
@@ -54,24 +55,19 @@ def export_copy(
         size = os.fstat(stream.fileno()).st_size
         number = 1
         while os.path.lexists(taken := folder / _numbered(name, number)):
-            if taken.is_file() and taken.stat().st_size == size:
-                if digest_path(taken).sha256 == sha256:
-                    return Exported(taken.name, already_there=True)
+            if _holds(taken, size, sha256):
+                return Exported(taken.name, already_there=True)
             number += 1
         part = folder / f".faceidentify-{copy_id.hex}.part"
-        with part.open("xb") as copy:  # (from here on the file is ours to remove)
-            try:
+        copy = part.open("xb")  # (from here on the file is ours to remove)
+        try:
+            with copy:  # (closing writes what is left, so a full disk can fail there too)
                 digest = hashlib.sha256()
-                while chunk := stream.read(_CHUNK):
+                while chunk := _read(stream):
                     digest.update(chunk)
                     copy.write(chunk)
                 copy.flush()
                 os.fsync(copy.fileno())
-            except BaseException:
-                copy.close()
-                part.unlink(missing_ok=True)
-                raise
-        try:
             if digest.digest() != sha256:
                 raise OriginalChangedError("its bytes have changed")
             while True:
@@ -83,6 +79,36 @@ def export_copy(
                     taken = folder / _numbered(name, number)
         finally:
             part.unlink(missing_ok=True)
+
+
+def is_within(folder: Path, root: Path) -> bool:
+    """Whether `folder` is `root` or in it, however its path is spelled (`\\\\?\\C:\\…`, a share of
+    this computer): the folders themselves are compared, not their names."""
+    folder = folder.resolve()
+    return any(_same(parent, root) for parent in (folder, *folder.parents))
+
+
+def _same(folder: Path, root: Path) -> bool:
+    try:
+        return folder.samefile(root)
+    except OSError:  # one that cannot be looked at, such as the top of a share
+        return False
+
+
+def _holds(taken: Path, size: int, sha256: bytes) -> bool:
+    try:
+        return (
+            taken.is_file() and taken.stat().st_size == size and digest_path(taken).sha256 == sha256
+        )
+    except OSError:  # locked, or not ours to read: it is somebody's file, so take the next name
+        return False
+
+
+def _read(stream: BinaryIO) -> bytes:
+    try:
+        return stream.read(_CHUNK)
+    except OSError as error:  # (its drive was taken out, not the folder's)
+        raise OriginalChangedError(type(error).__name__) from error
 
 
 def _numbered(name: str, number: int) -> str:

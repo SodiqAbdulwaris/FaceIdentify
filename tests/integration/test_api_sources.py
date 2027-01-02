@@ -91,8 +91,13 @@ async def test_an_original_is_copied_to_a_folder(api: Api, tmp_path: Path) -> No
 
     error(await api.client.post(url, json=body), 400, "EXPORT_FOLDER_INVALID")  # not there
     error(await api.client.post(url, json={"folder": "out"}), 422, "VALIDATION_ERROR")
-    inside = api.backend.settings.library_root / "originals"
-    error(await api.client.post(url, json={"folder": str(inside)}), 400, "EXPORT_FOLDER_INVALID")
+    settings = api.backend.settings
+    for ours in (
+        settings.library_root,
+        settings.library_root / "originals",
+        settings.local_state_root,
+    ):
+        error(await api.client.post(url, json={"folder": str(ours)}), 400, "EXPORT_FOLDER_INVALID")
 
     out.mkdir()
     first = (await api.client.post(url, json=body)).json()

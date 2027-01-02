@@ -53,7 +53,12 @@ from backend.app.memory.models import Observation, ObservationState
 from backend.app.processing.models import ProcessingRun
 from backend.app.processing.video_chunks import VideoProcessing
 from backend.app.sources.artifact_storage import ArtifactStateError, ArtifactStorageError
-from backend.app.sources.export_source import OriginalChangedError, export_copy, file_name
+from backend.app.sources.export_source import (
+    OriginalChangedError,
+    export_copy,
+    file_name,
+    is_within,
+)
 from backend.app.sources.import_source import (
     AlreadyImportedError,
     ImportedSource,
@@ -693,7 +698,8 @@ def export_source(
     is never replaced; the library is not changed."""
     source, artifact = _available_original(library, source_id)
     folder = Path(body.folder)
-    if not folder.is_dir() or folder.resolve().is_relative_to(library.roots.library_root.resolve()):
+    ours = (library.roots.library_root, library.roots.local_state_root)
+    if not folder.is_dir() or any(is_within(folder, root) for root in ours):
         raise ApiError(400, "EXPORT_FOLDER_INVALID", "Photos cannot be copied to this folder.")
     try:
         copied = export_copy(

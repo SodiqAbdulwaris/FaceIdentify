@@ -55,7 +55,7 @@ Model download progress is implemented: [implementation and verification](../imp
 
 **Photo export:** The photos of a person, or one photo or video, can be copied to a folder; a file that is there is never replaced. [Details](../implementations/2027-01-01-photo-export.md).
 
-**Workflow safety:** Automatic backfill fails closed, and so do the unused folder and export routes. Export publication has a candidate design but no implemented or validated boundary. A bounded recognition shortlist does not establish full competitor coverage. [Guard details](../implementations/2026-12-10-workflow-safety-guards.md); [remediation plan](FOLDER_BACKFILL_REMEDIATION.md).
+**Workflow safety:** Automatic backfill fails closed, and so do the unused folder and export routes. The retained-handle design for export publication is not built; photo export, above, uses the practical safety the owner chose instead. A bounded recognition shortlist does not establish full competitor coverage. [Guard details](../implementations/2026-12-10-workflow-safety-guards.md); [remediation plan](FOLDER_BACKFILL_REMEDIATION.md).
 **Calibration readiness:** A local audit counts usable explicit corrections without certifying calibration. [Details](../implementations/2026-12-09-calibration-readiness-tool.md).
 
 **Pairwise diagnostics:** A local pair report is diagnostic only and cannot validate calibration. [Details](../implementations/2026-12-09-pairwise-diagnostic.md).
