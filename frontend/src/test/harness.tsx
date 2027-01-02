@@ -81,11 +81,13 @@ function stubBackend(handlers: Handler[]) {
     { path: /\/unresolved-faces$/, respond: { items: [] } }, // a source screen asks for these
     { path: /\/reprocess-reviews$/, respond: { items: [] } }, // and for these
     { path: /\/faces\/[^/]+\/crop$|\/sources\/[^/]+\/preview$/, respond: 'bytes' }, // small pictures
+    { path: '/api/v1/identities', respond: page([]) }, // the library shows the people in it
     { path: '/api/v1/cameras', respond: [] }, // the layout asks whether a camera is on
     {
       path: '/api/v1/processing/batch', // the library asks how far its pictures have got
       respond: {
         pictures: 0,
+        videos: 0,
         done: 0,
         active: 0,
         failed: 0,

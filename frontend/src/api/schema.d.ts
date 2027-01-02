@@ -1332,6 +1332,8 @@ export interface components {
             failed: number;
             /** Pictures */
             pictures: number;
+            /** Videos */
+            videos: number;
             /** Waiting */
             waiting: number;
         };
