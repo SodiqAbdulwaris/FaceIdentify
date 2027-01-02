@@ -886,6 +886,9 @@ export interface paths {
          * Warm Face Search
          * @description Start what a face search needs, so that the first one does not wait for it. What cannot be
          *     started is not an error here: the search itself says why.
+         *
+         *     Once for as long as the app is open: a worker that fails may only be started again so often,
+         *     and those tries are kept for what a person asks for.
          */
         post: operations["warm_face_search"];
         delete?: never;

@@ -212,6 +212,8 @@ class Backend:
     face_search_slots: threading.BoundedSemaphore = field(
         default_factory=lambda: threading.BoundedSemaphore(FACE_SEARCH_SLOTS)
     )
+    # Held for good once Search has got recognition ready (`warm_face_search`).
+    face_search_warmed: threading.Lock = field(default_factory=threading.Lock)
     events: EventHub = field(init=False)
     _opened: AbstractContextManager[OpenLibrary] | None = None
 

@@ -5507,7 +5507,7 @@
     },
     "/api/v1/search/face/warm": {
       "post": {
-        "description": "Start what a face search needs, so that the first one does not wait for it. What cannot be\nstarted is not an error here: the search itself says why.",
+        "description": "Start what a face search needs, so that the first one does not wait for it. What cannot be\nstarted is not an error here: the search itself says why.\n\nOnce for as long as the app is open: a worker that fails may only be started again so often,\nand those tries are kept for what a person asks for.",
         "operationId": "warm_face_search",
         "responses": {
           "204": {
