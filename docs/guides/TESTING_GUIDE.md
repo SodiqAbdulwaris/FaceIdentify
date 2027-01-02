@@ -116,7 +116,7 @@ uv sync --locked
 uv run ruff format --check .
 uv run ruff check .
 uv run mypy
-uv run pytest --cov --cov-report=xml --cov-report=html
+uv run pytest -n 4 --dist worksteal --cov --cov-report=xml --cov-report=html --cov-fail-under=100
 npm ci
 npm run typecheck && npm run lint -- --deny-warnings && npm test && npm run build
 sh .githooks/commit-msg <file-containing-a-commit-message>
