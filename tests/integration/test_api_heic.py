@@ -11,9 +11,12 @@ import struct
 from pathlib import Path
 
 import numpy as np
+import pytest
 from PIL import Image
 
+from backend.api.routes import sources as source_routes
 from backend.app.runtime.perception_client import Detected
+from backend.infrastructure.media.video import MediaTools, MediaToolsMissingError
 from backend.ml.contracts.messages import Detection
 from tests.fixtures.api import Api, error, imported
 from tests.integration.test_api_face_search import FACE_SEARCH, SOURCES, snapshot
@@ -151,3 +154,34 @@ async def test_a_heic_with_too_many_pixels_is_refused_from_its_header(processing
     error(await api.client.post(FACE_SEARCH, json={"path": str(huge)}), 413, "MEDIA_TOO_LARGE")
 
     assert snapshot(api) == before
+
+
+async def test_without_ffmpeg_a_heic_is_unavailable_not_broken(
+    processing_api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api = processing_api
+    source = await imported(api, path=str(photo(api)))
+    full = await api.client.get(source["original"]["url"])
+    etag = full.headers["etag"]
+
+    def missing(_root: Path) -> MediaTools:
+        raise MediaToolsMissingError("absent")
+
+    monkeypatch.setattr(source_routes, "media_tools", missing)
+    other = photo(api, "single", "other.heic")
+
+    error(
+        await api.client.post(f"{SOURCES}/import", json={"path": str(other)}),
+        503,
+        "MEDIA_TOOLS_UNAVAILABLE",
+    )
+    error(
+        await api.client.post(FACE_SEARCH, json={"path": str(other)}),
+        503,
+        "MEDIA_TOOLS_UNAVAILABLE",
+    )
+    error(await api.client.get(f"{SOURCES}/{source['id']}/preview"), 503, "MEDIA_TOOLS_UNAVAILABLE")
+    error(await api.client.get(source["original"]["url"]), 503, "MEDIA_TOOLS_UNAVAILABLE")
+    # (a picture the browser already has is not decoded again to say so)
+    again = await api.client.get(source["original"]["url"], headers={"If-None-Match": etag})
+    assert again.status_code == 304

@@ -71,7 +71,7 @@ AvifImagePlugin.DEFAULT_MAX_THREADS = 1
 _DECODER_ERRORS = (OSError, ValueError, SyntaxError, RuntimeError)
 
 
-def _names_avif(data: bytes) -> bool:
+def _names_avif(data: bytes | bytearray) -> bool:
     """Whether `data` begins with an ISO-BMFF `ftyp` box listing the avif or avis brand, as its
     major brand (byte 8) or as a compatible one (4-byte names after the 4-byte minor version). A
     HEIF photograph has an `ftyp` box too, without these brands (`names_heic`)."""
@@ -142,7 +142,7 @@ def read_at_most(stream: BinaryIO, limit: int) -> bytes:
     return bytes(data)
 
 
-def _open(data: bytes) -> Image.Image:
+def _open(data: bytes | bytearray) -> Image.Image:
     """Open lazily: this reads the header and nothing else."""
     try:
         with _pillow_warnings_that_are_not_ours():

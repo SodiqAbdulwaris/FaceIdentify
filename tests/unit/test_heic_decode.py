@@ -255,3 +255,43 @@ def test_the_tools_are_looked_for_only_when_a_heic_needs_them() -> None:
     out = io.BytesIO()
     Image.new("RGB", (8, 8)).save(out, "PNG")
     assert decode_image(out.getvalue(), max_pixels=LIMIT, heic=convert).width == 8
+
+
+# --- a review's findings ------------------------------------------------------------------------
+
+
+def _box(kind: bytes, body: bytes) -> bytes:
+    return struct.pack(">I", 8 + len(body)) + kind + body
+
+
+_FTYP = _box(b"ftyp", b"heic\0\0\0\0mif1heic")
+_EMPTY_IPRP = _box(b"iprp", _box(b"ipco", b"") + _box(b"ipma", bytes(8)))
+
+
+@pytest.mark.parametrize(
+    "boxes",
+    [
+        # (a box that ends the file before the fields it must hold)
+        _box(b"meta", bytes(4) + _EMPTY_IPRP + _box(b"pitm", b"")),
+        _box(b"meta", bytes(4) + _EMPTY_IPRP + _box(b"pitm", b"\0")),
+        _box(
+            b"meta",
+            bytes(4)
+            + _box(b"pitm", bytes(6))
+            + _box(b"iprp", _box(b"ipco", b"") + _box(b"ipma", b"\0\0")),
+        ),
+    ],
+    ids=["empty pitm", "pitm cut at its version", "ipma cut short"],
+)
+def test_boxes_that_end_the_file_early_are_corrupt_not_a_crash(boxes: bytes) -> None:
+    with pytest.raises(CorruptImageError):
+        read_header(_FTYP + boxes)
+
+
+def test_an_image_sequence_is_not_a_photograph() -> None:
+    """`hevc` names an image sequence, which has no primary picture to show."""
+    data = bytearray(fixture("single"))
+    data[8:12] = b"hevc"
+    data[20:28] = b"mif1mif1"
+    with pytest.raises(UnsupportedImageError):
+        read_header(bytes(data))

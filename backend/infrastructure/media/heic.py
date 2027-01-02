@@ -28,16 +28,17 @@ from backend.infrastructure.media.video import (
     runtime_guard,
 )
 
-# The brands of a HEIF file whose pictures are HEVC, named as its major or a compatible brand.
-# (`mif1` and `msf1` alone do not say which codec: an AVIF has them too.)
-HEIC_BRANDS = (b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs")
+# The brands of a HEIF file whose still pictures are HEVC, named as its major or a compatible brand.
+# (`mif1` and `msf1` alone do not say which codec: an AVIF has them too. `hevc`, `hevx`, `hevm` and
+# `hevs` name image sequences, which have no primary picture to show.)
+HEIC_BRANDS = (b"heic", b"heix", b"heim", b"heis")
 # A phone picture decodes in a second; a file that keeps FFmpeg longer than this is not one.
 CONVERT_TIMEOUT_SECONDS = 120
 _FTYP_READ_LIMIT = 4096  # (a real `ftyp` box lists a handful of brands)
 _CHUNK = 1024 * 1024
 
 # (the bytes of a HEIC, the most pixels it may have) -> a BMP of the upright picture.
-HeicConverter = Callable[[bytes, int], bytes]
+HeicConverter = Callable[[bytes, int], bytes | bytearray]
 
 
 class HeicError(ValueError):
@@ -48,13 +49,13 @@ class HeicTooLargeError(HeicError):
     """A picture that decodes to more pixels than the caller allows."""
 
 
-def ftyp_brands(data: bytes) -> list[bytes]:
+def ftyp_brands(data: bytes | bytearray) -> list[bytes]:
     """The major brand and the compatible brands of a leading ISO-BMFF `ftyp` box, read within the
     box's own size and at most 4 KiB; empty if the data does not begin with one."""
     if data[4:8] != b"ftyp":
         return []
     end = min(int.from_bytes(data[:4], "big"), len(data), _FTYP_READ_LIMIT)
-    return [data[8:12]] + [data[at : at + 4] for at in range(16, end - 3, 4)]
+    return [bytes(data[8:12])] + [bytes(data[at : at + 4]) for at in range(16, end - 3, 4)]
 
 
 def names_heic(data: bytes) -> bool:
@@ -108,7 +109,9 @@ def stored_size(data: bytes) -> tuple[int, int]:
     pitm, iprp = inside.first(b"pitm"), inside.first(b"iprp")
     if pitm is None or iprp is None:
         raise HeicError("no primary item")
-    primary = _number(data, pitm[0] + 4, 2 if data[pitm[0]] == 0 else 4, pitm[1])
+    primary = _number(
+        data, pitm[0] + 4, 2 if _number(data, pitm[0], 1, pitm[1]) == 0 else 4, pitm[1]
+    )
     properties = _Boxes(data, *iprp)
     ipco, ipma = properties.first(b"ipco"), properties.first(b"ipma")
     if ipco is None or ipma is None:
@@ -128,7 +131,7 @@ def stored_size(data: bytes) -> tuple[int, int]:
 def _associated(data: bytes, ipma: tuple[int, int], item: int) -> list[int]:
     """The property numbers `ipma` gives to `item` (an entry it does not have gives none)."""
     start, end = ipma
-    version, wide = data[start], data[start + 3] & 1
+    version, wide = _number(data, start, 1, end), _number(data, start + 3, 1, end) & 1
     at = start + 8
     for _ in range(_number(data, start + 4, 4, end)):
         size = 2 if version == 0 else 4
@@ -148,19 +151,24 @@ def _associated(data: bytes, ipma: tuple[int, int], item: int) -> list[int]:
 def ffmpeg_converter(tools: Callable[[], MediaTools]) -> HeicConverter:
     """A converter that runs the pinned FFmpeg found by `tools` (when a picture needs it)."""
 
-    def convert(data: bytes, max_pixels: int) -> bytes:
+    def convert(data: bytes, max_pixels: int) -> bytes | bytearray:
         return _convert(tools(), data, max_pixels)
 
     return convert
 
 
-def _convert(tools: MediaTools, data: bytes, max_pixels: int) -> bytes:
+def _convert(tools: MediaTools, data: bytes, max_pixels: int) -> bytes | bytearray:
     # A 24-bit BMP pads each row to four bytes, so it is under four bytes a pixel and a header.
     limit = 4 * max_pixels + 4096
-    with tempfile.TemporaryDirectory(prefix="faceidentify-heic-") as folder:
+    # (a scanner holding the file a moment too long must not turn a good decode into an error)
+    with tempfile.TemporaryDirectory(
+        prefix="faceidentify-heic-", ignore_cleanup_errors=True
+    ) as folder:
         source = Path(folder) / "picture.heic"
         source.write_bytes(data)
         command = [str(tools.ffmpeg), "-hide_banner", "-nostdin", "-v", "error", "-threads", "1"]
+        # (no single allocation over what the largest allowed picture needs, even as 16-bit 4:4:4)
+        command += ["-max_alloc", str(8 * max_pixels + 1024 * 1024)]
         command += ["-protocol_whitelist", "file", "-i", str(source), "-an", "-sn", "-dn"]
         command += [
             "-frames:v",
@@ -203,4 +211,4 @@ def _convert(tools: MediaTools, data: bytes, max_pixels: int) -> bytes:
                 process.wait()
                 process.stdout.close()
         record_successful_use(tools)
-    return bytes(picture)
+    return picture

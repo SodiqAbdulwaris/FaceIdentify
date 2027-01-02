@@ -63,3 +63,28 @@ sold or given to others (decoding H.265 is already done for video).
   decode as for a JPEG).
 - A first HEIC on a machine whose FFmpeg is not installed asks `media_tools` like a video does, which may
   start the download of the pinned build; the installer ships it.
+
+## Independent review (2027-01-02, a fresh read-only reviewer)
+
+No blocking finding. Fixed after it:
+
+- A crafted file whose `pitm` or `ipma` box ended the file early raised `IndexError`, which reached the
+  caller as a 500. The reads are bounds-checked now, with tests for three such files.
+- `hevc`, `hevx`, `hevm` and `hevs` name image sequences, which have no primary picture: they are
+  "not ours" again (415), not corrupt.
+- The temporary folder ignores a cleanup failure (a scanner holding the file) instead of failing a good
+  decode; FFmpeg gets `-max_alloc` so a file whose codec headers claim a huge frame cannot make one huge
+  allocation; the BMP is no longer copied once more before Pillow reads it.
+- Tests added: the FFmpeg-missing answers (503 on import, search, preview and the full-size view) and a
+  `304` that does not start FFmpeg.
+
+Left as they are, and why:
+
+- **Speed of lists of HEIC previews.** Each preview or face crop decodes the whole photograph (FFmpeg cannot
+  decode smaller), and `media_tools` re-verifies the pinned files by hash on each call (about 0.24 s here,
+  shared with video). The window keeps each answer for the visit, so a photograph is decoded once per visit.
+  A long Library of HEICs will feel slower than one of JPEGs; a per-library memo of `media_tools` or a small
+  preview cache would fix it and is a separate change.
+- A timeout (two minutes) is reported as a picture that could not be read, like any failed decode.
+- The temporary copy lives in the system temp folder; a hard kill during a decode leaves it there. Using
+  the app's own `temp/` area would need the recovery code to learn about it.
