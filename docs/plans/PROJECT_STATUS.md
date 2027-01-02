@@ -51,7 +51,11 @@ Model download progress is implemented: [implementation and verification](../imp
 **Recognition reporting:** A local diagnostic counts outcomes separately; calibration remains unvalidated. [Details](../implementations/2026-12-09-recognition-report-tool.md).
 
 **Search face tiles:** Picture and camera searches support opt-in in-memory crops; synthetic tests passed and the owner confirmed both display correctly. [Details](../implementations/2026-12-10-search-preview-investigation.md).
-**Workflow safety:** Future folder scanning/import, photo export and automatic backfill fail closed pending safe path handling and recognition-policy validation. Export publication has a candidate design but no implemented or validated boundary. A bounded recognition shortlist does not establish full competitor coverage. [Guard details](../implementations/2026-12-10-workflow-safety-guards.md); [remediation plan](FOLDER_BACKFILL_REMEDIATION.md).
+**Folder import:** A whole folder can be imported from the Library, with the practical safety the owner chose on 2026-12-29. [Details](../implementations/2027-01-01-folder-import.md).
+
+**Photo export:** The photos of a person, or one photo or video, can be copied to a folder; a file that is there is never replaced. [Details](../implementations/2027-01-01-photo-export.md).
+
+**Workflow safety:** Automatic backfill fails closed, and so do the unused folder and export routes. The retained-handle design for export publication is not built; photo export, above, uses the practical safety the owner chose instead. A bounded recognition shortlist does not establish full competitor coverage. [Guard details](../implementations/2026-12-10-workflow-safety-guards.md); [remediation plan](FOLDER_BACKFILL_REMEDIATION.md).
 **Calibration readiness:** A local audit counts usable explicit corrections without certifying calibration. [Details](../implementations/2026-12-09-calibration-readiness-tool.md).
 
 **Pairwise diagnostics:** A local pair report is diagnostic only and cannot validate calibration. [Details](../implementations/2026-12-09-pairwise-diagnostic.md).

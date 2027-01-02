@@ -18,11 +18,13 @@ const QUEUED_ALREADY = new Set(['SOURCE_BUSY', 'SOURCE_ALREADY_PROCESSED'])
 async function run(
   paths: string[],
   { endpoints, queryClient }: { endpoints: Endpoints; queryClient: QueryClient },
+  skipExisting: boolean,
 ): Promise<void> {
   const outcome: ImportOutcome = {
     imported: 0,
     videos: 0,
     failed: [],
+    already: 0,
     skipped: 0,
     processingUnavailable: false,
     notStarted: 0,
@@ -46,7 +48,11 @@ async function run(
         break
       }
       try {
-        const added = await endpoints.importSource({ path, storage_mode: 'MANAGED' })
+        const added = await endpoints.importSource({
+          path,
+          storage_mode: 'MANAGED',
+          skip_existing: skipExisting,
+        })
         outcome.imported += 1
         if (added.type === 'VIDEO') outcome.videos += 1
         refresh() // the card appears now, not after the last file
@@ -64,10 +70,14 @@ async function run(
           refresh()
         }
       } catch (error) {
-        if (error instanceof ApiError && error.code === 'MEDIA_TOOLS_UNAVAILABLE') {
-          outcome.mediaToolsMissing = true
+        if (error instanceof ApiError && error.code === 'SOURCE_ALREADY_IMPORTED') {
+          outcome.already += 1
+        } else {
+          if (error instanceof ApiError && error.code === 'MEDIA_TOOLS_UNAVAILABLE') {
+            outcome.mediaToolsMissing = true
+          }
+          outcome.failed.push({ path, message: errorMessage(error) })
         }
-        outcome.failed.push({ path, message: errorMessage(error) })
       }
       progress(index + 1)
     }
@@ -80,12 +90,14 @@ async function run(
   }
 }
 
+/** `skipExisting` leaves out the files the library (or its recycle bin) already has. */
 export async function importBatch(
   paths: string[],
   deps: { endpoints: Endpoints; queryClient: QueryClient },
+  skipExisting = false,
 ): Promise<void> {
   try {
-    await whileWorking(() => run(paths, deps))
+    await whileWorking(() => run(paths, deps, skipExisting))
   } finally {
     // Once more, now that the work no longer counts as under way: this reading may be the idle one.
     void deps.queryClient.invalidateQueries({ queryKey: keys.sources })

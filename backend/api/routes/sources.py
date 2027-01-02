@@ -26,14 +26,14 @@ from collections.abc import Callable, Iterator
 from datetime import datetime
 from functools import partial
 from pathlib import Path
-from typing import Annotated, Any, BinaryIO, Literal
+from typing import Annotated, Any, BinaryIO, Literal, Self
 
 import numpy as np
 from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from numpy.typing import NDArray
 from PIL import Image
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
@@ -53,7 +53,14 @@ from backend.app.memory.models import Observation, ObservationState
 from backend.app.processing.models import ProcessingRun
 from backend.app.processing.video_chunks import VideoProcessing
 from backend.app.sources.artifact_storage import ArtifactStateError, ArtifactStorageError
+from backend.app.sources.export_source import (
+    OriginalChangedError,
+    export_copy,
+    file_name,
+    is_within,
+)
 from backend.app.sources.import_source import (
+    AlreadyImportedError,
     ImportedSource,
     ImportFileError,
     ImportFileTooLargeError,
@@ -168,6 +175,22 @@ class DeletionPending(BaseModel):
     outstanding: list[str]
 
 
+class ExportRequest(BaseModel):
+    folder: str = Field(min_length=1)
+
+    @field_validator("folder")
+    @classmethod
+    def _absolute(cls, value: str) -> str:
+        if not Path(value).is_absolute():
+            raise ValueError("an export folder must be absolute")
+        return value
+
+
+class ExportResult(BaseModel):
+    file_name: str  # what the copy is called in the folder
+    already_there: bool  # the folder had this very file: nothing was written
+
+
 class RelinkRequest(BaseModel):
     path: str = Field(min_length=1)
 
@@ -183,6 +206,9 @@ class ImportRequest(BaseModel):
     path: str = Field(min_length=1)
     storage_mode: Literal["MANAGED", "REFERENCED"] = "MANAGED"
     display_name: str | None = None
+    # A whole folder is imported again when pictures were added to it: what the library (or its
+    # recycle bin) has is then refused (`SOURCE_ALREADY_IMPORTED`). Managed imports only.
+    skip_existing: bool = False
 
     @field_validator("path")
     @classmethod
@@ -190,6 +216,12 @@ class ImportRequest(BaseModel):
         if not Path(value).is_absolute():
             raise ValueError("an import path must be absolute")
         return value
+
+    @model_validator(mode="after")
+    def _only_copies_are_compared(self) -> Self:
+        if self.skip_existing and self.storage_mode != "MANAGED":
+            raise ValueError("only a copied file can be left out")
+        return self
 
 
 # --- shaping --------------------------------------------------------------------------------
@@ -361,10 +393,16 @@ def import_source(
     path = Path(body.path)
     try:
         imported: ImportedSource = (
-            use_case.import_managed(path, display_name=body.display_name)
+            use_case.import_managed(
+                path, display_name=body.display_name, skip_existing=body.skip_existing
+            )
             if body.storage_mode == "MANAGED"
             else use_case.import_referenced(path, display_name=body.display_name)
         )
+    except AlreadyImportedError:
+        raise ApiError(
+            409, "SOURCE_ALREADY_IMPORTED", "This file is in your library or its recycle bin."
+        ) from None
     except ImportFileTooLargeError:
         raise ApiError(
             413, "SOURCE_FILE_TOO_LARGE", "The file is larger than is allowed."
@@ -647,6 +685,38 @@ def _original_missing(availability: str) -> ApiError:
         404, "SOURCE_FILE_MISSING", "The original file is not available.",
         details={"availability": availability},
     )  # fmt: skip
+
+
+@router.post("/{source_id}/export")
+def export_source(
+    source_id: uuid.UUID,
+    body: ExportRequest,
+    library: Library,
+    backend: Annotated[Backend, Depends(get_backend)],
+) -> ExportResult:
+    """Copy the original, as it was imported, into a folder the person picked. A file in the folder
+    is never replaced; the library is not changed."""
+    source, artifact = _available_original(library, source_id)
+    folder = Path(body.folder)
+    ours = (library.roots.library_root, library.roots.local_state_root)
+    if not folder.is_dir() or any(is_within(folder, root) for root in ours):
+        raise ApiError(400, "EXPORT_FOLDER_INVALID", "Photos cannot be copied to this folder.")
+    try:
+        copied = export_copy(
+            _original_path(library, artifact),
+            artifact.sha256,
+            folder,
+            file_name(artifact.original_filename or source.display_name),
+            copy_id=backend.settings.new_id(),
+        )
+    except OriginalChangedError:
+        raise _original_missing("MISSING") from None
+    except OSError as error:
+        raise ApiError(
+            409, "EXPORT_FAILED", "The copy could not be written to this folder.",
+            details={"reason": type(error).__name__},
+        ) from None  # fmt: skip
+    return ExportResult(file_name=copied.name, already_there=copied.already_there)
 
 
 @router.get("/{source_id}/media", response_model=None)

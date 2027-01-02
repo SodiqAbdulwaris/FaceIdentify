@@ -988,6 +988,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sources/{source_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Source
+         * @description Copy the original, as it was imported, into a folder the person picked. A file in the folder
+         *     is never replaced; the library is not changed.
+         */
+        post: operations["export_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/sources/{source_id}/faces/{observation_id}/crop": {
         parameters: {
             query?: never;
@@ -1446,6 +1467,18 @@ export interface components {
         ErrorEnvelope: {
             error: components["schemas"]["ErrorBody"];
         };
+        /** ExportRequest */
+        ExportRequest: {
+            /** Folder */
+            folder: string;
+        };
+        /** ExportResult */
+        ExportResult: {
+            /** Already There */
+            already_there: boolean;
+            /** File Name */
+            file_name: string;
+        };
         /** FaceAnswer */
         FaceAnswer: {
             bounding_box: components["schemas"]["BoundingBox"];
@@ -1613,6 +1646,11 @@ export interface components {
             display_name?: string | null;
             /** Path */
             path: string;
+            /**
+             * Skip Existing
+             * @default false
+             */
+            skip_existing: boolean;
             /**
              * Storage Mode
              * @default MANAGED
@@ -4252,6 +4290,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The one error shape. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    export_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportResult"];
+                };
             };
             /** @description The one error shape. */
             default: {

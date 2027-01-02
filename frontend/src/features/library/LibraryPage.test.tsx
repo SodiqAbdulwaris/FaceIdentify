@@ -1,13 +1,16 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FolderChoice } from '@/native/backend'
 import { useUi } from '@/state/ui'
 import { Reply, apiError, failure, page, renderApp, run, source } from '@/test/harness'
 
+const chooseFolder = vi.hoisted(() => vi.fn<() => Promise<FolderChoice | null>>())
 const chooseImages = vi.hoisted(() => vi.fn<() => Promise<string[]>>())
 const libraryInOneDrive = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
 vi.mock('@/native/backend', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/native/backend')>()),
+  chooseFolder,
   chooseImages,
   libraryInOneDrive,
 }))
@@ -17,6 +20,7 @@ const media = { path: /\/api\/v1\/sources\/[^/]+\/preview/, respond: 'bytes' }
 
 beforeEach(() => {
   useUi.setState({ importRun: null, importResult: null, idleSince: null })
+  chooseFolder.mockReset()
   chooseImages.mockReset()
   libraryInOneDrive.mockReset().mockResolvedValue(false)
 })
@@ -331,6 +335,105 @@ describe('the library', () => {
   })
 })
 
+describe('importing a folder', () => {
+  const folder = (found: Partial<FolderChoice> = {}): FolderChoice => ({
+    folder: 'C:\\trip',
+    files: ['C:\\trip\\a.png', 'C:\\trip\\old.png', 'C:\\trip\\clip.mp4'],
+    videos: 1,
+    bytes: 3_400_000_000,
+    unsupported: 2,
+    unreadable: 1,
+    ...found,
+  })
+
+  it('says what it holds, and imports only after the person agrees, leaving out what is known', async () => {
+    const user = userEvent.setup()
+    chooseFolder.mockResolvedValue(folder())
+    const { calls } = renderApp('/library', [
+      { path: SOURCES, respond: page([]) },
+      {
+        method: 'POST',
+        path: `${SOURCES}/import`,
+        respond: (call) => {
+          const { path } = call.body as { path: string }
+          if (path.endsWith('old.png')) {
+            return failure(409, 'SOURCE_ALREADY_IMPORTED', 'This file is in your library.')
+          }
+          return new Reply(201, source(path.endsWith('.mp4') ? { id: 'v1', type: 'VIDEO' } : {}))
+        },
+      },
+      { method: 'POST', path: '/api/v1/sources/s1/process', status: 202, respond: run() },
+    ])
+    await user.click(await screen.findByRole('button', { name: 'Import a folder' }))
+
+    const question = await screen.findByRole('group', { name: 'Import a folder' })
+    expect(question).toHaveTextContent('Import 2 photos and 1 video from C:\\trip and its subfolders?')
+    expect(question).toHaveTextContent('up to 3.4 GB')
+    expect(question).toHaveTextContent('2 pictures are of a kind FaceIdentify cannot read')
+    expect(question).toHaveTextContent('1 folder or file could not be read')
+    expect(calls.filter((c) => c.path === `${SOURCES}/import`)).toEqual([])
+    expect(document.activeElement).toHaveTextContent(/^Import 2 photos and 1 video from/)
+    await user.click(within(question).getByRole('button', { name: 'Import' }))
+
+    expect(await screen.findByRole('status', { name: 'Library notice' })).toHaveTextContent(
+      /^Imported 1 image and 1 video\..*1 was left out: your library or its recycle bin already has it\.$/,
+    )
+    expect(calls.filter((c) => c.path === `${SOURCES}/import`).map((c) => c.body)).toEqual(
+      folder().files.map((path) => ({ path, storage_mode: 'MANAGED', skip_existing: true })),
+    )
+    expect(screen.queryByRole('group', { name: 'Import a folder' })).not.toBeInTheDocument()
+  })
+
+  it('keeps a second import from starting while the folder is being looked through', async () => {
+    const user = userEvent.setup()
+    let found: (choice: FolderChoice | null) => void = () => {}
+    chooseFolder.mockReturnValueOnce(new Promise((done) => (found = done)))
+    renderApp('/library', [{ path: SOURCES, respond: page([]) }])
+    await user.click(await screen.findByRole('button', { name: 'Import a folder' }))
+
+    const photos = screen.getByRole('button', { name: 'Import photos and videos' })
+    expect(screen.getByRole('button', { name: 'Looking in the folder…' })).toBeDisabled()
+    expect(photos).toBeDisabled()
+    found(folder())
+    await screen.findByRole('group', { name: 'Import a folder' })
+    expect(photos).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(photos).toBeEnabled()
+  })
+
+  it('imports nothing when the person cancels, here or in the picker', async () => {
+    const user = userEvent.setup()
+    chooseFolder.mockResolvedValueOnce(null).mockResolvedValueOnce(folder())
+    const { calls } = renderApp('/library', [{ path: SOURCES, respond: page([]) }])
+    const button = await screen.findByRole('button', { name: 'Import a folder' })
+    await user.click(button)
+    await user.click(button)
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+    expect(screen.queryByRole('group', { name: 'Import a folder' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Library' })).toHaveFocus()
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([])
+  })
+
+  it('says when a folder holds nothing to import, or cannot be read', async () => {
+    const user = userEvent.setup()
+    chooseFolder
+      .mockResolvedValueOnce(folder({ files: [], videos: 0, bytes: 0, unsupported: 1, unreadable: 0 }))
+      .mockRejectedValueOnce('access denied')
+    renderApp('/library', [{ path: SOURCES, respond: page([]) }])
+    await user.click(await screen.findByRole('button', { name: 'Import a folder' }))
+
+    const question = await screen.findByRole('group', { name: 'Import a folder' })
+    expect(question).toHaveTextContent('No photos or videos to import were found in C:\\trip.')
+    expect(question).toHaveTextContent('1 picture is of a kind')
+    expect(within(question).queryByRole('button', { name: 'Import' })).not.toBeInTheDocument()
+    await user.click(within(question).getByRole('button', { name: 'Close' }))
+    await user.click(screen.getByRole('button', { name: 'Import a folder' }))
+
+    expect(await screen.findByText('The folder could not be read.')).toBeInTheDocument()
+  })
+})
+
 describe('importing', () => {
   it('imports each chosen image and reports how many worked and why one did not', async () => {
     const user = userEvent.setup()
@@ -372,8 +475,8 @@ describe('importing', () => {
     )
     const imports = calls.filter((c) => c.path === `${SOURCES}/import`)
     expect(imports.map((c) => c.body)).toEqual([
-      { path: 'C:\\pictures\\a.png', storage_mode: 'MANAGED' },
-      { path: 'C:\\pictures\\b.gif', storage_mode: 'MANAGED' },
+      { path: 'C:\\pictures\\a.png', storage_mode: 'MANAGED', skip_existing: false },
+      { path: 'C:\\pictures\\b.gif', storage_mode: 'MANAGED', skip_existing: false },
     ])
     await waitFor(() => expect(screen.getByText('a.png')).toBeInTheDocument())
   })

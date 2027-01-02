@@ -2,6 +2,8 @@
 
 ## Goal and present state
 
+> **Decision 2026-12-29 (owner):** folder import and photo export are built with practical safety: the same checks as picking files by hand, links and shortcuts are skipped, and an export never overwrites a file. This replaces the retained-handle requirement below (steps 1 to 3) for those two workflows only. Backfill stays blocked. Folder import: [entry](../implementations/2027-01-01-folder-import.md). Photo export: [entry](../implementations/2027-01-01-photo-export.md).
+
 Deliver safe folder scan and import, photo export and backfill in independently reviewed steps. The intended routes on main are blocked by the [temporary guards](../implementations/2026-12-10-workflow-safety-guards.md); the guarded feature implementations are not on main. Blocking the routes does not validate the preserved implementation. No tracker IDs are assigned to this work.
 
 The uncommitted `feat/folder-photos-export` worktree contains the earlier implementation, its plan and review records. Preserve that worktree and the separate `backfill-review` worktree. Do not copy their changes wholesale: they include unrelated work, proposed spec edits and private-result records. The worktree's folder plan records the owner's 2026-12-07 choices for recursive scanning, skipping and reporting already imported files, an organized ZIP and unconfirmed-photo folder, and batch pause/resume. Reconcile those choices with current contracts when implementing them. This plan does not approve new spec text.
