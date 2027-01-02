@@ -40,7 +40,7 @@ function OnePerson({ identityId }: { identityId: string }) {
     enabled: person.isSuccess,
   })
 
-  const findPhotos = async (): Promise<Originals> => {
+  const findPhotos = async (stopped: () => boolean): Promise<Originals> => {
     const photos = new Map<string, string>()
     const videos = new Set<string>()
     let cursor: string | undefined
@@ -52,7 +52,7 @@ function OnePerson({ identityId }: { identityId: string }) {
         if (source_type === 'VIDEO') videos.add(source_id)
       }
       cursor = page.page.next_cursor ?? undefined
-    } while (cursor !== undefined)
+    } while (cursor !== undefined && !stopped())
     return { items: [...photos].map(([id, name]) => ({ id, name })), videos: videos.size }
   }
 

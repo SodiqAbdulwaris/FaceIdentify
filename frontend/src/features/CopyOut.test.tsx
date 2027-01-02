@@ -54,7 +54,7 @@ describe('copying photos out', () => {
 
     expect(
       await screen.findByText(
-        'Copied 1 file to D:\\for mum. 1 was there already. 1 could not be copied (s3.jpg: It could not be written.) 1 video was left out: copy a video from its own page.',
+        'Copied 1 file to D:\\for mum. 1 was there already. 1 could not be copied: s3.jpg (It could not be written.) 1 video was left out: copy a video from its own page.',
       ),
     ).toHaveAttribute('role', 'status')
     expect(exported(calls).map((c) => [c.path.split('/').at(-2), c.body])).toEqual(
@@ -67,16 +67,72 @@ describe('copying photos out', () => {
     let finish: (reply: object) => void = () => {}
     const { calls } = person([[seen('s1'), seen('s2')]], () => new Promise<object>((done) => (finish = done)))
     await userEvent.click(await button())
-    expect(await screen.findByRole('button', { name: 'Copying 1 of 2…' })).toBeDisabled()
+    const main = await screen.findByRole('button', { name: 'Copying 1 of 2…' })
+    expect(main).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText(/Stay on this page until it is done/)).toHaveAttribute('role', 'status')
 
     await waitFor(() => expect(exported(calls)).toHaveLength(1))
+    await userEvent.click(main) // (does nothing: it is busy)
     await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(main).toHaveTextContent('Stopping…')
     finish({ file_name: 's1.jpg', already_there: false })
 
     expect(
       await screen.findByText('Copied 1 file to D:\\for mum. Stopped: 1 not copied.'),
     ).toBeInTheDocument()
     expect(exported(calls)).toHaveLength(1)
+    expect(chooseExportFolder).toHaveBeenCalledTimes(1)
+    expect(main).toHaveFocus() // (Stop had it, and is gone)
+  })
+
+  it('can be stopped while it is still looking for the photos', async () => {
+    let more: (reply: object) => void = () => {}
+    let asked = 0
+    const { calls } = renderApp('/identities/i1', [
+      { path: PERSON, respond: identity() },
+      {
+        path: `${PERSON}/occurrences`,
+        respond: () => {
+          asked += 1
+          if (asked === 1) return page([seen('s1')], '1') // (the page's own list)
+          return new Promise<object>((done) => (more = done))
+        },
+      },
+      { path: /\/(media|crop|preview)$/, respond: 'bytes' },
+      { method: 'POST', path: exportOf, respond: {} },
+    ])
+    await userEvent.click(await button())
+    await waitFor(() => expect(asked).toBe(2))
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    more(page([seen('s1')], '1'))
+
+    expect(await screen.findByText('Stopped: nothing was copied.')).toBeInTheDocument()
+    expect(asked).toBe(2)
+    expect(exported(calls)).toEqual([])
+  })
+
+  it('ends after the photo in hand when the page is left', async () => {
+    let finish: (reply: object) => void = () => {}
+    const { calls, unmount } = person(
+      [[seen('s1'), seen('s2')]],
+      () => new Promise<object>((done) => (finish = done)),
+    )
+    await userEvent.click(await button())
+    await waitFor(() => expect(exported(calls)).toHaveLength(1))
+    unmount()
+    finish({ file_name: 's1.jpg', already_there: false })
+
+    await waitFor(() => expect(useUi.getState().working).toBe(0))
+    expect(exported(calls)).toHaveLength(1)
+  })
+
+  it('names some of many photos that fail', async () => {
+    person([['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => seen(id))], () =>
+      failure(409, 'EXPORT_FAILED', 'No room.'),
+    )
+    await userEvent.click(await button())
+
+    expect(await screen.findByText(/7 could not be copied: a.jpg, .*e.jpg and 2 more \(No room.\)/)).toBeInTheDocument()
   })
 
   it('does nothing when no folder is picked', async () => {

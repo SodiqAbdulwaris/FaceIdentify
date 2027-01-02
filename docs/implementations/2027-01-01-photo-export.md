@@ -8,8 +8,8 @@
 
 - **Copy these photos to a folder** on a person's page copies every photo the person appears in to a
   folder picked in the system's dialog. The button counts along ("Copying 3 of 40…"), Stop ends it
-  after the photo in hand, and a line says what was copied, what was there already and what could
-  not be copied. Photos in the recycle bin are left out. Videos are left out and counted, because
+  after the photo in hand, and a line says what was copied, what was there already and which could
+  not be copied. Leaving the page also stops it, so the line asks to stay until it is done. Photos in the recycle bin are left out. Videos are left out and counted, because
   they can be very large.
 - **Copy to a folder** on the page of a photo or a video copies that one.
 - `POST /sources/{id}/export` copies one original (`export_source.py`); the window asks for each in
@@ -23,7 +23,7 @@
   again adds only what is new.
 - The copy is the original's exact bytes, checked against the hash recorded at import. One that
   does not match is not kept. When the disk fills up, nothing half-written stays behind.
-- A folder inside the library is refused. The library is not changed.
+- A folder inside the library or the app's own storage is refused, however its path is written. The library is not changed.
 
 The owner chose this practical safety on 2026-12-29 (decision 3 of the plan), in place of the
 retained folder handles [the earlier plan](../plans/FOLDER_BACKFILL_REMEDIATION.md) asked for. The
