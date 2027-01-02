@@ -7,6 +7,7 @@ the whole tree is killed.
 """
 
 import ctypes
+import re
 import subprocess
 import sys
 import time
@@ -20,9 +21,16 @@ SYNCHRONIZE, WAIT_OBJECT_0, ERROR_INVALID_PARAMETER = 0x100000, 0, 87
 
 
 def kill_tree(process: subprocess.Popen[str]) -> None:
-    """Kill the process and everything it started; a process that is already gone is fine."""
+    """Kill the process and everything it started; a process that is already gone is fine.
+
+    A virtual environment's `python.exe` only starts the real one, which ends a moment after it: so
+    every process taskkill names (the first number of a line) is waited for."""
     if sys.platform == "win32":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+        killed = subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True, text=True
+        )
+        for pid in re.findall(r"^\D*(\d+)", killed.stdout, re.MULTILINE):
+            assert wait_until_gone(int(pid)), f"process {pid} did not end"
     else:  # pragma: no cover - the suite runs on Windows
         process.kill()
     process.wait(timeout=30)
