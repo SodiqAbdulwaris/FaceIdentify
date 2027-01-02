@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { identity } from '@/test/fixtures'
-import { apiError, page, renderApp } from '@/test/harness'
+import { apiError, failure, page, renderApp } from '@/test/harness'
 
 const FACE = '/api/v1/search/face'
 
@@ -34,6 +34,15 @@ const choose = async (file: File) =>
   userEvent.setup({ applyAccept: false }).upload(screen.getByLabelText('Choose a picture'), file)
 
 describe('face search', () => {
+  it('gets recognition ready when it is opened, and says nothing if that fails', async () => {
+    const { calls } = renderApp('/search', [
+      { method: 'POST', path: `${FACE}/warm`, respond: failure(503, 'PROCESSING_UNAVAILABLE', 'No.') },
+    ])
+    await waitFor(() => expect(calls.filter((c) => c.path === `${FACE}/warm`)).toHaveLength(1))
+
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('sends the picture once and lists the possible people of each face, nearest first', async () => {
     const { calls } = renderApp('/search', [{ method: 'POST', path: FACE, respond: answer([face()]) }])
 
