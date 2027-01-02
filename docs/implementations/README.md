@@ -1,5 +1,6 @@
 # Implementation log
 
+- [2027-01-02: Could the recognition settings be better?](2027-01-02-recognition-calibration-check.md)
 - [2027-01-01: Faster processing, face search and closing](2027-01-01-faster-processing.md)
 - [2027-01-01: A library that could not be opened at the start](2027-01-01-library-start-message.md)
 - [2027-01-01: Small pictures for the screen, and a quicker import](2027-01-01-small-pictures.md)
