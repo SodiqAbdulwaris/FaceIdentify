@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { keys } from '@/api/keys'
 import { clearCameraFaces } from '@/api/cameraFaceCache'
 import type { OccurrenceSummary, UnresolvedFace } from '@/api/types'
+import { Panel, PanelBack } from '@/app/Panel'
 import { useBackend } from '@/app/useBackend'
 import { personLabel } from '../identities/label'
 import { errorMessage } from '../library/messages'
@@ -72,10 +73,10 @@ export function CameraHistoryPage() {
 
   return (
     <section className="flex flex-col gap-4">
-      <Link to="/cameras" className="text-sm text-muted-foreground">
-        ← Cameras
-      </Link>
-      <h1 className="text-xl font-semibold">{name}: history</h1>
+      <Panel>
+        <PanelBack to="/cameras">Cameras</PanelBack>
+        <h1 className="break-words">{name}: history</h1>
+      </Panel>
       {notice ? (
         <p
           role="status"

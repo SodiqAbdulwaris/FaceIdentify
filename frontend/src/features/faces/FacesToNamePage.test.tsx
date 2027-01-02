@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { failure, page, renderApp, type Handler } from '@/test/harness'
 import { crop, identity } from '@/test/fixtures'
+import { useUi } from '@/state/ui'
 
 const FACES = '/api/v1/faces-to-name'
 const NAME = `${FACES}/name`
@@ -71,6 +72,7 @@ let held: (() => void)[] | null = null // loads a test keeps back until it lets 
 beforeEach(() => {
   drawPictures = true
   held = null
+  useUi.setState({ allGroups: true }) // (one question at a time has its own tests, at the end)
   const setAttribute = Element.prototype.setAttribute
   vi.spyOn(Element.prototype, 'setAttribute').mockImplementation(function (
     this: Element,
@@ -1097,5 +1099,125 @@ describe('faces to name', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was saved.')
     })
+  })
+})
+
+describe('one question at a time', () => {
+  beforeEach(() => useUi.setState({ allGroups: false }))
+  const title = (name: string) => screen.findByRole('heading', { name })
+  const onScreen = () =>
+    screen.getAllByRole('group').map((g) => within(g).getAllByRole('checkbox').length)
+
+  it('asks about one group, says how many faces are left and shows who comes next', async () => {
+    open([alikeThree, alikeTwo, group('g3', [face(6)])], [
+      {
+        path: FACES,
+        respond: listing([alikeThree, alikeTwo, group('g3', [face(6)])], {
+          total_faces: 1210,
+          unclear_faces: 6,
+        }),
+      },
+    ])
+
+    const asked = await groupOnScreen({ name: '3 faces that look alike' })
+
+    expect(await title('Who is this?')).toBeInTheDocument()
+    expect(asked).toHaveTextContent('from 3 photos and videos')
+    expect(onScreen()).toEqual([3]) // no other group, and no box to pick it
+    expect(screen.getByText('1,204')).toBeInTheDocument()
+    expect(
+      screen.getAllByRole('button', { name: /^Go to/ }).map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Go to 2 faces that look alike', 'Go to A face on its own'])
+  })
+
+  it('asks whether it is the person suggested, and goes on once they are named', async () => {
+    let named = false
+    const { calls } = open([], [
+      {
+        path: FACES,
+        respond: () => listing(named ? [alikeTwo] : [group('g1', [face(1), face(2)], BOB), alikeTwo]),
+      },
+      {
+        method: 'POST',
+        path: NAME,
+        respond: () => {
+          named = true
+          return { identity_id: 'i8', occurrence_ids: [] }
+        },
+      },
+    ])
+    expect(await title('Is this Bob?')).toBeInTheDocument()
+    await groupOnScreen({ name: '2 faces that look alike' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'These are Bob' }))
+
+    expect(await title('Who is this?')).toBeInTheDocument()
+    expect(sorted(body(calls))).toEqual({ representation_ids: ['r1', 'r2'], identity_id: 'i8' })
+    expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull() // the last one
+  })
+
+  it('puts a skipped group at the back, and the keyboard on the next question', async () => {
+    open([alikeThree, alikeTwo, group('g3', [face(6)])])
+    await groupOnScreen({ name: '3 faces that look alike' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(onScreen()).toEqual([2])
+    expect(document.activeElement).toHaveTextContent('2 faces that look alike')
+    await userEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(onScreen()).toEqual([1])
+    await userEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+
+    expect(onScreen()).toEqual([3]) // round again, in the order they were skipped
+    await userEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    expect(onScreen()).toEqual([2])
+  })
+
+  it('goes to a group chosen in the panel, and keeps it while a face is taken out', async () => {
+    open([alikeThree, alikeTwo])
+    await groupOnScreen({ name: '3 faces that look alike' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Go to 2 faces that look alike' }))
+    await groupOnScreen({ name: '2 faces that look alike' })
+    await userEvent.click(screen.getAllByRole('button', { name: 'Not this person' })[0])
+
+    expect(await screen.findByRole('group', { name: 'A face on its own' })).toBeInTheDocument()
+    expect(onScreen()).toEqual([1])
+    expect(screen.getAllByRole('button', { name: /^Go to/ })).toHaveLength(2)
+  })
+
+  it('reads on before the groups run out, and stops when that fails', async () => {
+    const many = (from: number) =>
+      Array.from({ length: 20 }, (_, n) => group(`g${from + n}`, [face(from + n)]))
+    const { calls } = open([], [
+      {
+        path: FACES,
+        respond: ({ query }) =>
+          query.get('offset') === '20'
+            ? failure(500, 'INTERNAL', 'Broken.')
+            : listing(many(1), { total_groups: 40, total_faces: 40 }),
+      },
+    ])
+    await groupOnScreen({ name: 'A face on its own' })
+    const reads = () => calls.filter((c) => c.path === FACES).length
+    expect(reads()).toBe(1) // plenty left
+
+    for (let n = 0; n < 12; n += 1) {
+      await userEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
+    }
+
+    expect(await screen.findByRole('button', { name: 'Show more groups' })).toBeInTheDocument()
+    expect(reads()).toBe(2) // asked once, not again and again
+  })
+
+  it('shows every group when asked, and remembers that', async () => {
+    open([alikeThree, alikeTwo])
+    await groupOnScreen({ name: '3 faces that look alike' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show all groups' }))
+
+    expect(screen.getAllByRole('group')).toHaveLength(2)
+    expect(screen.getAllByLabelText('Pick to name with other groups')).toHaveLength(2)
+    expect(screen.queryByText('After this one')).toBeNull()
+    expect(useUi.getState().allGroups).toBe(true)
   })
 })

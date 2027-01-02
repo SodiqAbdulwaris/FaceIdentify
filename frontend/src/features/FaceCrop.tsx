@@ -24,7 +24,7 @@ export function ObservationFace({
   onShown,
 }: {
   face: Pick<ObservationBrief, 'face_crop'>
-  size?: number
+  size?: number | 'fill' // (fill: as wide as its place)
   label: string
   /** Called when the picture cannot be shown (so a caller can avoid acting on a face it never saw). */
   onFail?: () => void
@@ -44,8 +44,8 @@ export function ObservationFace({
   useFailure(picture.isError, onFail)
   return (
     <div
-      className="shrink-0 overflow-hidden rounded-md bg-muted"
-      style={{ width: size, height: size }}
+      className={`shrink-0 overflow-hidden rounded-lg bg-muted ${size === 'fill' ? 'aspect-square w-full' : ''}`}
+      style={size === 'fill' ? undefined : { width: size, height: size }}
     >
       {shown ? (
         <img

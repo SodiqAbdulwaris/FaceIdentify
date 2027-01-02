@@ -5,6 +5,7 @@ import { keys } from '@/api/keys'
 import { ApiError } from '@/api/client'
 import { clearCameraFaces } from '@/api/cameraFaceCache'
 import type { CameraSummary, CaptureDevice } from '@/api/types'
+import { Panel } from '@/app/Panel'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '../library/messages'
@@ -43,11 +44,13 @@ export function CamerasPage() {
 
   return (
     <section className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Cameras</h1>
-      <p className="text-sm text-muted-foreground">
-        A camera records who it sees and keeps up to three face pictures of each visit. It never
-        records video, and it starts only when you start it.
-      </p>
+      <Panel>
+        <h1>Cameras</h1>
+        <p className="text-pretty">
+          A camera records who it sees and keeps up to three face pictures of each visit. It never
+          records video, and it starts only when you start it.
+        </p>
+      </Panel>
       {notice ? (
         <p
           role="status"

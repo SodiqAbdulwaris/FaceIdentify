@@ -32,10 +32,13 @@ type Who = (
  */
 export function NameFaces({
   faceIds,
+  large = false,
   suggested,
   onNamed,
 }: {
   faceIds: string[]
+  /** It is the one question on the screen. */
+  large?: boolean
   suggested?: Suggested | null
   /** Told what was saved (the card may be gone by then, so the screen says it). */
   onNamed: (done: string) => void
@@ -78,8 +81,8 @@ export function NameFaces({
         <div className="flex items-center gap-2">
           <PersonFace identityId={suggested.identity_id} />
           <Button
-            size="sm"
-            variant="outline"
+            size={large ? 'lg' : 'sm'}
+            variant={large ? 'default' : 'outline'}
             disabled={busy}
             onClick={() =>
               naming.mutate({
@@ -96,6 +99,7 @@ export function NameFaces({
       ) : null}
       <WhoIsThis
         name={name}
+        large={large}
         giving={plural(faceIds.length)}
         busy={busy}
         onName={(next) => {

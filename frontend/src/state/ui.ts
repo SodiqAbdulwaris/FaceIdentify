@@ -30,12 +30,15 @@ interface UiState {
   eventsStatus: EventsStatus
   setEventsStatus: (status: EventsStatus) => void
   importRun: ImportRun | null
+  /** Faces to name shows every group in a list, not one question at a time. */
+  allGroups: boolean
 }
 
 export const useUi = create<UiState>((set) => ({
   eventsStatus: 'connecting',
   setEventsStatus: (eventsStatus) => set({ eventsStatus }),
   importRun: null,
+  allGroups: false,
   importResult: null,
   idleSince: null,
   working: 0,

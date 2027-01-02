@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { keys } from '@/api/keys'
+import { BigNumber, Panel } from '@/app/Panel'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { chooseFolder, chooseImages, type FolderChoice } from '@/native/backend'
@@ -9,6 +10,7 @@ import { useUi, whileWorking } from '@/state/ui'
 import { FfmpegRetry } from '../FfmpegRetry'
 import { OneDriveWarning } from '../OneDriveWarning'
 import { FolderQuestion } from './FolderQuestion'
+import { PeopleRow } from './PeopleRow'
 import { SourceCard } from './SourceCard'
 import { importBatch } from './importBatch'
 import { batchSummary, errorMessage, importSummary, type ImportOutcome } from './messages'
@@ -129,38 +131,75 @@ export function LibraryPage() {
     onSettled: refreshBatch,
   })
 
+  const total = !bin && counts ? counts.pictures + counts.videos : 0
+  const videos = counts?.videos === 1 ? 'video' : 'videos'
+  // How far the work under way is, where its size is known.
+  const under = importRun ?? (counts && counts.active > 0 ? counts.batch : null)
+  const far = under && under.total > 0 ? Math.min(1, under.done / under.total) : null
   const items = sources.data?.pages.flatMap((page) => page.items) ?? []
 
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <h1 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">
+      <Panel>
+        <h1 ref={heading} tabIndex={-1} className={`outline-none ${total > 0 ? 'sr-only' : ''}`}>
           {bin ? 'Recycle bin' : 'Library'}
         </h1>
-        <div role="group" aria-label="Library view" className="flex gap-1">
-          <Button
-            size="sm"
-            variant={bin ? 'outline' : 'secondary'}
-            aria-pressed={!bin}
-            onClick={() => setView('library')}
-          >
-            Library
-          </Button>
-          <Button
-            size="sm"
-            variant={bin ? 'secondary' : 'outline'}
-            aria-pressed={bin}
-            onClick={() => setView('bin')}
-          >
-            Recycle bin
-          </Button>
+        {total > 0 && counts ? (
+          <BigNumber value={counts.pictures || counts.videos}>
+            {counts.pictures > 0 ? (counts.pictures === 1 ? 'photo' : 'photos') : videos}
+            {counts.pictures > 0 && counts.videos > 0
+              ? `, ${counts.videos.toLocaleString('en')} ${videos}`
+              : ''}
+          </BigNumber>
+        ) : null}
+        <div role="group" aria-label="Library view" className="flex gap-2">
+          {(['library', 'bin'] as const).map((which) => (
+            <Button
+              key={which}
+              size="sm"
+              variant="panel-outline"
+              className={view === which ? 'bg-white/20' : 'border-transparent'}
+              aria-pressed={view === which}
+              onClick={() => setView(which)}
+            >
+              {which === 'bin' ? 'Recycle bin' : 'Library'}
+            </Button>
+          ))}
         </div>
         {bin ? null : (
-          <div className="ml-auto flex gap-2">
+          <div className="mt-auto flex flex-col gap-2">
+            {summary ? (
+              <p aria-label="Batch progress" role="status">
+                {summary}
+              </p>
+            ) : null}
+            {far !== null ? (
+              <div aria-hidden className="mb-3 h-1.5 overflow-hidden rounded-sm bg-white/25">
+                <div className="h-full bg-white" style={{ width: `${far * 100}%` }} />
+              </div>
+            ) : null}
+            <Button
+              variant={picked === null ? 'panel' : 'panel-outline'} // (one main button at a time)
+              disabled={importing || pickFolder.isPending || picked !== null}
+              onClick={() => importImages.mutate()}
+            >
+              {importRun
+                ? `Importing ${importRun.done} of ${importRun.total}…`
+                : importing
+                  ? 'Importing…'
+                  : 'Import photos and videos'}
+            </Button>
+            <Button
+              variant="panel-outline"
+              disabled={importing || pickFolder.isPending || picked !== null}
+              onClick={() => pickFolder.mutate()}
+            >
+              {pickFolder.isPending ? 'Looking in the folder…' : 'Import a folder'}
+            </Button>
             {importRun !== null || (counts?.active ?? 0) > 0 ? (
               <Button
                 ref={keepFocus}
-                variant="outline"
+                variant="panel-outline"
                 // (not `disabled`: a browser takes focus off a button that becomes disabled)
                 aria-disabled={stop.isPending}
                 className={stop.isPending ? 'opacity-50' : undefined}
@@ -178,7 +217,7 @@ export function LibraryPage() {
             {leftovers > 0 && !importing ? (
               <Button
                 ref={keepFocus}
-                variant="outline"
+                variant="panel-outline"
                 aria-disabled={startAll.isPending}
                 className={startAll.isPending ? 'opacity-50' : undefined}
                 onClick={() => {
@@ -188,27 +227,9 @@ export function LibraryPage() {
                 Process all ({leftovers})
               </Button>
             ) : null}
-            <Button
-              variant="outline"
-              disabled={importing || pickFolder.isPending || picked !== null}
-              onClick={() => pickFolder.mutate()}
-            >
-              {pickFolder.isPending ? 'Looking in the folder…' : 'Import a folder'}
-            </Button>
-            <Button
-              variant={picked === null ? 'default' : 'outline'} // (one main button at a time)
-              disabled={importing || pickFolder.isPending || picked !== null}
-              onClick={() => importImages.mutate()}
-            >
-              {importRun
-                ? `Importing ${importRun.done} of ${importRun.total}…`
-                : importing
-                  ? 'Importing…'
-                  : 'Import photos and videos'}
-            </Button>
           </div>
         )}
-      </div>
+      </Panel>
 
       {picked !== null && !bin ? (
         <FolderQuestion
@@ -229,11 +250,6 @@ export function LibraryPage() {
           Choose another folder in Setup
         </Link>
       </OneDriveWarning>
-      {summary ? (
-        <p aria-label="Batch progress" role="status" className="text-sm text-muted-foreground">
-          {summary}
-        </p>
-      ) : null}
       {notice ? (
         <p
           role="status"
@@ -275,8 +291,9 @@ export function LibraryPage() {
         </div>
       ) : null}
 
+      {items.length > 0 && !bin ? <PeopleRow /> : null}
       {items.length > 0 ? (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(14.5rem,1fr))] gap-x-3 gap-y-6">
           {items.map((source) => (
             <SourceCard key={source.id} source={source} recycled={bin} onNotice={setNotice} />
           ))}

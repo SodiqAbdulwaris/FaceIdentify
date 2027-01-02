@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { keys } from '@/api/keys'
+import { Panel, PanelBack } from '@/app/Panel'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { CopyOut } from '../CopyOut'
@@ -72,7 +73,7 @@ export function SourcePage() {
     const notFound = source.error instanceof ApiError && source.error.code === 'SOURCE_NOT_FOUND'
     return (
       <section className="flex flex-col gap-2">
-        <h1 className="text-xl font-semibold">
+        <h1>
           {notFound ? 'This image is not in your library' : 'This image could not be loaded'}
         </h1>
         {notFound ? null : <p role="alert">{errorMessage(source.error)}</p>}
@@ -92,13 +93,13 @@ export function SourcePage() {
 
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <Link to="/library" className="text-sm text-muted-foreground hover:underline">
-          ← Library
-        </Link>
-        <h1 className="text-xl font-semibold">{detail.display_name}</h1>
-        <StatusBadge state={detail.processing_status} />
-      </div>
+      <Panel>
+        <PanelBack to="/library">Library</PanelBack>
+        <h1 className="text-[1.625rem] break-words">{detail.display_name}</h1>
+        <div>
+          <StatusBadge state={detail.processing_status} />
+        </div>
+      </Panel>
 
       {notice ? (
         <p

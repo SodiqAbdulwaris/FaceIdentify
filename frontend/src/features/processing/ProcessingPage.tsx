@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { keys } from '@/api/keys'
+import { Panel, PanelBack } from '@/app/Panel'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { StatusBadge } from '../StatusBadge'
@@ -38,7 +39,7 @@ export function ProcessingPage() {
     const notFound = run.error instanceof ApiError && run.error.code === 'RUN_NOT_FOUND'
     return (
       <section className="flex flex-col gap-2">
-        <h1 className="text-xl font-semibold">
+        <h1>
           {notFound
             ? 'This processing run does not exist'
             : 'This processing run could not be loaded'}
@@ -63,16 +64,13 @@ export function ProcessingPage() {
 
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <Link
-          to={`/library/source/${data.source_id}`}
-          className="text-sm text-muted-foreground hover:underline"
-        >
-          ← The image
-        </Link>
-        <h1 className="text-xl font-semibold">Processing</h1>
-        <StatusBadge state={data.state} />
-      </div>
+      <Panel>
+        <PanelBack to={`/library/source/${data.source_id}`}>The image</PanelBack>
+        <h1>Processing</h1>
+        <div>
+          <StatusBadge state={data.state} />
+        </div>
+      </Panel>
 
       {notice ? (
         <p

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '@/api/client'
 import { keys } from '@/api/keys'
+import { Panel, PanelBack } from '@/app/Panel'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { clock } from '@/lib/utils'
@@ -60,7 +61,7 @@ function OnePerson({ identityId }: { identityId: string }) {
     const notFound = person.error instanceof ApiError && person.error.code === 'IDENTITY_NOT_FOUND'
     return (
       <section className="flex flex-col gap-2">
-        <h1 className="text-xl font-semibold">
+        <h1>
           {notFound ? 'This person is not in your library' : 'This person could not be loaded'}
         </h1>
         {notFound ? null : <p role="alert">{errorMessage(person.error)}</p>}
@@ -78,17 +79,20 @@ function OnePerson({ identityId }: { identityId: string }) {
 
   return (
     <section className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <Link to="/identities" className="text-sm text-muted-foreground hover:underline">
-          ← People
-        </Link>
-        <h1 className="text-xl font-semibold">{label}</h1>
-      </div>
-      <p className="text-muted-foreground">
-        Appears {count === 1 ? 'once' : `${count} times`} in {sources}{' '}
-        {sources === 1 ? 'image, video or camera' : 'images, videos and cameras'}.
-        {person.data.person ? '' : ' Nobody has named this person yet.'}
-      </p>
+      <Panel>
+        <PanelBack to="/identities">People</PanelBack>
+        {person.data.representative_observation ? (
+          <div className="w-3/5">
+            <ObservationFace face={person.data.representative_observation} size="fill" label="" />
+          </div>
+        ) : null}
+        <h1 className="break-words">{label}</h1>
+        <p className="text-pretty">
+          Appears {count === 1 ? 'once' : `${count} times`} in {sources}{' '}
+          {sources === 1 ? 'image, video or camera' : 'images, videos and cameras'}.
+          {person.data.person ? '' : ' Nobody has named this person yet.'}
+        </p>
+      </Panel>
       <NameForm identity={person.data} />
       <MergeControl identity={person.data} />
       <ForgetControl identity={person.data} />
