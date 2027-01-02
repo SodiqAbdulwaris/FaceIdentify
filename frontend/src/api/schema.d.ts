@@ -1038,7 +1038,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Source Media */
+        /**
+         * Source Media
+         * @description The original, as it was imported, for a picture the window can show or a video it can play.
+         *     A HEIC cannot be shown by the window, so it is answered as a full-size JPEG (upright, made for
+         *     the request and never stored); the original bytes stay what an export copies.
+         */
         get: operations["source_media"];
         put?: never;
         post?: never;

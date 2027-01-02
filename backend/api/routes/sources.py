@@ -94,7 +94,9 @@ from backend.app.sources.recheck import (
 from backend.app.sources.referenced_artifacts import RelinkMismatchError, relink_referenced_artifact
 from backend.app.sources.repository import LibraryCursor, SourceRepository
 from backend.infrastructure.media.frames import frame_at
+from backend.infrastructure.media.heic import HeicConverter, ffmpeg_converter
 from backend.infrastructure.media.image import (
+    MIME_TYPES,
     CorruptImageError,
     ImageError,
     ImageTooLargeError,
@@ -368,6 +370,11 @@ def media_limits(backend: Annotated[Backend, Depends(get_backend)]) -> MediaLimi
 Limits = Annotated[MediaLimits, Depends(media_limits)]
 
 
+def heic_converter(library: Any) -> HeicConverter:
+    """What decodes a HEIC photograph: the pinned FFmpeg, found when one arrives."""
+    return ffmpeg_converter(lambda: media_tools(library.roots.local_state_root))
+
+
 # --- routes ---------------------------------------------------------------------------------
 
 
@@ -389,6 +396,7 @@ def import_source(
             partial(probe_video, media_tools(library.roots.local_state_root)),
             limits.max_video_bytes,
         ),
+        heic=heic_converter(library),
     )
     path = Path(body.path)
     try:
@@ -415,7 +423,7 @@ def import_source(
         raise ApiError(
             415,
             "MEDIA_FORMAT_UNSUPPORTED",
-            "Only JPEG, PNG, BMP, WebP and AVIF images are supported.",
+            "Only JPEG, PNG, BMP, WebP, AVIF and HEIC images are supported.",
         ) from None
     except CorruptImageError:
         raise ApiError(422, "MEDIA_CORRUPT", "The image could not be read.") from None
@@ -429,7 +437,9 @@ def import_source(
         raise ApiError(422, "MEDIA_CORRUPT", "The video could not be read.") from None
     except MediaToolsMissingError as error:
         raise ApiError(
-            503, "MEDIA_TOOLS_UNAVAILABLE", f"Video support is unavailable. {error.advice}"
+            503,
+            "MEDIA_TOOLS_UNAVAILABLE",
+            f"FFmpeg is unavailable, so videos and HEIC photos cannot be read. {error.advice}",
         ) from None
     except ImageTooLargeError:
         raise ApiError(
@@ -723,15 +733,29 @@ def export_source(
 def source_media(
     source_id: uuid.UUID,
     library: Library,
+    limits: Limits,
     if_none_match: Annotated[str | None, Header()] = None,
 ) -> Response:
+    """The original, as it was imported, for a picture the window can show or a video it can play.
+    A HEIC cannot be shown by the window, so it is answered as a full-size JPEG (upright, made for
+    the request and never stored); the original bytes stay what an export copies."""
     _, artifact = _available_original(library, source_id)
-    etag = f'"{artifact.sha256.hex()}"' if artifact.sha256 is not None else None
+    shown_as_jpeg = artifact.mime_type == MIME_TYPES["HEIC"]
+    tag = f"{artifact.sha256.hex()}{'-jpeg' if shown_as_jpeg else ''}" if artifact.sha256 else None
+    etag = None if tag is None else f'"{tag}"'
     headers = {"Cache-Control": "private, no-cache"}
     if etag is not None:
         headers["ETag"] = etag
         if if_none_match is not None and _matches(etag, if_none_match):
             return Response(status_code=304, headers=headers)
+    if shown_as_jpeg:
+        try:
+            pixels = _image_pixels(library, artifact, limits, 0, 1, whole=True)
+        except OSError:
+            raise _original_missing("MISSING") from None
+        picture = io.BytesIO()
+        Image.fromarray(pixels, "RGB").save(picture, format="JPEG", quality=92)
+        return Response(picture.getvalue(), media_type="image/jpeg", headers=headers)
     try:
         stream = _original_path(library, artifact).open("rb")
     except OSError:
@@ -827,19 +851,32 @@ def _image_pixels(
     longest: float,
     wanted: int,
     part: tuple[float, float, float, float] = (0, 0, 1, 1),
+    whole: bool = False,
 ) -> NDArray[np.uint8]:
     """A part of an image, decoded no larger than it takes to show its longest side (`longest`
-    pixels in the image; 0: not known) `wanted` pixels long."""
-    scale = min(1.0, wanted / max(longest, wanted))
+    pixels in the image; 0: not known) `wanted` pixels long; with `whole`, at its full size."""
+    scale = 1.0 if whole else min(1.0, wanted / max(longest, wanted))
     with DECODING:
         with _original_path(library, artifact).open("rb") as stream:
             data = read_at_most(stream, limits.max_bytes)
         try:
             if len(data) > limits.max_bytes:  # (a file kept in place can have been replaced)
                 raise CorruptImageError("more bytes than an image may have")
-            return decode_image(data, max_pixels=limits.max_pixels, scale=scale, part=part).pixels
+            return decode_image(
+                data,
+                max_pixels=limits.max_pixels,
+                scale=scale,
+                part=part,
+                heic=heic_converter(library),
+            ).pixels
         except ImageError:
             raise ApiError(422, "MEDIA_CORRUPT", "The image could not be read.") from None
+        except MediaToolsMissingError as error:
+            raise ApiError(
+                503,
+                "MEDIA_TOOLS_UNAVAILABLE",
+                f"FFmpeg is unavailable, so HEIC photos cannot be shown. {error.advice}",
+            ) from None
 
 
 def _small_jpeg(pixels: NDArray[np.uint8], side: int) -> Response:

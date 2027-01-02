@@ -403,12 +403,11 @@ def test_pillows_global_decompression_guard_is_left_as_it_was() -> None:
         b"II*\x00" + bytes(40),  # TIFF
         b"%PDF-1.7\n" + bytes(40),
         b"<svg xmlns='http://www.w3.org/2000/svg'/>",
-        b"\x00\x00\x00\x18ftypheic" + bytes(40),  # HEIC
         b"\x00\x00\x00\x18ftypmif1" + bytes(40),  # HEIF, a brand Pillow's AVIF reader also tries
     ],
-    ids=["empty", "text", "gif", "tiff", "pdf", "svg", "heic", "heif"],
+    ids=["empty", "text", "gif", "tiff", "pdf", "svg", "heif"],
 )
-def test_anything_that_is_not_one_of_the_five_formats_is_unsupported(data: bytes) -> None:
+def test_anything_that_is_not_one_of_the_six_formats_is_unsupported(data: bytes) -> None:
     with pytest.raises(UnsupportedImageError):
         read_header(data)
     with pytest.raises(UnsupportedImageError):

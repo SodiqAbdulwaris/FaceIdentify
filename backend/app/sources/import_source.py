@@ -50,6 +50,7 @@ from backend.app.sources.models import ArtifactKind, Source, SourceKind, SourceS
 from backend.app.sources.referenced_artifacts import add_referenced_artifact
 from backend.app.sources.repository import SourceRepository
 from backend.infrastructure.db.unit_of_work import UnitOfWork
+from backend.infrastructure.media.heic import HeicConverter
 from backend.infrastructure.media.image import decode_image, read_at_most
 from backend.infrastructure.media.video import VideoFacts, is_video_name
 from backend.infrastructure.storage.files import ManagedFileStore, StoredBytes, digest_path
@@ -145,11 +146,13 @@ class ImportSourceUseCase:
         max_bytes: int,
         checkpoint: Callable[[str], None] = _no_checkpoint,
         video: Callable[[], VideoImport] | None = None,
+        heic: HeicConverter | None = None,
     ) -> None:
         """`max_pixels` and `max_bytes` bound one image's memory and the file read for it; neither
         has a default, because both are measured choices. `video` is called only when a video
         arrives, so a missing FFmpeg install fails that import alone; without it a video is
-        refused as unreadable."""
+        refused as unreadable. `heic` decodes a HEIC photograph (without it one is refused as not
+        a supported format)."""
         self._uow = unit_of_work
         self._store = store
         self._new_id = new_id
@@ -158,6 +161,7 @@ class ImportSourceUseCase:
         self._max_bytes = max_bytes
         self._checkpoint = checkpoint
         self._video = video
+        self._heic = heic
 
     # --- managed -----------------------------------------------------------------------------
 
@@ -306,7 +310,7 @@ class ImportSourceUseCase:
         return found
 
     def _image_facts(self, data: bytes) -> _Facts:
-        decoded = decode_image(data, max_pixels=self._max_pixels)
+        decoded = decode_image(data, max_pixels=self._max_pixels, heic=self._heic)
         return _Facts(SourceKind.IMAGE, decoded.header.mime_type, decoded.width, decoded.height)
 
     @staticmethod

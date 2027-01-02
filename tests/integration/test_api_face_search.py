@@ -196,9 +196,9 @@ async def test_crop_uses_detector_pixels_and_is_not_logged(
     detect = api.perception.detect
     crop = search_crops
 
-    def decode_once(data: bytes, *, max_pixels: int) -> Any:
+    def decode_once(data: bytes, **options: Any) -> Any:
         seen["decodes"] += 1
-        return decode_image(data, max_pixels=max_pixels)
+        return decode_image(data, **options)
 
     def detect_pixels(pixels: Any) -> Any:
         seen["detect"] = pixels.copy()
