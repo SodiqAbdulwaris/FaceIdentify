@@ -31,7 +31,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import Select, exists, select
+from sqlalchemy import Select, exists, func, select
 from sqlalchemy.orm import Session, aliased
 
 from backend.api.dependencies import Library, get_backend
@@ -526,6 +526,7 @@ class BatchCounts(BaseModel):
     next batch. `batch` is set when `since` was asked for."""
 
     pictures: int
+    videos: int  # in the library with their original there (in none of the other numbers)
     done: int
     active: int
     failed: int
@@ -599,6 +600,16 @@ def _is_leftover(state: str | None, has_result: bool) -> bool:
 def _counts(session: Session, as_of: datetime, since: datetime | None) -> BatchCounts:
     pictures = _pictures(session)
     states = [_settled(state, result) for _id, state, result, _at in pictures]
+    videos = session.scalars(
+        select(func.count())
+        .select_from(Source)
+        .join(Artifact, Artifact.id == Source.original_artifact_id)
+        .where(
+            Source.kind == SourceKind.VIDEO,
+            Source.state == SourceState.ACTIVE,
+            Artifact.state == ArtifactState.AVAILABLE,
+        )
+    ).one()
     batch = (
         None
         if since is None
@@ -606,6 +617,7 @@ def _counts(session: Session, as_of: datetime, since: datetime | None) -> BatchC
     )
     return BatchCounts(
         pictures=len(states),
+        videos=videos,
         done=states.count(ProcessingRunState.COMPLETED),
         active=sum(state in IN_FLIGHT for state in states),
         failed=sum(state in _FAILED for state in states),

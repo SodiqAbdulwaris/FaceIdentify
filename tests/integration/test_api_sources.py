@@ -610,8 +610,8 @@ async def test_a_picture_and_its_face_are_served_small_and_the_right_way_up(
         True, False, False,
     )  # fmt: skip
     assert face.size in (
-        (192, 144),
-        (192, 145),
+        (320, 240),
+        (320, 241),
     )  # the 400 x 300 face with half as much again on every side
     assert green(face, 0.5, 0.5)
     assert not any(green(face, x, y) for x, y in ((0.1, 0.5), (0.9, 0.5), (0.5, 0.1), (0.5, 0.9)))

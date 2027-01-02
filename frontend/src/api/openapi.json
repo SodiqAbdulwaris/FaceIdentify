@@ -49,6 +49,10 @@
             "title": "Pictures",
             "type": "integer"
           },
+          "videos": {
+            "title": "Videos",
+            "type": "integer"
+          },
           "waiting": {
             "title": "Waiting",
             "type": "integer"
@@ -56,6 +60,7 @@
         },
         "required": [
           "pictures",
+          "videos",
           "done",
           "active",
           "failed",

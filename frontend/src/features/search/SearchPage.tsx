@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { keys } from '@/api/keys'
 import type { OccurrenceSummary } from '@/api/types'
+import { Panel } from '@/app/Panel'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { ObservationFace } from '../FaceCrop'
@@ -52,7 +53,12 @@ export function SearchPage() {
 
   return (
     <section className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Search</h1>
+      <Panel>
+        <h1>Search</h1>
+        <p className="text-pretty">
+          Look for a name or a file name, or give a picture of a face to find who it is.
+        </p>
+      </Panel>
       <form role="search" onSubmit={submit} className="flex flex-wrap gap-2">
         <input
           type="search"
@@ -60,7 +66,7 @@ export function SearchPage() {
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
           placeholder="A name, or an image file name"
-          className="min-w-0 flex-1 basis-48 rounded-md border bg-background px-3 py-1.5 text-sm"
+          className="min-w-0 flex-1 basis-48 rounded-lg border bg-card px-4 py-2"
         />
         <label className="flex items-center gap-2 text-sm">
           <input

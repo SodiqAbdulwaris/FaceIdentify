@@ -25,7 +25,7 @@ export function CameraOn() {
       to="/cameras"
       role="status"
       aria-label="Camera on"
-      className="flex items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-0.5 text-xs font-medium text-destructive"
+      className="flex items-center gap-1.5 self-start rounded-md bg-white px-2.5 py-1 text-sm font-medium text-destructive"
     >
       <span aria-hidden="true" className="size-2 rounded-full bg-destructive" />
       Camera on: {on.map((camera) => camera.display_name).join(', ')}

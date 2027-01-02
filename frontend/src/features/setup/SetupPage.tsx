@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { keys } from '@/api/keys'
 import type { ModeOption } from '@/api/types'
+import { Panel } from '@/app/Panel'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,8 +25,14 @@ const modeName = (mode: string) => (mode === 'ASSISTED' ? 'Assisted' : 'Automati
  */
 export function SetupPage() {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-8">
-      <h1 className="text-2xl font-semibold">Set up recognition</h1>
+    <div className="flex w-full max-w-3xl flex-col gap-10">
+      <Panel>
+        <h1>Set up recognition</h1>
+        <p className="text-pretty">
+          Where your library is, the face models, and how sure the app must be. Each step can be
+          done on its own.
+        </p>
+      </Panel>
       <LibraryStep />
       <ModelsStep />
       <ModeStep />

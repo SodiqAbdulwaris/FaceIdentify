@@ -19,6 +19,7 @@ type Person = ({ identity_id: string } | { person_id: string }) & { label: strin
  */
 export function WhoIsThis({
   name,
+  large = false,
   giving,
   busy,
   onName,
@@ -26,6 +27,7 @@ export function WhoIsThis({
   onNew,
 }: {
   name: string
+  large?: boolean // (the question is already the title above it)
   giving: string // what they are given: "2 faces"
   busy: boolean
   onName: (name: string) => void
@@ -62,14 +64,14 @@ export function WhoIsThis({
 
   return (
     <div
-      className="flex max-w-sm flex-col gap-1"
+      className={`flex flex-col gap-1 ${large ? '' : 'max-w-sm'}`}
       onFocus={() => setOpen(true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
       }}
     >
       <label className="flex flex-col gap-1 text-sm">
-        Who is this?
+        <span className={large ? 'sr-only' : undefined}>Who is this?</span>
         <input
           value={name}
           maxLength={200}
@@ -81,7 +83,7 @@ export function WhoIsThis({
             event.preventDefault()
             list.current?.querySelector('button')?.focus()
           }}
-          className="rounded-md border bg-background px-2 py-1"
+          className={`rounded-lg border bg-card ${large ? 'px-4 py-3 text-lg' : 'px-3 py-2 text-base'}`}
         />
       </label>
       {open && looking ? (
@@ -90,7 +92,11 @@ export function WhoIsThis({
         </p>
       ) : null}
       {open && !looking && (typed !== '' || people.length > 0) ? (
-        <ul ref={list} aria-label={`Give ${giving} to`} className="flex flex-col gap-1">
+        <ul
+          ref={list}
+          aria-label={`Give ${giving} to`}
+          className={`flex flex-col gap-1 ${large ? 'max-h-[30vh] overflow-y-auto p-1' : ''}`}
+        >
           <li aria-hidden className="text-sm text-muted-foreground">
             Give {giving} to:
           </li>

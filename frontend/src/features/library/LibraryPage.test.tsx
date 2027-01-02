@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FolderChoice } from '@/native/backend'
 import { useUi } from '@/state/ui'
+import { crop, identity } from '@/test/fixtures'
 import { Reply, apiError, failure, page, renderApp, run, source } from '@/test/harness'
 
 const chooseFolder = vi.hoisted(() => vi.fn<() => Promise<FolderChoice | null>>())
@@ -856,6 +857,80 @@ describe('a batch of pictures', () => {
       as_of: '2026-01-01T00:00:00Z',
       ...over,
     })
+
+  it('says how many photos and videos the library holds, as the backend counted them', async () => {
+    renderApp('/library', [
+      { path: SOURCES, respond: page([source()], 'more') },
+      media,
+      { path: BATCH, respond: idle({ pictures: 1204, videos: 1 }) },
+    ])
+
+    expect(await screen.findByText('1,204')).toBeInTheDocument()
+    expect(screen.getByText('photos, 1 video')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Library' })).toBeInTheDocument()
+  })
+
+  it('counts the videos when there are no photos', async () => {
+    renderApp('/library', [
+      { path: SOURCES, respond: page([source({ type: 'VIDEO' })]) },
+      { path: BATCH, respond: idle({ pictures: 0, done: 0, failed: 0, videos: 3 }) },
+    ])
+
+    expect(await screen.findByText('3')).toBeInTheDocument()
+    expect(screen.getByText('videos')).toBeInTheDocument()
+  })
+
+  it('looks for named people behind a page of unnamed ones', async () => {
+    const face = { face_crop: crop('s1', 'ob1') }
+    renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      {
+        path: '/api/v1/identities',
+        respond: ({ query }) =>
+          query.get('cursor')
+            ? page([
+                identity({
+                  id: 'i9',
+                  person: { id: 'p9', display_name: 'Ada', revision: 1 },
+                  representative_observation: face,
+                }),
+              ])
+            : page([identity({ id: 'i0', representative_observation: face })], 'next'),
+      },
+    ])
+
+    const row = await screen.findByRole('list', { name: 'People in your library' })
+    expect(within(row).getByRole('link', { name: 'Ada' })).toBeInTheDocument()
+  })
+
+  it('leads to the named people, a few of them, and never to one without a name or a face', async () => {
+    const face = { face_crop: crop('s1', 'ob1') }
+    renderApp('/library', [
+      { path: SOURCES, respond: page([source()]) },
+      media,
+      {
+        path: '/api/v1/identities',
+        respond: page([
+          identity({ id: 'i0', representative_observation: face }),
+          identity({ id: 'i1', person: { id: 'p1', display_name: 'No face', revision: 1 } }),
+          ...Array.from({ length: 7 }, (_, n) =>
+            identity({
+              id: `n${n}`,
+              person: { id: `q${n}`, display_name: `Name ${n}`, revision: 1 },
+              representative_observation: face,
+            }),
+          ),
+        ]),
+      },
+    ])
+
+    const row = await screen.findByRole('list', { name: 'People in your library' })
+    expect(within(row).getAllByRole('link').map((link) => link.textContent)).toEqual(
+      Array.from({ length: 6 }, (_, n) => `Name ${n}`),
+    )
+    expect(within(row).getByRole('link', { name: 'Name 0' })).toHaveAttribute('href', '/identities/n0')
+  })
 
   it('shows no batch when nothing is running, only the failures and Process all', async () => {
     renderApp('/library', [

@@ -119,7 +119,7 @@ _CHUNK = 64 * 1024
 # Photographs decoded at once for the screen: each can take a few hundred MB while it is open.
 DECODING = threading.BoundedSemaphore(4)
 PREVIEW_SIDE = 640  # of a picture in the Library: up to twice the size it is drawn at
-FACE_SIDE = 192  # of a face with its margin: up to twice the size a tile is drawn at
+FACE_SIDE = 320  # of a face with its margin: the size of the largest tile, on a sharp screen
 
 
 # --- schemas --------------------------------------------------------------------------------

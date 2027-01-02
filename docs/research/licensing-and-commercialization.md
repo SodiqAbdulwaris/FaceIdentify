@@ -209,8 +209,7 @@ Direct runtime packages: `react` and `react-dom` 19.3.0 MIT; `react-router` 8.4.
 MIT; `radix-ui` 1.6.7 MIT; `shadcn` 4.21.0 MIT (its components are copied into the repo; keep its
 licence notice); `class-variance-authority` 0.7.1 Apache-2.0; `cn` 0.4.0 MIT; `tw-animate-css` 1.4.0
 MIT; `lucide-react` 1.47.0 **ISC** (icons); `@tauri-apps/api` 2.11.1 Apache-2.0 OR MIT;
-`@fontsource-variable/geist` 5.3.0 **OFL-1.1** (the Geist font: bundling is allowed, selling the font
-alone is not, and the reserved font name must not be reused for a modified font).
+(The Geist font, OFL-1.1, was bundled until 2027-01-02; the app now uses the Windows font.)
 Build and test only (direct): `vite` 8.3.0, `vitest` 5.0.1, `@vitejs/plugin-react` 6.1.1, `jsdom` 30.1.1,
 `ws` 8.22.0, `openapi-typescript` 7.13.0, `oxlint` 1.85.0, `@testing-library/dom` 10.4.2,
 `@testing-library/jest-dom` 7.0.1, `@testing-library/react` 16.3.3, `@testing-library/user-event`

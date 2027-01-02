@@ -18,7 +18,7 @@ const POLL_MS = 500
 function Notice({ title, detail }: { title: string; detail?: string }) {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8 text-center">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <h1>{title}</h1>
       {detail ? <p className="max-w-xl text-muted-foreground">{detail}</p> : null}
     </main>
   )
@@ -64,7 +64,7 @@ function StartFailure({ title, detail }: { title: string; detail: string }) {
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-3 p-8 text-center">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <h1>{title}</h1>
       <p className="max-w-xl text-muted-foreground">{detail}</p>
       {folder ? <code className="max-w-xl text-sm break-all">{folder}</code> : null}
       {inShell() ? (

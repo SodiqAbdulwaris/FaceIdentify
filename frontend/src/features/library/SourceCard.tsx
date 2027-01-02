@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { keys } from '@/api/keys'
@@ -56,9 +57,10 @@ export function SourceCard({ source, recycled = false, onNotice }: Props) {
   })
 
   if (gone) return null
+  // (the picture is cropped nearer its top, where faces mostly are)
   return (
-    <li className="flex flex-col overflow-hidden rounded-lg border bg-card">
-      <Link to={`/library/source/${source.id}`} className="block aspect-[4/3] bg-muted">
+    <li className="flex min-w-0 flex-col gap-2">
+      <Link to={`/library/source/${source.id}`} className="block aspect-[4/3] overflow-hidden rounded-lg bg-muted">
         {isVideo && !missing ? (
           <span
             className="flex size-full items-center justify-center p-2 text-center text-sm text-muted-foreground"
@@ -68,22 +70,37 @@ export function SourceCard({ source, recycled = false, onNotice }: Props) {
             Video
           </span>
         ) : image.url ? (
-          <img src={image.url} alt={source.display_name} className="size-full object-cover" />
+          <img src={image.url} alt={source.display_name} className="size-full object-cover object-[50%_20%]" />
         ) : (
           <span className="flex size-full items-center justify-center p-2 text-center text-xs text-muted-foreground">
             {missing ? 'The file is missing' : image.isError ? 'Could not load' : 'Loading…'}
           </span>
         )}
       </Link>
-      <div className="flex flex-1 flex-col gap-2 p-3">
+      <div className="flex items-center gap-1">
         <Link
           to={`/library/source/${source.id}`}
-          className="truncate text-sm font-medium hover:underline"
+          className="min-w-0 flex-1 truncate font-medium hover:underline"
           title={source.display_name}
         >
           {source.display_name}
         </Link>
-        {recycled ? (
+        {recycled ? null : (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            className="text-muted-foreground"
+            disabled={move.isPending}
+            onClick={() => move.mutate()}
+            title="Move to the recycle bin"
+            aria-label={`Move ${source.display_name} to the recycle bin`}
+          >
+            <Trash2 aria-hidden />
+          </Button>
+        )}
+      </div>
+      {recycled ? (
+        <div className="flex flex-col items-start">
           <PermanentDelete
             sourceId={source.id}
             name={source.display_name}
@@ -91,45 +108,37 @@ export function SourceCard({ source, recycled = false, onNotice }: Props) {
             onGone={() => setGone(true)}
             compact
           />
-        ) : null}
-        <div className="mt-auto flex flex-col items-start gap-2">
-          <StatusBadge state={source.processing_status} />
-          {/* a row of its own that wraps: a card is only 12rem wide at the narrowest */}
-          <div className="flex flex-wrap gap-2">
-            {recycled ? (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={move.isPending}
-                onClick={() => move.mutate()}
-                aria-label={`Restore ${source.display_name}`}
-              >
-                Restore
-              </Button>
-            ) : canProcess(source.processing_status) && !missing ? (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={process.isPending}
-                onClick={() => process.mutate()}
-                aria-label={`Process ${source.display_name}`}
-              >
-                Process
-              </Button>
-            ) : null}
-            {recycled ? null : (
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={move.isPending}
-                onClick={() => move.mutate()}
-                aria-label={`Move ${source.display_name} to the recycle bin`}
-              >
-                Recycle
-              </Button>
-            )}
-          </div>
         </div>
+      ) : null}
+      {/* (a row that wraps: a photo can be narrow) */}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* (most photos are done: only the others say where they are) */}
+        {source.processing_status === 'COMPLETED' ? (
+          <span className="sr-only">Done</span>
+        ) : (
+          <StatusBadge state={source.processing_status} />
+        )}
+        {recycled ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={move.isPending}
+            onClick={() => move.mutate()}
+            aria-label={`Restore ${source.display_name}`}
+          >
+            Restore
+          </Button>
+        ) : canProcess(source.processing_status) && !missing ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={process.isPending}
+            onClick={() => process.mutate()}
+            aria-label={`Process ${source.display_name}`}
+          >
+            Process
+          </Button>
+        ) : null}
       </div>
     </li>
   )

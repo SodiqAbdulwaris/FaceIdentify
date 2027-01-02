@@ -136,7 +136,6 @@ def python_components() -> list[Component]:
 # everything they depend on; INLINED_CSS ones are shipped alone (their CSS is copied into the
 # bundle, their own dependencies are tools); the rest is build-time or unused.
 NPM_BUNDLED = {
-    "@fontsource-variable/geist",
     "@tanstack/react-query",
     "@tauri-apps/api",
     "class-variance-authority",

@@ -112,6 +112,9 @@ async def test_counts_cover_every_picture_not_one_page_and_leave_out_the_rest(
         "failed": 1,
         "waiting": 49,  # 48 never processed and one stopped
     }
+    assert (await read(api))["videos"] == 1
+    go_missing(api, video["id"])
+    assert (await read(api))["videos"] == 0
 
 
 async def test_stop_cancels_what_is_queued_and_leaves_the_rest_alone(processing_api: Api) -> None:

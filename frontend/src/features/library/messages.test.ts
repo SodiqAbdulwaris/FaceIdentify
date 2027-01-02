@@ -26,7 +26,7 @@ describe('importSummary', () => {
 
 describe('batchSummary', () => {
   const counts = (total: number, done: number) => ({
-    ...{ pictures: 90, done: 0, active: 1, failed: 0, waiting: 0, as_of: '2026-01-01T00:00:00Z' },
+    ...{ pictures: 90, videos: 0, done: 0, active: 1, failed: 0, waiting: 0, as_of: '2026-01-01T00:00:00Z' },
     batch: { total, done, failed: 0, active: total - done },
   })
 

@@ -2,6 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router'
 import { keys } from '@/api/keys'
+import { BigNumber, Panel } from '@/app/Panel'
 import { useBackend } from '@/app/useBackend'
 import { Button } from '@/components/ui/button'
 import { ObservationFace } from '../FaceCrop'
@@ -39,7 +40,14 @@ export function IdentitiesPage() {
 
   return (
     <section className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">People</h1>
+      <Panel>
+        <h1 className={people.hasNextPage || items.length === 0 ? undefined : 'sr-only'}>People</h1>
+        {/* (a count only once everyone is listed) */}
+        {people.hasNextPage || items.length === 0 ? null : (
+          <BigNumber value={items.length}>{items.length === 1 ? 'person' : 'people'}</BigNumber>
+        )}
+        <p className="text-pretty">Open someone to see every photo and video they are in.</p>
+      </Panel>
       {notice ? (
         <p role="status" aria-label="People notice" className="rounded-md border px-3 py-2 text-sm">
           {notice}
@@ -59,25 +67,28 @@ export function IdentitiesPage() {
       ) : null}
 
       {items.length > 0 ? (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-3 gap-y-6">
           {items.map((person) => {
             const face = person.representative_observation
             return (
               <li key={person.id}>
                 <Link
                   to={`/identities/${person.id}`}
-                  className="flex items-center gap-3 rounded-lg border bg-card p-3 hover:bg-accent/40"
+                  className="group flex flex-col gap-2 rounded-lg"
                 >
                   {face ? (
                     <ObservationFace
                       face={face}
+                      size="fill"
                       label={`${personLabel(person.id, person.person)}'s face`}
                     />
                   ) : (
-                    <div className="size-24 shrink-0 rounded-md bg-muted" aria-hidden="true" />
+                    <div className="aspect-square w-full rounded-lg bg-muted" aria-hidden="true" />
                   )}
                   <span className="flex flex-col">
-                    <span className="font-medium">{personLabel(person.id, person.person)}</span>
+                    <span className="font-semibold group-hover:underline">
+                      {personLabel(person.id, person.person)}
+                    </span>
                     <span className="text-sm text-muted-foreground">
                       {plural(person.occurrence_count, 'appearance', 'appearances')} in{' '}
                       {plural(person.source_count, 'image, video or camera', 'images, videos and cameras')}

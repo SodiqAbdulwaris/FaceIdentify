@@ -6,8 +6,8 @@ import { canCancel, canProcess, canRetry, isActive, statusLabel, statusTone } fr
 describe('StatusBadge', () => {
   it.each([
     ['NOT_PROCESSED', 'Not processed', 'bg-muted'],
-    ['PENDING', 'Queued', 'bg-blue-100'],
-    ['RUNNING', 'Processing', 'bg-blue-100'],
+    ['PENDING', 'Queued', 'bg-accent'],
+    ['RUNNING', 'Processing', 'bg-accent'],
     ['COMPLETED', 'Done', 'bg-green-100'],
     ['FAILED', 'Failed', 'bg-red-100'],
     ['NOT_RESUMABLE', 'Failed', 'bg-red-100'],
