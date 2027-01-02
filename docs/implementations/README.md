@@ -1,5 +1,6 @@
 # Implementation log
 
+- [2027-01-02: The first face search does not wait for the model](2027-01-02-search-ready-sooner.md)
 - [2027-01-01: Copy photos out of the library](2027-01-01-photo-export.md)
 - [2027-01-01: Import a whole folder](2027-01-01-folder-import.md)
 - [2027-01-01: Faster processing, face search and closing](2027-01-01-faster-processing.md)
